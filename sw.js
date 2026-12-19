@@ -1,6 +1,6 @@
 // Snuf-app: haalt eerst de nieuwste versie op (updates komen vanzelf binnen),
 // en valt terug op de bewaarde bestanden als er geen internet is.
-const CACHE = 'snuf-v4';
+const CACHE = 'snuf-v5';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png',
   './js/main.js', './js/audio.js', './js/env.js', './js/character.js', './js/world.js', './js/monsters.js',
   './js/cutscene.js', './js/menu.js', './js/model.js', './js/bird_model.js', './audio/stream.mp3', './audio/waterfall.mp3'];
@@ -17,6 +17,6 @@ self.addEventListener('fetch', e => {
   }
   if (url.origin !== location.origin) return;
   // eigen bestanden: nieuwste eerst, anders bewaarde versie
-  e.respondWith(fetch(e.request).then(res => { if (res.ok) { const c = res.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); } return res; })
+  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(res => { if (res.ok) { const c = res.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); } return res; })
     .catch(() => caches.match(e.request, { ignoreSearch: true })));
 });
