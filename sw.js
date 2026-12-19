@@ -1,15 +1,22 @@
-// Snuf-app: bewaart alle bestanden zodat het spel ook zonder internet start
-const CACHE = 'snuf-v1';
+// Snuf-app: haalt eerst de nieuwste versie op (updates komen vanzelf binnen),
+// en valt terug op de bewaarde bestanden als er geen internet is.
+const CACHE = 'snuf-v2';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png',
   './js/main.js', './js/audio.js', './js/env.js', './js/character.js', './js/world.js', './js/monsters.js',
   './js/cutscene.js', './js/menu.js', './js/model.js', './js/bird_model.js', './audio/stream.mp3', './audio/waterfall.mp3'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
-self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+self.addEventListener('activate', e => e.waitUntil(
+  caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
-  e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(res => {
-    // three.js en lettertypes van de CDN ook bewaren
-    if (res.ok && /cdn\.jsdelivr\.net|fonts\.(googleapis|gstatic)\.com/.test(e.request.url)) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
-    return res;
-  })));
+  const url = new URL(e.request.url);
+  const cdn = /cdn\.jsdelivr\.net|fonts\.(googleapis|gstatic)\.com/.test(url.host);
+  if (cdn) { // bibliotheken veranderen niet: bewaarde versie eerst
+    e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(res => { if (res.ok) { const c = res.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); } return res; })));
+    return;
+  }
+  if (url.origin !== location.origin) return;
+  // eigen bestanden: nieuwste eerst, anders bewaarde versie
+  e.respondWith(fetch(e.request).then(res => { if (res.ok) { const c = res.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); } return res; })
+    .catch(() => caches.match(e.request, { ignoreSearch: true })));
 });

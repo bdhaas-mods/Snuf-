@@ -716,7 +716,7 @@ boot();
 async function goLandscape() {
   try {
     const el = document.documentElement;
-    if (!document.fullscreenElement && el.requestFullscreen && matchMedia('(pointer: coarse)').matches) await el.requestFullscreen({ navigationUI: 'hide' });
+    if (!document.fullscreenElement && el.requestFullscreen && (isApp || matchMedia('(pointer: coarse)').matches)) await el.requestFullscreen({ navigationUI: 'hide' });
   } catch {}
   try { await screen.orientation?.lock?.('landscape'); } catch {}
 }
@@ -735,7 +735,12 @@ document.addEventListener('fullscreenchange', () => { fsLabel(); resize(); });
 $('fsB').onclick = () => { audio.start(); toggleFullscreen(); };
 $('fsPauseB').onclick = () => { audio.sfx('click'); toggleFullscreen(); };
 $('rotOk').onclick = () => { document.body.classList.add('portrait-ok'); };
-addEventListener('pointerdown', () => { if (state !== 'loading') goLandscape(); }, { once: true });
+// Bij elke tik: als we niet volledig scherm zijn, probeer het (vooral voor de geïnstalleerde app, waar het altijd mag)
+const isApp = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
+addEventListener('pointerdown', () => {
+  if (state === 'loading') return;
+  if (isApp ? !document.fullscreenElement : !goLandscape.done) { goLandscape.done = true; goLandscape(); }
+}, true);
 // Eerste aanraking start het geluid (browsers vereisen een gebaar)
 addEventListener('pointerdown', () => audio.start(), { once: true });
 
