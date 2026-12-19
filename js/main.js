@@ -114,7 +114,12 @@ function showSay(name, text, more) {
 }
 function finishSay() { sayJob++; sayTyping = false; $('sayT').textContent = sayText; }
 function hideSay() { sayJob++; sayTyping = false; $('say').hidden = true; $('ctl').classList.remove('talking'); }
-function say(name, text, ms = 2600) { showSay(name, text, false); const job = sayJob; return new Promise(r => setTimeout(() => { if (job === sayJob && state === 'intro') { $('say').hidden = true; } r(); }, ms)); }
+function say(name, text, ms = 2600) {
+  // tijdens een gesprek met een poppetje niet ertussendoor praten
+  if (state === 'play' && game?.player?.talkingTo) return Promise.resolve();
+  showSay(name, text, false); const job = sayJob;
+  return new Promise(r => setTimeout(() => { if (job === sayJob && !(game?.player?.talkingTo)) $('say').hidden = true; r(); }, ms));
+}
 
 // ---------- Laden ----------
 function progress(p, msg) { $('bar').firstElementChild.style.width = Math.round(p * 100) + '%'; if (msg) $('loadmsg').textContent = msg; }
@@ -968,6 +973,8 @@ function updatePickups(dt, t) {
   }
   const tb = $('talkB');
   tb.hidden = !near || !!p.talkingTo || sniffNear(g);
+  // veiligheidsnet: gesprek stopt als Snuf (bijv. door een portaal of val) ver weg is
+  if (p.talkingTo && p.talkingTo.ch && Math.hypot(p.pos.x - p.talkingTo.ch.root.position.x, p.pos.z - p.talkingTo.ch.root.position.z) > 6) endTalk();
   if (input.talk) {
     input.talk = false;
     if (p.talkingTo) advanceTalk();
