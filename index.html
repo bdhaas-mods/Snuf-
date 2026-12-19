@@ -167,6 +167,33 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 #shopMsg{font-style:italic}
 </style>
 <div class="screen" id="shop" hidden><div class="card"><h2>Pillen-Pim</h2><p id="shopMsg"></p><p id="shopW" style="color:var(--gold);font-weight:800"></p><div id="shopList"></div><button class="big" id="shopClose">Laat maar</button></div></div>
+<style>
+/* blowhoek (18+): HIGH, trek, rook over het scherm, fluisteringen, keuzepaneel */
+#c{transform-origin:50% 50%}
+#c.high{transition:filter 2s;filter:saturate(1.65) contrast(.9) brightness(1.07) hue-rotate(-10deg)}
+#c.munch{transition:filter 2s;filter:sepia(.25) saturate(.85) brightness(.93)}
+#tripChip.high{background:linear-gradient(90deg,#2e9a4a,#f2c21a,#d2382a,#2e9a4a);background-size:200% 100%;color:#fff;text-shadow:0 1px 2px #000a}
+#smokeFx{position:fixed;inset:0;pointer-events:none;z-index:6;opacity:0;transition:opacity 2.5s;overflow:hidden}
+#smokeFx.on{opacity:1}
+#smokeFx i{position:absolute;left:0;width:75vw;height:42vh;border-radius:50%;background:radial-gradient(closest-side,rgba(232,226,255,.26),rgba(232,226,255,.1) 55%,rgba(232,226,255,0));animation:wisp 19s linear infinite}
+#smokeFx i:nth-child(1){top:8%}#smokeFx i:nth-child(2){top:44%;animation-duration:26s;animation-delay:-9s}#smokeFx i:nth-child(3){top:62%;animation-duration:22s;animation-delay:-16s;width:60vw}#smokeFx i:nth-child(4){top:24%;animation-duration:31s;animation-delay:-4s;width:90vw;height:30vh}
+#smokeFx:not(.on) i{animation-play-state:paused}
+@keyframes wisp{0%{transform:translate(-85vw,0) scale(.8,1)}50%{transform:translate(20vw,-6vh) scale(1.2,.8)}100%{transform:translate(125vw,3vh) scale(.9,1.1)}}
+#cloudFx{position:fixed;inset:-12%;pointer-events:none;z-index:6;opacity:0;background:radial-gradient(ellipse at 50% 55%,rgba(238,236,248,.97) 0,rgba(222,220,238,.9) 28%,rgba(205,202,225,.6) 52%,rgba(205,202,225,0) 74%),radial-gradient(circle at 22% 35%,rgba(230,228,245,.8),rgba(230,228,245,0) 35%),radial-gradient(circle at 78% 30%,rgba(230,228,245,.75),rgba(230,228,245,0) 33%)}
+#whisp{position:fixed;inset:0;pointer-events:none;z-index:7}
+#whisp span{position:absolute;transform:translate(-50%,-50%);font-weight:700;font-style:italic;letter-spacing:2px;color:#efe6ff;text-shadow:0 0 14px #b49cff,0 0 3px #1d1240;opacity:0;white-space:nowrap}
+#whisp span.on{animation:whisper 3.6s ease-in-out forwards}
+@keyframes whisper{0%{opacity:0;transform:translate(-50%,-50%) scale(.85);filter:blur(4px)}30%{opacity:.9;filter:blur(0)}70%{opacity:.75}100%{opacity:0;transform:translate(-50%,-75%) scale(1.15);filter:blur(5px)}}
+#chillPop{position:fixed;left:0;top:0;transform:translate(-50%,-100%);pointer-events:none;z-index:12;font-weight:800;font-size:17px;background:#fff;color:#1d1240;border:3px solid #1d1240;border-radius:16px;padding:0 10px;opacity:0;white-space:nowrap;box-shadow:0 0 16px #5fff8a}
+#blowQ .card{max-width:420px}
+#blowQ .card h2{color:#9dffb0}
+#blowQ p{font-size:22px;font-style:italic}
+</style>
+<div id="smokeFx"><i></i><i></i><i></i><i></i></div>
+<div id="cloudFx"></div>
+<div id="whisp"><span></span><span></span><span></span><span></span></div>
+<div id="chillPop">chill ✌</div>
+<div class="screen" id="blowQ" hidden><div class="card"><h2>Blowende Bas</h2><p>“Eeyyy… moet je?”</p><button class="big" id="blowYes">Ja, flinke hijs!</button><button class="big alt" id="blowNo">Nee, laat maar</button></div></div>
 <div class="screen" id="pause" hidden><div class="card"><h2>Pauze</h2><p>Even op adem komen in het Fluisterwoud.</p><button class="big" id="resumeB">Verder spelen</button><button class="big alt" id="soundB">Geluid: aan</button><button class="big alt" id="fsPauseB">Volledig scherm</button><button class="big alt" id="mapB">Naar de kaart</button></div></div>
 <div class="screen" id="over" hidden><div class="card"><h2>Oei, Snuf!</h2><p>Je levens zijn op. De monstertjes lachen je uit… maar Pip rekent op je!</p><button class="big" id="retryB">Opnieuw vanaf checkpoint</button><button class="big alt" id="overMapB">Naar de kaart</button></div></div>
 <div class="screen" id="win" hidden><div class="card"><h2>Level 1 gehaald!</h2><p id="winT">Je hebt de Reuzenboom bereikt.</p><div class="stats"><div><b id="wsTime">0</b><span>tijd</span></div><div><b id="wsOrbs">0</b><span>bolletjes</span></div><div><b id="wsKo">0</b><span>monsters</span></div></div><button class="big" id="winMapB">Naar de kaart</button></div></div>
@@ -203,7 +230,7 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 })();
 </script>
 <script type="module" src="js/main.js" onerror="snufFail('Een onderdeel van het spel kon niet geladen worden. Controleer je internet.')"></script>
-<div id="appver" style="position:fixed;left:8px;bottom:4px;font-size:11px;opacity:.55;color:#fff;pointer-events:none;z-index:70">versie 16</div>
+<div id="appver" style="position:fixed;left:8px;bottom:4px;font-size:11px;opacity:.55;color:#fff;pointer-events:none;z-index:70">versie 17</div>
 <script>if("serviceWorker" in navigator){let r=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!r){r=true;location.reload();}});addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(g=>g.update()).catch(()=>{}));}</script>
 </body>
 </html>

@@ -311,7 +311,7 @@ export function createCharacter(opts = {}) {
   // vertex-kleuren (met ingebakken AO) + per-vertex ruwheid/gloed + zachte maanlicht-randbelichting
   const uAnt = { value: new THREE.Vector3() };
   // alleen Snuf heeft een reuzenneus; andere paddenstoelmannetjes krijgen een klein neusje
-  const NB = opts.nose ?? (opts.name === 'Snuf' ? 1 : 0.42);
+  const NB = opts.nose ?? (opts.name === 'Snuf' ? 1.55 : 0.42);
   const uNose = { value: new THREE.Vector4(NB, NB, NB, 0) };   // xyz = neus-schaal, w = roodheid
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58, metalness: 0 });
   mat.onBeforeCompile = (sh) => {

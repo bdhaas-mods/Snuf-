@@ -262,6 +262,8 @@ function buildContinuousLayers() {
 
 // ---------- echte water-opnames (CC0) ----------
 let waterfallGain = null, waterfallLevel = 0;
+const recSrcs = [];   // lopende water-opnames (slow-motion: lagere afspeelsnelheid)
+let slowLevel = 0, slowLP = null;
 const REC = { stream: new URL('../audio/stream.mp3', import.meta.url).href, waterfall: new URL('../audio/waterfall.mp3', import.meta.url).href };
 function loadRecording(url, dest, vol) {
   fetch(url).then(r => r.arrayBuffer()).then(b => new Promise((res, rej) => ctx.decodeAudioData(b, res, rej))).then(buf => {
@@ -272,6 +274,7 @@ function loadRecording(url, dest, vol) {
     const g = ctx.createGain(); g.gain.value = vol;
     src.connect(g); g.connect(dest);
     src.start(now() + 0.05, Math.random() * buf.duration * 0.8);
+    recSrcs.push(src); src.playbackRate.value = 1 - 0.22 * slowLevel;
   }).catch(e => console.warn('watergeluid laden mislukt', e));
 }
 function buildRecordings() {
@@ -675,6 +678,14 @@ function tick() {
         for (const k in ambNext) if (k !== 'bubble') ambNext[k] = t + rand(0.2, 1.5);
       }
 
+      // --- dub-lusje bij de blowhoek (alleen hoorbaar dichtbij, via setDub) ---
+      if (dub.level > 0.01 && dub.out && ctx.state === 'running') {
+        const stepDur = 60 / DUB_BPM / 2;
+        if (dub.next < t) dub.next = t + 0.05;
+        let guard = 0;
+        while (dub.next < horizon && guard++ < 8) { dubStep(dub.next, stepDur); dub.next += stepDur; }
+      } else dub.next = t + 0.1;
+
       // --- water-bubbeltjes ---
       const wl = clamp(waterLevel, 0, 1) * sc.water;
       if (wl > 0.05 && ctx.state === 'running') {
@@ -694,7 +705,7 @@ function tick() {
 
 // ================= SFX =================
 const RATE = { step: 0.085, talk: 0.05, frog: 0.12, splash: 0.1, land: 0.07, orb: 0.04, jump: 0.05,
-  bird: 0.25, birdCry: 0.4, bounce: 0.08, spit: 0.06, stomp: 0.05, hurt: 0.15, whoosh: 0.08, click: 0.03 };
+  bird: 0.25, birdCry: 0.4, bounce: 0.08, spit: 0.06, stomp: 0.05, hurt: 0.15, whoosh: 0.08, click: 0.03, chill: 0.3, voices: 0.6, cough: 0.4 };
 
 function whooshAt(t, o = {}) {
   const v = V();
@@ -765,6 +776,71 @@ function noiseHit(t, o) {
 }
 
 const VOWELS = [[800, 1200], [500, 900], [450, 1900], [320, 2300], [350, 800], [650, 1700]];
+
+// ---------- blowhoek: zacht procedureel dub/reggae-lusje (eigen akkoorden, geen bestaande muziek) ----------
+// Eén-drop ritme: rimshot + zachte kick op tel 3, 'skank'-akkoordjes op de tegentijd met dub-echo, ronde bas.
+const DUB_BPM = 72;
+const dub = { level: 0, next: 0, step: 0, out: null, send: null };
+const DUB_CH = [{ pad: [57, 60, 64], bass: [45, 0, 0, 48, 0, 52, 50, 0] }, { pad: [57, 62, 65], bass: [38, 0, 0, 41, 0, 45, 43, 0] },
+  { pad: [55, 60, 64], bass: [36, 0, 0, 40, 0, 43, 41, 0] }, { pad: [55, 59, 62], bass: [43, 0, 0, 47, 0, 50, 45, 0] }];
+function buildDub() {
+  dub.out = ctx.createGain(); dub.out.gain.value = 0;
+  dub.out.connect(master);
+  // dub-echo: gestippelde achtste, filter in de terugkoppeling (elke herhaling doffer)
+  const d = ctx.createDelay(1.5); d.delayTime.value = 60 / DUB_BPM * 0.75;
+  const fb = ctx.createGain(); fb.gain.value = 0.46;
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1700;
+  dub.send = ctx.createGain(); dub.send.gain.value = 1;
+  dub.send.connect(d); d.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(dub.out);
+}
+function dubNode(v, node, echo = 0) {
+  node.connect(dub.out);
+  if (echo > 0) { const g = gain(v, echo); node.connect(g); g.connect(dub.send); }
+}
+function dubStep(t, sd) {
+  const s = dub.step % 8, bar = (dub.step / 8 | 0) % 4, ch = DUB_CH[bar];
+  // skank: kort, scherp akkoordje op de tegentijd (2 en 4)
+  if (s === 2 || s === 6) {
+    const v = V(), bp = filt(v, 'bandpass', 1400, 0.9), g = gain(v, 0);
+    for (const m of ch.pad) { const o = osc(v, 'square', mtof(m + 12)); o.connect(bp); v.s(o, t, t + 0.2); }
+    bp.connect(g); env(g.gain, t, 0.004, 0.05, 0.11); dubNode(v, g, s === 6 ? 0.55 : 0.25);
+  }
+  // bas: rond en warm
+  const bn = ch.bass[s];
+  if (bn) {
+    const v = V(), o = osc(v, 'sine', mtof(bn)), o2 = osc(v, 'triangle', mtof(bn)), lp = filt(v, 'lowpass', 320, 1.2), g = gain(v, 0);
+    o.connect(lp); o2.connect(lp); lp.connect(g); env(g.gain, t, 0.01, 0.22, sd * 1.6); dubNode(v, g);
+    v.s(o, t, t + sd * 1.8); v.s(o2, t, t + sd * 1.8);
+  }
+  // one-drop: kick + rimshot op tel 3; hi-hatje op elke achtste
+  if (s === 4) {
+    sweepToneTo(t, { f0: 120, f1: 48, dur: 0.25, gain: 0.3 });
+    const v = V(), n = noise(v), bp = filt(v, 'bandpass', 1900, 6), g = gain(v, 0);
+    n.connect(bp); bp.connect(g); env(g.gain, t, 0.001, 0.12, 0.06); dubNode(v, g, 0.6); startNoise(v, n, t, t + 0.1);
+  }
+  { const v = V(), n = noise(v), hp = filt(v, 'highpass', 7000, 0.7), g = gain(v, 0);
+    n.connect(hp); hp.connect(g); env(g.gain, t + (s % 2 ? 0.03 : 0), 0.001, s % 2 ? 0.02 : 0.012, 0.035); dubNode(v, g); startNoise(v, n, t, t + 0.1); }
+  dub.step++;
+}
+// kick-toon naar de dub-uitgang
+function sweepToneTo(t, o) {
+  const v = V(), s = osc(v, 'sine', o.f0), g = gain(v, 0);
+  s.frequency.setValueAtTime(o.f0, t); s.frequency.exponentialRampToValueAtTime(o.f1, t + o.dur);
+  s.connect(g); env(g.gain, t, 0.003, o.gain, o.dur); dubNode(v, g); v.s(s, t, t + o.dur + 0.05);
+}
+// gefluisterde lettergreep: ruis door twee formant-filters (klinker), zachte envelop, panning
+function whisperSyl(t, dur, vow, peak, pan, voiced, f0) {
+  const v = V(), n = noise(v), f1 = filt(v, 'bandpass', vow[0], 6), f2 = filt(v, 'bandpass', vow[1], 8), g = gain(v, 0);
+  n.connect(f1); n.connect(f2); f1.connect(g); f2.connect(g);
+  if (voiced) {   // heel zacht stemhebbend: zaagtand door dezelfde formanten
+    const o = osc(v, 'sawtooth', f0); const og = gain(v, 0.25);
+    o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f0 * rand(0.8, 1.2), t + dur);
+    o.connect(og); og.connect(f1); og.connect(f2); v.s(o, t, t + dur + 0.1);
+  }
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + dur * 0.35); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  route(v, g, buses.sfx, pan, 0.7);
+  startNoise(v, n, t, t + dur + 0.05);
+}
 
 const SFX = {
   click(t) {
@@ -933,6 +1009,67 @@ const SFX = {
     sweepTone(t, { type: 'sine', f0: 140, f1: 620, sweep: 0.25, dur: 0.5, gain: 0.3, vib: 13, vibDepth: 60, vibDecay: true });
     sweepTone(t, { type: 'triangle', f0: 280, f1: 1240, sweep: 0.25, dur: 0.35, gain: 0.06 });
   },
+  // ---- blowhoek ----
+  lighter(t) {
+    noiseHit(t, { type: 'highpass', f: 3000, dur: 0.03, gain: 0.18 });
+    noiseHit(t + 0.06, { type: 'bandpass', f: 700, Q: 0.8, dur: 0.35, attack: 0.04, gain: 0.08 });
+  },
+  toke(t, o) {
+    // lange diepe haal: aanzuigende adem (stijgend) + knisperend gloeiend puntje
+    const dur = (o && o.dur) || 2.2;
+    noiseHit(t, { type: 'bandpass', f: 500, f1: 1500, Q: 1.1, dur, attack: dur * 0.6, gain: 0.13, rev: 0.1 });
+    for (let i = 0; i < 26; i++) {
+      const tt = t + Math.random() * dur * 0.95;
+      noiseHit(tt, { type: 'highpass', f: rand(2500, 6000), dur: rand(0.008, 0.02), gain: rand(0.04, 0.12), pan: rand(-0.2, 0.2) });
+    }
+  },
+  exhale(t) {
+    // grote wolk uitblazen: lange, zakkende ruis + lage adem
+    noiseHit(t, { type: 'lowpass', f: 1800, f1: 350, Q: 0.6, dur: 1.7, attack: 0.08, gain: 0.26, rev: 0.25 });
+    noiseHit(t + 0.05, { type: 'bandpass', f: 300, Q: 0.8, dur: 1.2, attack: 0.1, gain: 0.1 });
+  },
+  cough(t, o) {
+    const n = (o && o.n) || 2, p = (o && o.pitch) || 1;
+    for (let i = 0; i < n; i++) {
+      const tt = t + i * rand(0.2, 0.28);
+      noiseHit(tt, { type: 'bandpass', f: 750 * p, Q: 1.4, dur: 0.16, attack: 0.006, gain: 0.3, pan: (o && o.pan) || 0 });
+      sweepTone(tt, { type: 'sawtooth', f0: 190 * p, f1: 120 * p, dur: 0.14, gain: 0.05, lp: 900, pan: (o && o.pan) || 0 });
+    }
+  },
+  laugh(t, o) {
+    // loom 'heh heh heh' (afnemend, met klinker-formant)
+    const p = (o && o.pitch) || 1, pan = (o && o.pan) || 0, vol = (o && o.volume) ?? 1, n = 3 + (Math.random() * 3 | 0);
+    for (let i = 0; i < n; i++) {
+      const tt = t + i * rand(0.16, 0.22), f = (170 - i * 9) * p;
+      const v = V(), s = osc(v, 'sawtooth', f), f1 = filt(v, 'bandpass', 650 * p, 4), f2 = filt(v, 'bandpass', 1650 * p, 6), g = gain(v, 0);
+      s.frequency.setValueAtTime(f, tt); s.frequency.exponentialRampToValueAtTime(f * 0.85, tt + 0.12);
+      s.connect(f1); s.connect(f2); f1.connect(g); f2.connect(g); env(g.gain, tt, 0.01, 0.16 * vol, 0.12);
+      route(v, g, buses.sfx, pan, 0.2); v.s(s, tt, tt + 0.2);
+      noiseHit(tt, { type: 'bandpass', f: 1400, Q: 1, dur: 0.1, gain: 0.03 * vol, pan });
+    }
+  },
+  voices(t, o) {
+    // STEMMEN: gefluisterd gebrabbel dat om je heen zweeft (geen echte woorden)
+    const pan0 = (o && o.pan) ?? rand(-1, 1), dir = Math.random() < 0.5 ? -1 : 1, n = 5 + (Math.random() * 6 | 0);
+    const low = Math.random() < 0.4, f0 = low ? rand(85, 120) : rand(150, 230);
+    let tt = t;
+    for (let i = 0; i < n; i++) {
+      const d = rand(0.09, 0.24);
+      whisperSyl(tt, d, pick(VOWELS), rand(0.05, 0.11) * ((o && o.volume) ?? 1), clamp(pan0 + dir * i * 0.15, -1, 1), Math.random() < 0.35, f0);
+      tt += d * rand(0.7, 1.1) + (Math.random() < 0.2 ? rand(0.1, 0.3) : 0);
+    }
+  },
+  chill(t) {
+    // 'chill' in plaats van au: zachte belletjes + luchtje
+    [79, 84, 88].forEach((m, i) => bell(t + i * 0.06, mtof(m), 0.04, buses.sfx, rand(-0.4, 0.4), 0.8, 0.7));
+    noiseHit(t, { type: 'highpass', f: 2500, dur: 0.35, attack: 0.08, gain: 0.03 });
+  },
+  stretch(t) {
+    // alles rekt uit: lange wiebelende glijtoon omlaag en weer omhoog + zwiep
+    sweepTone(t, { type: 'sine', f0: 520, fMid: 90, tMid: 1.0, f1: 330, dur: 2.0, gain: 0.12, vib: 4.5, vibDepth: 40, rev: 0.5 });
+    sweepTone(t + 0.05, { type: 'triangle', f0: 260, fMid: 60, tMid: 1.0, f1: 170, dur: 2.0, gain: 0.05, vib: 3.2, vibDepth: 25 });
+    whooshAt(t + 0.2, { dur: 1.4, f0: 200, f1: 1400, gain: 0.12, rev: 0.4 });
+  },
 };
 
 // ================= PUBLIEKE API =================
@@ -976,12 +1113,14 @@ export const audio = {
     applyWater(tau);
   }),
 
-  // 'none' | 'trip' (alles klinkt wiebelig, zwiepend en galmend) | 'down' (dof, mat en traag)
+  // 'none' | 'trip' (alles klinkt wiebelig, zwiepend en galmend) | 'down' (dof, mat en traag) | 'high' (zacht galmend) | 'munch'
   setTrip: safe(function (mode) {
     if (!ctx || !fx) return;
     const t = now();
     const set = (p, v, tau) => { p.cancelScheduledValues(t); p.setValueAtTime(p.value, t); p.setTargetAtTime(v, t, tau); };
     if (mode === 'trip') { set(fx.wet.gain, 0.7, 0.6); set(fx.dry.gain, 0.5, 0.6); set(fx.dryLP.frequency, 20000, 0.3); set(fx.wobDepth.gain, 0.011, 0.5); }
+    else if (mode === 'high') { set(fx.wet.gain, 0.42, 1.0); set(fx.dry.gain, 0.75, 1.0); set(fx.dryLP.frequency, 6000, 0.8); set(fx.wobDepth.gain, 0.006, 0.8); }
+    else if (mode === 'munch') { set(fx.wet.gain, 0.1, 1.2); set(fx.dry.gain, 0.9, 1.2); set(fx.dryLP.frequency, 2400, 1.2); set(fx.wobDepth.gain, 0.003, 1); }
     else if (mode === 'down') { set(fx.wet.gain, 0.12, 1.2); set(fx.dry.gain, 0.85, 1.2); set(fx.dryLP.frequency, 650, 1.5); set(fx.wobDepth.gain, 0.004, 1); }
     else { set(fx.wet.gain, 0, 1.0); set(fx.dry.gain, 1, 1.0); set(fx.dryLP.frequency, 20000, 1.2); }
   }),
@@ -990,6 +1129,33 @@ export const audio = {
     const l = clamp(+level || 0, 0, 1);
     if (Math.abs(l - waterfallLevel) < 0.002) return;
     waterfallLevel = l; applyWaterfall(0.25);
+  }),
+
+  // blowhoek-dublusje: 0 = stil, 1 = vlakbij (elke frame aanroepen is goedkoop)
+  setDub: safe(function (level) {
+    const l = clamp(+level || 0, 0, 1);
+    if (Math.abs(l - dub.level) < 0.005 && (dub.out || !ctx)) return;
+    dub.level = l;
+    if (!ctx || !master) return;
+    if (!dub.out) buildDub();
+    const t = now(); dub.out.gain.cancelScheduledValues(t); dub.out.gain.setValueAtTime(dub.out.gain.value, t);
+    dub.out.gain.setTargetAtTime(l * l * 0.55, t, 0.3);
+  }),
+
+  // slow-motion (blowhoek-HIGH): 0 = normaal, 1 = traag — water/ambience zakken in toonhoogte, alles iets doffer + echoënder
+  setSlow: safe(function (level) {
+    const l = clamp(+level || 0, 0, 1);
+    if (Math.abs(l - slowLevel) < 0.01 && !(l === 0 && slowLevel !== 0)) return;
+    slowLevel = l;
+    if (!ctx || !buses) return;
+    const t = now();
+    for (const s of recSrcs) { s.playbackRate.cancelScheduledValues(t); s.playbackRate.setTargetAtTime(1 - 0.22 * l, t, 0.3); }
+    if (!slowLP) {   // ambience-bus: extra lowpass + een beetje meer galm-send
+      slowLP = ctx.createBiquadFilter(); slowLP.type = 'lowpass'; slowLP.frequency.value = 20000;
+      try { buses.amb.dry.disconnect(master); buses.amb.dry.connect(slowLP); slowLP.connect(master); } catch (e) {}
+    }
+    slowLP.frequency.cancelScheduledValues(t); slowLP.frequency.setTargetAtTime(20000 - 17500 * l, t, 0.3);
+    if (fx) { fx.wobDepth.gain.cancelScheduledValues(t); fx.wobDepth.gain.setTargetAtTime(0.006 + 0.006 * l, t, 0.5); }
   }),
 
   setWater: safe(function (level) {

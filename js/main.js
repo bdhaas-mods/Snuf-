@@ -89,7 +89,7 @@ function nextToast() {
 }
 function clearToasts() { toastQ = []; clearTimeout(toastT); toastBusy = false; $('toast').classList.remove('on'); }
 let hintT = 0;
-function hint(text, ms = 4000) { if (game?.player?.talkingTo || state !== 'play' || game?.sniff?.anim >= 0 || game?.trip > 0) return; const h = $('hint'); h.textContent = text; h.style.opacity = 1; clearTimeout(hintT); hintT = setTimeout(() => (h.style.opacity = 0), ms); }
+function hint(text, ms = 4000) { if (game?.player?.talkingTo || state !== 'play' || game?.sniff?.anim >= 0 || game?.trip > 0 || game?.high > 0 || game?.blow?.anim >= 0) return; const h = $('hint'); h.textContent = text; h.style.opacity = 1; clearTimeout(hintT); hintT = setTimeout(() => (h.style.opacity = 0), ms); }
 function clearHint() { clearTimeout(hintT); $('hint').style.opacity = 0; }
 // Kort zwart beeld (bij terugzetten na een val)
 function fadeFlash(color = '#05031a', ms = 550) { const f = $('fade'); f.style.background = color; f.style.transition = 'none'; f.style.opacity = 1; void f.offsetWidth; f.style.transition = `opacity ${ms}ms ease-out`; f.style.opacity = 0; }
@@ -339,6 +339,7 @@ async function startLevelInner() {
   g.npcs = (L.npcs || []).map(n => safe(() => makeNpc(g.scene, n))).filter(Boolean);
   safe(() => setupSniff(g));
   safe(() => setupDealer(g));
+  safe(() => setupBlowhoek(g));
   // monsters.js laat zelf alleen het hoofdmesh schaduw werpen; wij cullen ze wel strenger (40 m i.p.v. 72 m)
   g.monsters = (L.monsterSpawns || []).map(m => safe(() => {
     const mo = createMonster(g.scene, m.type, m.position.clone(), m.patrol);
@@ -365,6 +366,7 @@ async function startLevelInner() {
 // en opnieuw starten geen geheugen lekt.
 function disposeGame() {
   stopTripVisuals();
+  stopHighVisuals();
   $('c').style.filter = ''; $('shop').hidden = true;
   if (!game) return;
   const g = game; game = null;
@@ -630,6 +632,7 @@ function placeCamera(dt, snap) {
   const p = game.player, c = game.camera;
   const sn = game.sniff;
   if (sn && sn.anim >= 0 && sn.stand) { sniffCamera(dt); return; }
+  if (game.blow && game.blow.anim >= 0 && game.blow.stand) { blowCamera(dt, tAll); return; }
   // focus-hoogte: op de grond volgen, in de lucht pas als Snuf boven/onder een band komt (rustig bij springen)
   const want = p.grounded || p.talkingTo || state !== 'play' ? p.pos.y : clamp(cam.focusY, p.pos.y - 1.5, p.pos.y);
   cam.focusY = snap ? p.pos.y : damp(cam.focusY, want, p.grounded ? 7 : 5, dt);
@@ -768,7 +771,7 @@ function ceiling(L, p) {
 // ---------- Speler-update ----------
 function updatePlayer(dt) {
   const g = game, p = g.player, L = g.level;
-  const talking = (g.sniff && g.sniff.anim >= 0) || !!p.talkingTo;
+  const talking = (g.sniff && g.sniff.anim >= 0) || (g.blow && g.blow.anim >= 0) || !!p.talkingTo;
   // invoer → wereldrichting t.o.v. camera
   let ix = input.x + ((keys.KeyD || keys.ArrowRight) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft) ? 1 : 0);
   let iz = input.z + ((keys.KeyS || keys.ArrowDown) ? 1 : 0) - ((keys.KeyW || keys.ArrowUp) ? 1 : 0);
@@ -779,7 +782,7 @@ function updatePlayer(dt) {
   p.fwd = il > 0.2 ? clamp(-iz / il, 0, 1) * il : 0;
   const fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw), rx = Math.cos(cam.yaw), rz = -Math.sin(cam.yaw);
   const mx = rx * ix + fx * -iz, mz = rz * ix + fz * -iz;
-  const sp = P.speed * (p.inWater ? 0.8 : 1) * (g.trip > 0 ? 2.3 : g.down > 0 ? 0.5 : 1) * (g.pill?.type === 'roze' ? 1.4 : g.kater > 0 ? 0.75 : 1);
+  const sp = P.speed * (p.inWater ? 0.8 : 1) * (g.trip > 0 ? 2.3 : g.down > 0 ? 0.5 : 1) * (g.pill?.type === 'roze' ? 1.4 : g.kater > 0 ? 0.75 : 1) * (g.munch > 0 ? 0.8 : g.high > 0 ? 0.92 : 1);
   const acc = p.grounded ? P.accelG : P.accelA;
   const k = 1 - Math.exp(-acc * dt / 6);
   if (p.knock > 0) p.knock -= dt;
@@ -868,7 +871,7 @@ function updatePlayer(dt) {
   p.ch.root.position.copy(p.pos);
   p.ch.root.rotation.y = p.yaw;
   p.ch.root.visible = p.inv > 0 ? Math.sin(performance.now() / 50) > -0.4 : true;
-  const scn = g.sniff && g.sniff.anim >= 0 ? g.sniff : null;
+  const scn = g.sniff && g.sniff.anim >= 0 ? g.sniff : g.blow && g.blow.anim >= 0 ? g.blow : null;
   if (scn && scn.rootPos) { p.ch.root.position.copy(scn.rootPos); p.ch.root.rotation.y = scn.curYaw; }   // scène: wortel van vorig frame (wereld-doelen voor de wanten)
   p.ch.update(dt, { speed: scn ? scn.walk : hs, grounded: scn ? true : p.grounded, vy: p.vel.y, flip: p.flip, talking: talking && p.talkingTo?.snufSpeaks, hurt: p.hurt, wave: false, carried: false, celebrate: state === 'win', pose: scn ? scn.pose : null });
 }
@@ -876,6 +879,12 @@ function updatePlayer(dt) {
 function loseHeart(dir, fell) {
   const p = game.player;
   if (!fell && p.inv > 0) return;
+  // HIGH (blowhoek): niks doet pijn — in het ravijn vallen zet je wel terug, maar zonder hartje
+  if (game.high > 0 || game.blow?.anim >= 0) {
+    if (fell) { toast('Zweeeef… oeps!'); fadeFlash(); respawn(false); }
+    else chillHit(p);
+    return;
+  }
   p.hearts--; p.hurt = 1; p.inv = 1.6; game.shake = 0.35;
   audio.sfx('hurt'); flashHurt();
   if (dir && !fell) { p.vel.x = dir.x * 8; p.vel.z = dir.z * 8; p.vel.y = 6; p.knock = 0.3; p.grounded = false; }
@@ -900,7 +909,7 @@ const monsterCtx = {
 };
 function updateMonsters(dt, t) {
   const g = game, p = g.player;
-  monsterCtx.playerPos.copy(p.pos); monsterCtx.playerAlive = p.alive && state === 'play' && !p.talkingTo; monsterCtx.sparkles = g.sparkles;
+  monsterCtx.playerPos.copy(p.pos); monsterCtx.playerAlive = p.alive && state === 'play' && !p.talkingTo && !(g.blow && g.blow.anim >= 0); monsterCtx.sparkles = g.sparkles;
   for (let i = g.monsters.length - 1; i >= 0; i--) {
     const m = g.monsters[i];
     if (m.actor && m.alive && !cullActor(m.actor, m.pos, p.pos.x, p.pos.z)) continue;   // ver weg: slapen
@@ -970,11 +979,12 @@ function updatePickups(dt, t) {
     const d = Math.hypot(p.pos.x - n.ch.root.position.x, p.pos.z - n.ch.root.position.z);
     const look = d < 7 ? Math.atan2(p.pos.x - n.ch.root.position.x, p.pos.z - n.ch.root.position.z) : n.yaw0;
     n.ch.root.rotation.y += angDiff(n.ch.root.rotation.y, look) * Math.min(1, dt * 4);
-    n.ch.update(dt, { speed: 0, grounded: true, vy: 0, flip: -1, talking: n.talking, hurt: 0, wave: d < 7 && !n.talked && !n.talking, carried: false, celebrate: false });
+    n.ch.update(dt, { speed: 0, grounded: true, vy: 0, flip: -1, talking: n.talking, hurt: 0, wave: d < 7 && !n.talked && !n.talking && !n.pose, carried: false, celebrate: false, pose: n.pose || null });
     if (d < nd) { nd = d; near = n; }
   }
   const tb = $('talkB');
-  tb.hidden = !near || !!p.talkingTo || sniffNear(g);
+  tb.hidden = !near || !!p.talkingTo || sniffNear(g) || (g.blow && g.blow.anim >= 0);
+  if (g.blow && g.blow.anim >= 0) input.talk = false;   // tijdens de hijs-scène niet gaan kletsen
   // veiligheidsnet: gesprek stopt als Snuf (bijv. door een portaal of val) ver weg is
   if (p.talkingTo && p.talkingTo.ch && Math.hypot(p.pos.x - p.talkingTo.ch.root.position.x, p.pos.z - p.talkingTo.ch.root.position.z) > 6) endTalk();
   if (input.talk) {
@@ -988,6 +998,7 @@ function updatePickups(dt, t) {
 }
 function startTalk(n) {
   const p = game.player; p.talkingTo = n; clearHint();
+  if (n.linesFn) n.lines = n.linesFn();
   p.yaw = Math.atan2(n.ch.root.position.x - p.pos.x, n.ch.root.position.z - p.pos.z); n.talking = true; n.talked = true; n.line = 0;
   p.vel.x = p.vel.z = 0;
   n.tag.querySelector('i').style.visibility = 'hidden';
@@ -999,7 +1010,7 @@ function advanceTalk() {
   // eerste tik tijdens het typen: meteen de hele zin tonen
   if (sayTyping) { finishSay(); return; }
   n.line++;
-  if (n.line >= n.lines.length) { const shop = n.shop; endTalk(); if (shop) openShop(n); return; }
+  if (n.line >= n.lines.length) { const shop = n.shop, after = n.onEnd; endTalk(); if (shop) openShop(n); else after?.(n); return; }
   showSay(n.name, n.lines[n.line], true);
 }
 function endTalk() {
@@ -1126,7 +1137,7 @@ function makePuffs(scene) {
 }
 function sniffNear(g) {
   const s = g.sniff, p = g.player;
-  return !!(s && s.ready && s.anim < 0 && !p.talkingTo && p.grounded && Math.hypot(p.pos.x - s.spot.x, p.pos.z - s.spot.z) < 1.6);
+  return !!(s && s.ready && s.anim < 0 && !p.talkingTo && p.grounded && !(g.high > 0) && !(g.munch > 0) && !(g.blow?.anim >= 0) && Math.hypot(p.pos.x - s.spot.x, p.pos.z - s.spot.z) < 1.6);
 }
 // is dit camerapunt vrij (binnen het ronde huisje, niet in een meubel)?
 function sniffCamFree(s, q) {
@@ -1595,11 +1606,11 @@ function openShop(n) {
     const b = document.createElement('button'); b.className = 'big alt pillB';
     b.innerHTML = '<i style="background:' + p.kleur + '"></i><span></span>';
     b.querySelector('span').textContent = p.naam + ' — ' + p.uitleg + ' (' + PILL_PRICE + ')';
-    b.disabled = w < PILL_PRICE || !!g.pill;
+    b.disabled = w < PILL_PRICE || !!g.pill || g.high > 0 || g.munch > 0;
     b.onclick = () => { audio.sfx('click'); buyPill(k); };
     $('shopList').appendChild(b);
   }
-  $('shopMsg').textContent = g.pill ? 'Rustig aan mattie, je zit er nog op.' : w < PILL_PRICE ? 'Ben je skeer? Ga eerst doekoe halen, bro. Bolletjes zoeken in het bos!' : 'Zeg het maar, wat wil je?';
+  $('shopMsg').textContent = g.pill || g.high > 0 || g.munch > 0 ? 'Rustig aan mattie, je zit er nog op.' : w < PILL_PRICE ? 'Ben je skeer? Ga eerst doekoe halen, bro. Bolletjes zoeken in het bos!' : 'Zeg het maar, wat wil je?';
   $('shop').hidden = false; state = 'shop';
 }
 function closeShop(msg) {
@@ -1609,7 +1620,7 @@ function closeShop(msg) {
 }
 $('shopClose').onclick = () => { audio.sfx('click'); closeShop('Oké, geen stress. Je weet me te vinden, sahbi.'); };
 function buyPill(k) {
-  const g = game; if (wallet(g) < PILL_PRICE || g.pill) return;
+  const g = game; if (wallet(g) < PILL_PRICE || g.pill || g.high > 0 || g.munch > 0) return;
   g.spent += PILL_PRICE; closeShop('Fissa! Rustig aan he mattie, niet alles tegelijk.');
   setTimeout(() => { if (game === g) takePill(k); }, 1200);
 }
@@ -1643,6 +1654,823 @@ function updatePill(dt, t) {
     if (!(g.trip > 0) && !(g.down > 0)) $('tripChip').textContent = 'KATER… ' + Math.ceil(g.kater) + 's';
     if (g.kater <= 0) { $('c').style.filter = ''; if (!(g.trip > 0) && !(g.down > 0)) { $('tripChip').hidden = true; $('tripChip').classList.remove('down'); } }
   }
+}
+
+// ---------- De blowhoek (18+): Blowende Bas en zijn maten ----------
+// Achter in het dorp zitten drie paddenstoelmannetjes rond een gloeiend vuurschaaltje een jointje door te geven,
+// naast een plantenbak met wietplantjes en een boombox met een loom dub-lusje. Bas vraagt "Eeyyy… moet je?" →
+// 'flinke hijs'-scène (haal, vasthouden, ENORME wolk, hoesten) → alles rekt helemaal uit → HIGH (35 s: geen hartjes
+// verliezen, stemmen horen, gezichten zien, rook over het scherm) → trek in besjes (8 s) → 60 s eerst even landen.
+const HIGH_TIME = 35, MUNCH_TIME = 8, HIJS_CD = 60, HIJS_TIME = 8.4;
+const HJ = { walk: 0.75, take: 1.3, mouth: 2.0, drag: 2.1, dragEnd: 4.35, blow: 5.45, blowEnd: 6.35, cough: 6.1, line: 6.5, stretch: 6.55 };
+const CYC = 7.4;   // één rondje jointje-doorgeven in de kring (s)
+const WHISPERS = ['Snuuuf…', 'kijk achter je…', 'de paddenstoelen praten…', 'alles is één…', 'Snuf… Snuf…', 'wie ben jij eigenlijk?',
+  'de bomen ademen…', 'psssst…', 'hihihi…', 'Pip… waar is Pip…', 'je neus is zó groot…', 'luister naar het mos…', 'wij zien je…', 'zwééééven…'];
+const HIGH_SAYS = ['Hihi… mijn neus is zó groot… hoe past die op mijn hoofd?', 'Waarom praat die paddenstoel tegen me?', 'Alles is één, man… ook die kikker.',
+  'Ik voel me net een wolkje…', 'Wacht… waar was ik ook alweer naartoe?', 'Die bomen… ademen die nou?'];
+const _bA = new THREE.Vector3(), _bB = new THREE.Vector3(), _bC = new THREE.Vector3(), _bD = new THREE.Vector3(), _bE = new THREE.Vector3(),
+  _bF = new THREE.Vector3(), _bR = new THREE.Vector3(), _bUp = new THREE.Vector3(0, 1, 0), _bZ = new THREE.Vector3(0, 0, 1),
+  _bQ = new THREE.Quaternion(), _bQ2 = new THREE.Quaternion(), _bV2 = new THREE.Vector2();
+
+// ---- geometrie-hulpjes: kleur per vertex + samenvoegen (1 draw call per materiaal) ----
+function bCol(geo, hex) {
+  const g = geo.index ? geo.toNonIndexed() : geo; if (g !== geo) geo.dispose();
+  const c = typeof hex === 'function' ? null : new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3), P = g.attributes.position.array;
+  for (let i = 0; i < n; i++) {
+    const cc = c || hex(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], _tmpC);
+    a[i * 3] = cc.r; a[i * 3 + 1] = cc.g; a[i * 3 + 2] = cc.b;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+  return g;
+}
+const bAt = (geo, x, y, z, rx = 0, ry = 0, rz = 0, s = 1) => { geo.scale(s, s, s); geo.rotateX(rx); geo.rotateZ(rz); geo.rotateY(ry); geo.translate(x, y, z); return geo; };
+function bMerge(list) { const m = mergeGeometries(list); for (const g of list) g.dispose(); return m; }
+
+// gezaagd blaadje (lancetvorm met zaagtandjes), basis in de oorsprong, wijst naar +Y
+function leafletGeo(L, W) {
+  const sh = new THREE.Shape(), n = 7, w = y => W * Math.sin(Math.PI * Math.pow(Math.min(1, y / L), 0.72));
+  sh.moveTo(0, 0);
+  for (let i = 1; i <= n; i++) { const y1 = L * (i - 0.45) / (n + 0.5), y2 = L * i / (n + 0.5); sh.lineTo(w(y1) * 0.78, y1); sh.lineTo(w(y2) * 1.04, Math.min(L, y2 + L * 0.03)); }
+  sh.lineTo(0, L);
+  for (let i = n; i >= 1; i--) { const y1 = L * (i - 0.45) / (n + 0.5), y2 = L * i / (n + 0.5); sh.lineTo(-w(y2) * 1.04, Math.min(L, y2 + L * 0.03)); sh.lineTo(-w(y1) * 0.78, y1); }
+  return new THREE.ShapeGeometry(sh, 1);
+}
+// het bekende 7-vingerige waaierblad; ligt na afloop bijna plat (bovenkant omhoog), wijst naar −Z, punten hangen iets
+function fanLeafGeo(tipHex) {
+  const ang = [-1.38, -0.92, -0.46, 0, 0.46, 0.92, 1.38], len = [0.36, 0.6, 0.85, 1, 0.85, 0.6, 0.36];
+  const parts = ang.map((a, k) => leafletGeo(0.3 * len[k], 0.045 * (0.65 + 0.35 * len[k])).rotateZ(-a).toNonIndexed());
+  parts.push(new THREE.BoxGeometry(0.01, 0.09, 0.005).translate(0, -0.045, 0).toNonIndexed());   // steeltje
+  const g = mergeGeometries(parts); for (const p of parts) p.dispose();
+  const P = g.attributes.position.array;
+  for (let i = 0; i < P.length; i += 3) { const r2 = P[i] * P[i] + P[i + 1] * P[i + 1]; P[i + 2] -= 1.1 * r2; }   // punten hangen
+  g.rotateX(-Math.PI / 2 + 0.45); g.computeVertexNormals();
+  const base = new THREE.Color(0x1c6a22), tip = new THREE.Color(tipHex);
+  return bCol(g, (x, y, z, o) => o.copy(base).lerp(tip, Math.min(1, Math.hypot(x, z) / 0.28)));
+}
+// één wietplant: stengel, paren waaierbladeren die naar boven kleiner worden, paars getinte toppen
+function plantGeos(H, seed, fan, fanP, out) {
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  out.push(bCol(new THREE.CylinderGeometry(0.011, 0.02, H, 5).translate(0, H / 2, 0), 0x3d7a2a));
+  let i = 0;
+  for (let y = 0.1 * H; y < H * 0.92; y += 0.11 * H, i++) {
+    const k = y / H, s = 1.25 - 0.75 * k, src = k > 0.66 ? fanP : fan;
+    for (const side of [0, Math.PI]) out.push(src.clone().scale(s, s, s).rotateY(side + i * 1.57 + rnd() * 0.4).translate(0, y, 0));
+    if (k > 0.5) {   // zijtopjes
+      const a = i * 1.57 + 0.8, r = 0.05;
+      for (let b = 0; b < 3; b++) out.push(bCol(new THREE.IcosahedronGeometry(0.026 + rnd() * 0.01, 0).translate(Math.sin(a) * r, y + 0.03 + b * 0.03, Math.cos(a) * r), rnd() < 0.5 ? 0x9a5ad8 : 0x76b54e));
+    }
+  }
+  // top-kola: trosje paars-groene bolletjes met oranje haartjes
+  for (let b = 0; b < 14; b++) {
+    const yy = H - 0.06 + b * 0.017, rr = 0.045 * (1 - b / 16);
+    out.push(bCol(new THREE.IcosahedronGeometry(0.026 + rnd() * 0.01, 0).translate((rnd() - 0.5) * rr * 2, yy, (rnd() - 0.5) * rr * 2), [0x9a5ad8, 0x7cc050, 0xb07ae6, 0x6aa848][b % 4]));
+    if (b % 2) out.push(bCol(new THREE.IcosahedronGeometry(0.009, 0).translate((rnd() - 0.5) * 0.07, yy + 0.02, (rnd() - 0.5) * 0.07), 0xff8a2a));
+  }
+  out.push(fanP.clone().scale(0.45, 0.45, 0.45).rotateY(rnd() * 6).translate(0, H - 0.02, 0));
+}
+
+// vlammetjes-textuur (oranje-geel, zachte rand)
+function flameTexture() {
+  const cv = document.createElement('canvas'); cv.width = 64; cv.height = 128; const x = cv.getContext('2d');
+  const gr = x.createRadialGradient(32, 100, 2, 32, 90, 60); gr.addColorStop(0, 'rgba(255,250,200,1)'); gr.addColorStop(0.3, 'rgba(255,190,60,0.9)'); gr.addColorStop(0.65, 'rgba(255,80,20,0.45)'); gr.addColorStop(1, 'rgba(255,40,0,0)');
+  x.fillStyle = gr; x.beginPath(); x.moveTo(32, 4); x.bezierCurveTo(56, 50, 62, 90, 32, 124); x.bezierCurveTo(2, 90, 8, 50, 32, 4); x.fill();
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+// rook: eigen Points-shader (grootte + alfa per deeltje, zachte wolk-textuur), 1 draw call, vaste buffers
+function makeSmoke(scene, N = 340) {
+  const pos = new Float32Array(N * 3), col = new Float32Array(N * 3), siz = new Float32Array(N), alp = new Float32Array(N);
+  const vel = new Float32Array(N * 3), life = new Float32Array(N), max = new Float32Array(N), s0 = new Float32Array(N), s1 = new Float32Array(N), a0 = new Float32Array(N), crl = new Float32Array(N);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('aCol', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('aSize', new THREE.BufferAttribute(siz, 1)); geo.setAttribute('aAlpha', new THREE.BufferAttribute(alp, 1));
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d');
+  for (const [cx, cy, r, a] of [[32, 34, 26, 0.55], [22, 28, 15, 0.5], [42, 26, 14, 0.5], [30, 42, 16, 0.4], [40, 40, 12, 0.35]]) {
+    const rg = x.createRadialGradient(cx, cy, 0, cx, cy, r); rg.addColorStop(0, `rgba(255,255,255,${a})`); rg.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = rg; x.fillRect(0, 0, 64, 64);
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uMap: { value: tex }, uScale: { value: 300 } },
+    vertexShader: 'attribute vec3 aCol; attribute float aSize; attribute float aAlpha; uniform float uScale; varying vec3 vC; varying float vA;\n' +
+      'void main(){ vC = aCol; vA = aAlpha; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;\n' +
+      ' gl_PointSize = aAlpha > 0.001 ? aSize * uScale / max(0.05, -mv.z) : 0.0; }',
+    fragmentShader: 'uniform sampler2D uMap; varying vec3 vC; varying float vA;\n' +
+      'void main(){ vec4 t = texture2D(uMap, gl_PointCoord); float a = t.a * vA; if (a < 0.004) discard; gl_FragColor = vec4(vC, a); }',
+    transparent: true, depthWrite: false,
+  });
+  const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; pts.renderOrder = 8; pts.visible = false; scene.add(pts);
+  let next = 0, alive = 0;
+  return {
+    pts,
+    // emit(x,y,z, vx,vy,vz, levensduur, beginGrootte, eindGrootte, alfa, kleur(hex-getal of r,g,b in 0..1), krul)
+    emit(px, py, pz, vx, vy, vz, l, sa, sb, a, r = 0.86, gC = 0.85, bC = 0.92, curl = 0.3) {
+      const i = next; next = (next + 1) % N;
+      pos[i * 3] = px; pos[i * 3 + 1] = py; pos[i * 3 + 2] = pz; vel[i * 3] = vx; vel[i * 3 + 1] = vy; vel[i * 3 + 2] = vz;
+      col[i * 3] = r; col[i * 3 + 1] = gC; col[i * 3 + 2] = bC;
+      life[i] = max[i] = l; s0[i] = sa; s1[i] = sb; a0[i] = a; crl[i] = curl; alp[i] = 0; siz[i] = sa;
+      pts.visible = true; alive = 1;
+    },
+    update(dt, t, camera) {
+      if (!alive) return;
+      renderer.getDrawingBufferSize(_bV2);
+      mat.uniforms.uScale.value = _bV2.y * 0.5 * camera.projectionMatrix.elements[5];
+      let any = 0; const dr = Math.exp(-dt * 1.6);
+      for (let i = 0; i < N; i++) {
+        if (life[i] <= 0) { alp[i] = 0; continue; }
+        life[i] -= dt; any = 1;
+        const k = 1 - Math.max(0, life[i]) / max[i], c = crl[i];
+        // opstijgen + kringelen (zachte krul rond de verticaal)
+        vel[i * 3] = vel[i * 3] * dr + Math.sin(t * 1.7 + i * 1.3) * c * dt; vel[i * 3 + 2] = vel[i * 3 + 2] * dr + Math.cos(t * 1.4 + i * 0.7) * c * dt;
+        vel[i * 3 + 1] = vel[i * 3 + 1] * dr + 0.22 * dt;
+        pos[i * 3] += vel[i * 3] * dt; pos[i * 3 + 1] += vel[i * 3 + 1] * dt; pos[i * 3 + 2] += vel[i * 3 + 2] * dt;
+        siz[i] = s0[i] + (s1[i] - s0[i]) * Math.sqrt(k);
+        alp[i] = a0[i] * Math.min(1, k * 8) * (1 - k) * (1 - k * 0.3);
+      }
+      geo.attributes.position.needsUpdate = geo.attributes.aSize.needsUpdate = geo.attributes.aAlpha.needsUpdate = geo.attributes.aCol.needsUpdate = true;
+      if (!any) { alive = 0; pts.visible = false; }
+    },
+  };
+}
+
+// jointje: filter aan de mond-kant (oorsprong), papier loopt naar +Z, gloeiend puntje op het eind
+const JOINT_L = 0.2;   // cartoon-maat: goed te zien naast de reuzenneus
+let jointGeo = null;
+function makeJoint(scene) {
+  if (!jointGeo) {
+    jointGeo = bMerge([
+      bCol(new THREE.CylinderGeometry(0.019, 0.011, JOINT_L, 8, 1).rotateX(Math.PI / 2).translate(0, 0, JOINT_L / 2), 0xf6f2e8),
+      bCol(new THREE.CylinderGeometry(0.0115, 0.0115, 0.03, 8, 1).rotateX(Math.PI / 2).translate(0, 0, 0.015), 0xd9b48a),
+      bCol(new THREE.ConeGeometry(0.019, 0.016, 8).rotateX(Math.PI / 2).translate(0, 0, JOINT_L + 0.006), 0x3a2a20),
+    ]);
+    SHARED.add(jointGeo);
+  }
+  const m = new THREE.Mesh(jointGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
+  const ember = new THREE.Mesh(new THREE.SphereGeometry(0.017, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff5a1a }));
+  ember.position.z = JOINT_L + 0.008; m.add(ember);
+  if (!glowTex) { glowTex = safe(() => env.makeGlowTexture('rgba(255,200,240,1)', 'rgba(255,80,200,0)')); if (glowTex) SHARED.add(glowTex); }
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xff7a2a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  glow.position.z = JOINT_L + 0.008; glow.scale.setScalar(0.09); m.add(glow);
+  return { mesh: m, ember, glow, heat: 0.2, tip: new THREE.Vector3(), base: new THREE.Vector3(), D: new THREE.Vector3(0, 1, 0), smokeAcc: 0 };
+}
+// mondpunt van een karakter (wereld): midden van het mond-mesh, iets naar voren
+function mouthOf(ch, out) {
+  const m = ch._mouth || (ch._mouth = ch.root.getObjectByName('mouth')?.parent || null);
+  if (!m) return ch.getAnchor('noseC', out);
+  m.updateWorldMatrix(true, false); out.setFromMatrixPosition(m.matrixWorld);
+  return out.addScaledVector(_bF.set(Math.sin(ch.root.rotation.y), 0, Math.cos(ch.root.rotation.y)), 0.035);
+}
+// richting van het jointje (wereld) voor karakter ch, hand side (+1 = handR, −1 = handL), mondgewicht k (0 = los in de hand)
+function jointDir(ch, side, k, out) {
+  const y = ch.root.rotation.y, fx = Math.sin(y), fz = Math.cos(y), rx = Math.cos(y) * side, rz = -Math.sin(y) * side;
+  const ax = rx * 0.35 + fx * 0.5, ay = 0.78, az = rz * 0.35 + fz * 0.5;           // los: puntje schuin omhoog naar voren/buiten
+  const bx = fx * 0.5 + rx * 0.8, by = -0.32, bz = fz * 0.5 + rz * 0.8;        // aan de mond: naar voren en opzij, iets omlaag
+  return out.set(ax + (bx - ax) * k, ay + (by - ay) * k, az + (bz - az) * k).normalize();
+}
+// jointje in de want houden (attach) en zó draaien dat het filter in de mond zit als k = 1
+function holdJoint(J, ch, side, k, mouth) {
+  const slot = J.mesh.parent; if (!slot) return;
+  jointDir(ch, side, k, J.D);
+  slot.updateWorldMatrix(true, false);
+  const palm = _bA.setFromMatrixPosition(slot.matrixWorld);
+  J.base.copy(palm).addScaledVector(J.D, -0.05);
+  if (k > 0 && mouth) J.base.lerp(mouth, k);
+  J.tip.copy(J.base).addScaledVector(J.D, JOINT_L);
+  _bQ.setFromUnitVectors(_bZ, J.D);
+  slot.getWorldQuaternion(_bQ2).invert(); J.mesh.quaternion.multiplyQuaternions(_bQ2, _bQ);
+  slot.worldToLocal(J.mesh.position.copy(J.base));
+}
+// gloeiend puntje: hitte 0..1 → kleur + gloed-grootte; rookdraadje uit het puntje
+function emberGlow(J, dt, smoke, rate) {
+  const h = J.heat;
+  J.ember.material.color.setRGB(1, 0.3 + 0.55 * h, 0.08 + 0.4 * h * h);
+  J.glow.scale.setScalar(0.08 + 0.3 * h * h + Math.random() * 0.012);
+  J.glow.material.opacity = 0.6 + 0.4 * h;
+  J.smokeAcc += dt * rate;
+  while (J.smokeAcc > 1) { J.smokeAcc -= 1; smoke.emit(J.tip.x, J.tip.y + 0.01, J.tip.z, (Math.random() - 0.5) * 0.03, 0.12 + Math.random() * 0.08, (Math.random() - 0.5) * 0.03, 2.6, 0.03, 0.28, 0.32, 0.85, 0.85, 0.9, 0.5); }
+}
+// rookwolk uit de mond (richting dir, kracht power)
+function exhaleFrom(smoke, m, dir, n, power, big) {
+  for (let i = 0; i < n; i++) {
+    const sp = power * (0.6 + Math.random() * 0.6);
+    smoke.emit(m.x, m.y, m.z, dir.x * sp + (Math.random() - 0.5) * power * 0.6, dir.y * sp + (Math.random() - 0.3) * power * 0.35, dir.z * sp + (Math.random() - 0.5) * power * 0.6,
+      big ? 1.4 + Math.random() * 0.8 : 1.8 + Math.random(), big ? 0.12 : 0.05, big ? 0.8 + Math.random() * 0.7 : 0.35 + Math.random() * 0.25, big ? 0.5 : 0.4, 0.9, 0.89, 0.95, 0.6);
+  }
+}
+
+// pose-object voor poppenspel (zelfde velden als de snuif-scène)
+function mkPose() { return { w: 1, gL: [0, 0, 0, 0, 0, 0], gR: [0, 0, 0, 0, 0, 0], wL: new THREE.Vector3(), wR: new THREE.Vector3(), wLw: 0, wRw: 0, lx: 0, lz: 0, tw: 0, udy: 0, hrx: 0, hry: 0, hrz: 0, mo: 0, eye: 1, eyeS: 1, brow: 0, sy: 0 }; }
+const set6 = (a, x, y, z, rx, ry, rz) => { a[0] = x; a[1] = y; a[2] = z; a[3] = rx; a[4] = ry; a[5] = rz; };
+const mix6 = (a, k, x, y, z, rx, ry, rz) => { a[0] += (x - a[0]) * k; a[1] += (y - a[1]) * k; a[2] += (z - a[2]) * k; a[3] += (rx - a[3]) * k; a[4] += (ry - a[4]) * k; a[5] += (rz - a[5]) * k; };
+function resetPose(P) { P.w = 1; P.wLw = P.wRw = 0; P.lx = P.lz = P.tw = P.udy = P.hrx = P.hry = P.hrz = P.mo = P.brow = P.sy = 0; P.eye = 1; P.eyeS = 1; }
+
+// ---- opbouw ----
+function setupBlowhoek(g) {
+  const v = g.village; if (!v) return;
+  // rustig achterhoekje: ver van het plein, de dealer en het snuifhuisje, met ruimte voor kring + plantenbak
+  const cands = [[-31, 75], [49, 69], [18, 78], [-41, 21]];
+  const dealer = g.dealer?.ch.root.position, h5 = (g.level.interiors || []).find(b => b.id === 'H5');
+  const h5c = h5 ? (h5.center || _bA.set((h5.min.x + h5.max.x) / 2, 0, (h5.min.z + h5.max.z) / 2)).clone() : null;
+  let C = null;
+  for (const [x, z] of cands) {
+    if (v.contains && !v.contains(x, z)) continue;
+    if (Math.hypot(x, z - 13) < 26 || (dealer && Math.hypot(x - dealer.x, z - dealer.z) < 18) || (h5c && Math.hypot(x - h5c.x, z - h5c.z) < 18)) continue;
+    const R = 4.6;
+    const free = !(g.level.colliders || []).some(q => q.tag !== 'villager' && (q.type === 'cyl'
+      ? Math.hypot(x - q.x, z - q.z) < q.r + R
+      : q.min && x > q.min.x - R && x < q.max.x + R && z > q.min.z - R && z < q.max.z + R));
+    if (free) { C = new THREE.Vector3(x, v.groundHeight ? v.groundHeight(x, z) : 0, z); break; }
+  }
+  if (!C) return;
+  // de kring kijkt naar het dorp toe (open kant = waar Snuf aankomt)
+  const ry = Math.atan2(0 - C.x, 45 - C.z);
+  const grp = new THREE.Group(); grp.position.copy(C); grp.rotation.y = ry; g.scene.add(grp);
+  const L2W = (x, z, out) => out.set(x, 0, z).applyAxisAngle(_bUp, ry).add(C);
+  const gh = (x, z) => (v.groundHeight ? v.groundHeight(x, z) : C.y);
+
+  // --- rekwisieten (1 samengevoegde geometrie, vertex-kleuren) ---
+  const props = [];
+  // vuurschaaltje op drie pootjes
+  props.push(bCol(new THREE.CylinderGeometry(0.44, 0.26, 0.28, 14, 1, true).translate(0, 0.38, 0), 0x3b3438));
+  props.push(bCol(new THREE.CylinderGeometry(0.26, 0.26, 0.02, 14).translate(0, 0.24, 0), 0x2a2428));
+  props.push(bCol(new THREE.TorusGeometry(0.44, 0.03, 5, 18).rotateX(Math.PI / 2).translate(0, 0.52, 0), 0x55494c));
+  for (let i = 0; i < 3; i++) props.push(bCol(new THREE.CylinderGeometry(0.025, 0.02, 0.26, 5).translate(Math.sin(i * 2.09) * 0.2, 0.12, Math.cos(i * 2.09) * 0.2), 0x2a2428));
+  // zitplekken rond het vuur (achterkant): boomstammetje, kratje, zitzak
+  const seats = [{ a: Math.PI, type: 'log' }, { a: Math.PI - 1.2, type: 'crate' }, { a: Math.PI + 1.2, type: 'bag' }];
+  for (const s of seats) {
+    s.x = Math.sin(s.a) * 1.55; s.z = Math.cos(s.a) * 1.55; s.yaw = s.a + Math.PI;
+    if (s.type === 'log') {
+      props.push(bCol(bAt(new THREE.CylinderGeometry(0.15, 0.15, 0.95, 10), s.x, 0.15, s.z, 0, s.yaw, Math.PI / 2), 0x6b4226));
+      for (const e of [-1, 1]) props.push(bCol(bAt(new THREE.CylinderGeometry(0.135, 0.135, 0.012, 10), s.x + Math.cos(s.yaw) * e * 0.476, 0.15, s.z - Math.sin(s.yaw) * e * 0.476, 0, s.yaw, Math.PI / 2), 0xd2a06a));
+    } else if (s.type === 'crate') {
+      props.push(bCol(bAt(new THREE.BoxGeometry(0.5, 0.28, 0.45), s.x, 0.14, s.z, 0, s.yaw), 0xa06e3a));
+      for (const y of [0.06, 0.2]) props.push(bCol(bAt(new THREE.BoxGeometry(0.52, 0.035, 0.47), s.x, y, s.z, 0, s.yaw), 0x6e4622));
+    } else {
+      props.push(bCol(new THREE.SphereGeometry(0.4, 12, 8).scale(1, 0.5, 1).translate(s.x, 0.17, s.z), 0x2e9a4a));
+    }
+  }
+  // extra zitzakken (rood + geel) en een kleedje in rood-geel-groen
+  props.push(bCol(new THREE.SphereGeometry(0.38, 12, 8).scale(1, 0.5, 1).translate(-1.9, 0.17, 1.0), 0xd2382a));
+  props.push(bCol(new THREE.SphereGeometry(0.36, 12, 8).scale(1, 0.5, 1).translate(2.55, 0.16, 0.2), 0xf2c21a));
+  [0xd2382a, 0xf2c21a, 0x2e9a4a].forEach((c, i) => props.push(bCol(new THREE.BoxGeometry(1.3, 0.012, 0.27).translate(-0.2, 0.008, 1.25 + i * 0.27), c)));
+  // tweede kratje met een boombox erop
+  const bx = 2.35, bz = -1.55;
+  props.push(bCol(new THREE.BoxGeometry(0.46, 0.3, 0.4).translate(bx, 0.15, bz), 0x9a6a36));
+  props.push(bCol(bAt(new THREE.BoxGeometry(0.44, 0.24, 0.13), bx, 0.42, bz, 0, -0.5), 0x2a2a32));
+  for (const e of [-1, 1]) {
+    props.push(bCol(bAt(new THREE.CylinderGeometry(0.075, 0.075, 0.02, 14).rotateX(Math.PI / 2).translate(e * 0.125, 0, 0.068), bx, 0.42, bz, 0, -0.5), 0x0e0e12));
+    props.push(bCol(bAt(new THREE.CylinderGeometry(0.028, 0.028, 0.024, 10).rotateX(Math.PI / 2).translate(e * 0.125, 0, 0.07), bx, 0.42, bz, 0, -0.5), 0x8a8a96));
+    props.push(bCol(bAt(new THREE.BoxGeometry(0.025, 0.07, 0.025).translate(e * 0.14, 0.15, 0), bx, 0.42, bz, 0, -0.5), 0x1a1a20));
+  }
+  props.push(bCol(bAt(new THREE.BoxGeometry(0.31, 0.025, 0.03).translate(0, 0.19, 0), bx, 0.42, bz, 0, -0.5), 0x1a1a20));
+  props.push(bCol(bAt(new THREE.BoxGeometry(0.1, 0.045, 0.01).translate(0, 0.05, 0.068), bx, 0.42, bz, 0, -0.5), 0x3ad8ff));
+  // verhoogde houten plantenbak (lange kant langs lokaal Z), gieter ernaast
+  const px = -3.2, pz = -0.3;
+  for (const e of [-1, 1]) {
+    for (const [y, c] of [[0.2, 0x8a5a30], [0.42, 0x9a6838]]) {
+      props.push(bCol(new THREE.BoxGeometry(0.06, 0.2, 2.6).translate(px + e * 0.45, y, pz), c));
+      props.push(bCol(new THREE.BoxGeometry(0.9, 0.2, 0.06).translate(px, y, pz + e * 1.28), c));
+    }
+    for (const f of [-1, 1]) props.push(bCol(new THREE.BoxGeometry(0.1, 0.6, 0.1).translate(px + e * 0.46, 0.3, pz + f * 1.29), 0x6a4222));
+  }
+  props.push(bCol(new THREE.BoxGeometry(0.86, 0.05, 2.5).translate(px, 0.49, pz), 0x3a2414));
+  const wx = -2.45, wz = 1.15;
+  props.push(bCol(new THREE.CylinderGeometry(0.09, 0.1, 0.18, 12).translate(wx, 0.09, wz), 0x3aa8c8));
+  props.push(bCol(new THREE.CylinderGeometry(0.012, 0.02, 0.24, 6).rotateZ(-0.9).translate(wx + 0.16, 0.16, wz), 0x3aa8c8));
+  props.push(bCol(new THREE.TorusGeometry(0.07, 0.012, 5, 10, Math.PI).translate(wx, 0.18, wz), 0x2a88a8));
+  const propMesh = new THREE.Mesh(bMerge(props), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 }));
+  propMesh.castShadow = propMesh.receiveShadow = true; grp.add(propMesh);
+
+  // --- de plantjes (1 samengevoegde geometrie, dubbelzijdig, licht zelf-gloeiend zodat ze 's nachts goed te zien zijn) ---
+  const fan = fanLeafGeo(0x6ee04f), fanP = fanLeafGeo(0x9a62d8), plants = [];
+  [[-0.95, 1.2], [-0.45, 1.0], [0.05, 1.35], [0.55, 1.05], [1.0, 1.25]].forEach(([o, H], i) => {
+    const list = []; plantGeos(H, 1234 + i * 977, fan, fanP, list);
+    const m = bMerge(list); m.translate(px + (i % 2 ? 0.14 : -0.14), 0.5, pz + o); plants.push(m);
+  });
+  fan.dispose(); fanP.dispose();
+  const plantMesh = new THREE.Mesh(bMerge(plants), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide, emissive: 0x0e3a12, emissiveIntensity: 1 }));
+  plantMesh.castShadow = true; grp.add(plantMesh);
+
+  // --- gloeiende kooltjes + vlammetjes ---
+  const coals = []; for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 0.08 + (i % 3) * 0.07; coals.push(bCol(new THREE.IcosahedronGeometry(0.07 + (i % 2) * 0.03, 0).translate(Math.sin(a) * r, 0.31, Math.cos(a) * r), i % 3 ? 0xff5a1a : 0xffb03a)); }
+  grp.add(new THREE.Mesh(bMerge(coals), new THREE.MeshBasicMaterial({ vertexColors: true })));
+  const flame = new THREE.Mesh(bMerge([new THREE.PlaneGeometry(0.5, 0.8).translate(0, 0.4, 0).toNonIndexed(), new THREE.PlaneGeometry(0.5, 0.8).translate(0, 0.4, 0).rotateY(Math.PI / 2).toNonIndexed()]),
+    new THREE.MeshBasicMaterial({ map: flameTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+  flame.position.y = 0.3; flame.renderOrder = 6; grp.add(flame);
+  const fireLight = new THREE.PointLight(0xff8a3a, 3, 8, 1.6); fireLight.position.set(0, 0.9, 0); grp.add(fireLight);
+
+  // --- botsingen (wereld) ---
+  const cols = [];
+  const cyl = (lx, lz, r, h, tag) => { L2W(lx, lz, _bA); cols.push({ type: 'cyl', x: _bA.x, z: _bA.z, r, y0: C.y, y1: C.y + h, tag }); };
+  cyl(0, 0, 0.5, 0.5, 'blowFire');
+  for (const s of seats) cyl(s.x, s.z, 0.42, 0.3, 'blowSeat');
+  cyl(-1.9, 1.0, 0.38, 0.3, 'blowSeat'); cyl(2.55, 0.2, 0.36, 0.3, 'blowSeat'); cyl(bx, bz, 0.34, 0.55, 'blowBox');
+  { // plantenbak = box in wereld (AABB van de gedraaide bak)
+    const xs = [], zs = []; for (const e of [-1, 1]) for (const f of [-1, 1]) { L2W(px + e * 0.5, pz + f * 1.33, _bA); xs.push(_bA.x); zs.push(_bA.z); }
+    cols.push({ type: 'box', min: new THREE.Vector3(Math.min(...xs), C.y, Math.min(...zs)), max: new THREE.Vector3(Math.max(...xs), C.y + 0.55, Math.max(...zs)), tag: 'blowPlanter' });
+  }
+  g.level.colliders.push(...cols);
+
+  // --- de drie maten in de kring ---
+  const looks = [{ hoodie: 0xc8402a, scarf: 0xf2c21a, hair: 0x2a1a10 }, { hoodie: 0x2a8a5a, scarf: 0xd2382a, hair: 0xe8b060 }, { hoodie: 0x6a4acf, scarf: 0x3ad8a0, hair: 0x1a1a22 }];
+  const sitters = seats.map((s, i) => {
+    const ch = createCharacter({ ...looks[i], name: 'Maat' + i });
+    L2W(s.x * 0.97, s.z * 0.97, ch.root.position); ch.root.position.y = gh(ch.root.position.x, ch.root.position.z) + (s.type === 'bag' ? 0.02 : 0.05);
+    ch.root.rotation.y = ry + s.yaw; g.scene.add(ch.root);
+    return { ch, pose: mkPose(), actor: makeActor(ch.root), laughT: 0, laughNext: 4 + i * 3 + Math.random() * 5, coughT: 0, ph: i * 2.1 };
+  });
+  // Blowende Bas: praatbaar, staat rechtsvoor bij de kring
+  const basPos = L2W(1.55, 1.05, new THREE.Vector3()); basPos.y = gh(basPos.x, basPos.z);
+  const bas = makeNpc(g.scene, { name: 'Blowende Bas', position: basPos, yaw: ry, hoodie: 0x3a7a2a, scarf: 0xf2c21a, hair: 0x2a1a0a });
+  bas.linesFn = () => basLines(g); bas.onEnd = n => { if (canHijs(g)) openBlow(n); };
+  bas.lines = basLines(g);
+  bas.ch.update(0, { speed: 0 });
+  g.npcs.push(bas);
+  const smoke = makeSmoke(g.scene);
+  const jA = makeJoint(), jB = makeJoint();
+  sitters[0].ch.attach('handR', jA.mesh); bas.ch.attach('handR', jB.mesh);
+  g.blow = {
+    C, ry, grp, flame, fireLight, sitters, bas, smoke, jA, jB, holder: 0, cyc: 0, jBowner: 'bas', basPose: mkPose(), basToke: 6,
+    anim: -1, pose: null, walk: 0, rootPos: null, curYaw: 0, cd: 0, visits: 0, hazeT: 0, stretch: 0, stretchK: 0, chillT: 0, cssT: '',
+    faces: null, whispT: 0, voiceT: 0, faceT: 0, sayT: 0, pulseT: 0, puffT: 0,
+    lx: new THREE.Vector3(Math.cos(ry), 0, -Math.sin(ry)), fz: new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry)),
+  };
+  g.high = 0; g.munch = 0;
+}
+
+// ---- Bas praat ----
+function hijsBusy(g) { return g.trip > 0 || g.down > 0 || !!g.pill || g.kater > 0 || (g.sniff && g.sniff.anim >= 0); }
+function canHijs(g) { const b = g.blow; return !!b && !hijsBusy(g) && !(g.high > 0) && !(g.munch > 0) && !(b.cd > 0) && b.anim < 0; }
+function basLines(g) {
+  const b = g.blow;
+  if (g.high > 0 || g.munch > 0 || b?.cd > 0) return ['Rustig aan, mattie, eerst even landen.', 'Kom over een minuutje terug, dan rollen we er nog eentje. Ik ga nergens heen hoor.'];
+  if (hijsBusy(g)) return ['Ho ho, rustig mattie… jij zit al ergens op, dat zie ik zo aan je neus.', 'Eerst even uitzweten, dan praten we verder. Wacht maar effe.'];
+  if (b?.visits > 0) return ['Eeyyy, daar is ie weer! De man met de neus!', 'Eeyyy… moet je?'];
+  return ['Eeeyyy… Snuf, toch? Kom erbij man, alles is chill hier.',
+    'Wij zitten hier gewoon… beetje te genieten. Van de plantjes. Zelf gekweekt, biologisch en alles.',
+    'Weet je wat het is met die reuzenvogel… die vliegt ook gewoon, weet je. Vrij. Diep man.',
+    'Eeyyy… moet je?'];
+}
+function openBlow(n) {
+  $('blowQ').hidden = false; state = 'shop'; endAllPointers(); clearHint();
+  try { $('blowYes').focus({ preventScroll: true }); } catch {}
+}
+function closeBlow(yes) {
+  const g = game; $('blowQ').hidden = true; if (state === 'shop') state = 'play';
+  input.jump = input.talk = false;
+  if (!g?.blow) return;
+  if (yes && canHijs(g)) { g.blow.visits++; startHijs(g); }
+  else say('Blowende Bas', 'Ook goed, man. Respect. Geen stress… blijft er meer over voor ons. Heheh.', 2800);
+}
+$('blowYes').onclick = () => { audio.sfx('click'); closeBlow(true); };
+$('blowNo').onclick = () => { audio.sfx('click'); closeBlow(false); };
+
+// ---- de kring: zitten, haal nemen, wolkje blazen, doorgeven, lachen ----
+function sitBase(P, t, ph) {
+  resetPose(P);
+  set6(P.gL, -0.2, 0.37 + Math.sin(t * 2 + ph) * 0.015, 0.36, -0.55, 0, 0.75); set6(P.gR, 0.2, 0.37 + Math.sin(t * 2 + ph + 1) * 0.015, 0.36, -0.55, 0, -0.75);
+  P.eye = 0.55; P.hrz = Math.sin(t * 0.7 + ph) * 0.07; P.hry = Math.sin(t * 0.37 + ph * 2) * 0.22; P.hrx = 0.04;
+}
+// toke-pose: hand met jointje naar de mond (k), inademen (inh), vasthouden, uitblazen (ex)
+function tokePose(P, side, k, inh, hold, ex, mouth, D) {
+  const g = side > 0 ? P.gR : P.gL;
+  mix6(g, Math.max(k, 0.0001), side * 0.12, 0.85, 0.5, -1.4, 0, side * -0.6);
+  if (k > 0.001) {
+    (side > 0 ? P.wR : P.wL).copy(mouth).addScaledVector(D, 0.045).addScaledVector(_bUp, -0.035);
+    if (side > 0) P.wRw = k; else P.wLw = k;
+  }
+  P.eye += (0.25 - P.eye) * inh; P.hrx += -0.12 * inh; P.sy += 0.05 * inh + 0.04 * hold; P.mo += -0.35 * (inh + hold);
+  P.hrx += -0.28 * ex; P.mo += 0.55 * ex; P.eye += (0.4 - P.eye) * ex;
+}
+function holdBase(P, side) { mix6(side > 0 ? P.gR : P.gL, 1, side * 0.3, 0.62, 0.4, -0.7, 0, side * -0.5); }
+function updateCircle(dt, t, dist) {
+  const g = game, b = g.blow, p = g.player, sm = b.smoke;
+  // vuur: flakkeren
+  const fl = 0.85 + Math.sin(t * 13) * 0.08 + Math.sin(t * 23 + 1) * 0.06 + Math.random() * 0.05;
+  b.flame.scale.set(1, fl, 1); b.flame.rotation.y += dt * 0.4; b.fireLight.intensity = 2.4 + fl * 1.2;
+  if (Math.random() < dt * 4) sm.emit(b.C.x + (Math.random() - 0.5) * 0.3, b.C.y + 0.8, b.C.z + (Math.random() - 0.5) * 0.3, 0, 0.35, 0, 3.5, 0.15, 0.9, 0.12, 0.6, 0.6, 0.66, 0.6);
+  // lome nevel over het plekje (lang levende, grote vlokken)
+  b.hazeT -= dt;
+  if (b.hazeT <= 0) {
+    b.hazeT = 0.9 + Math.random() * 0.6; const a = Math.random() * 6.28, r = Math.random() * 3.2;
+    sm.emit(b.C.x + Math.cos(a) * r, b.C.y + 0.9 + Math.random() * 1.4, b.C.z + Math.sin(a) * r, (Math.random() - 0.5) * 0.08, -0.18, (Math.random() - 0.5) * 0.08, 11, 2.0, 3.6, 0.1, 0.78, 0.8, 0.86, 0.15);
+  }
+  b.cyc += dt;
+  if (b.cyc > CYC) { b.cyc -= CYC; b.holder = (b.holder + 1) % 3; }
+  const T = b.cyc, h = b.holder, nx = (h + 1) % 3;
+  const hearK = clamp(1 - (dist - 2) / 14, 0, 1);
+  const k = sst(0.1, 0.9, T) * (1 - sst(2.3, 2.9, T)), inh = sst(0.9, 1.2, T) * (1 - sst(2.2, 2.4, T)), hold = sst(2.3, 2.6, T) * (1 - sst(3.5, 3.7, T)), ex = sst(3.6, 3.8, T) * (1 - sst(4.5, 4.8, T));
+  const pass = sst(4.8, 5.4, T) * (1 - sst(5.9, 6.5, T));
+  const H = b.sitters[h], R = b.sitters[nx];
+  const passPt = _bE.copy(H.ch.root.position).add(R.ch.root.position).multiplyScalar(0.5).lerp(b.C, 0.18); passPt.y = b.C.y + 0.5;
+  b.sitters.forEach((s, i) => {
+    if (!cullActor(s.actor, s.ch.root.position, p.pos.x, p.pos.z)) return;
+    const P = s.pose; sitBase(P, t, s.ph);
+    let ex2 = 0;
+    if (i === h) {
+      holdBase(P, 1);
+      mouthOf(s.ch, _bC); jointDir(s.ch, 1, k, _bD);
+      tokePose(P, 1, k, inh, hold, ex, _bC, _bD); ex2 = ex;
+      if (pass > 0) { mix6(P.gR, pass, 0.25, 0.55, 0.5, -0.8, 0, -0.6); P.wR.copy(passPt); P.wRw = pass; }
+    } else if (i === nx && pass > 0) { mix6(P.gR, pass, 0.25, 0.55, 0.5, -0.8, 0, -0.6); P.wR.copy(passPt).addScaledVector(b.lx, 0.02); P.wRw = pass; }
+    // lachbuien en hoestjes
+    s.laughNext -= dt;
+    if (s.laughNext <= 0 && i !== h) { s.laughNext = 7 + Math.random() * 9; s.laughT = 1.3; if (hearK > 0.05) audio.sfx('laugh', { pitch: 0.85 + i * 0.12, volume: hearK, pan: 0 }); }
+    if (s.laughT > 0) { s.laughT -= dt; const q = Math.min(1, s.laughT * 3), jig = Math.abs(Math.sin(t * 15)); P.hrx += -0.25 * q; P.mo += (0.4 + 0.4 * jig) * q; P.udy += 0.02 * jig * q; P.eye *= 1 - 0.7 * q; P.lx += -0.06 * q; }
+    if (s.coughT > 0) { s.coughT -= dt; const c = Math.max(0, Math.sin(s.coughT * 22)); P.lx += 0.22 * c; P.mo += 0.5 * c; P.eye *= 0.5; }
+    s.ch.update(dt, { speed: 0, grounded: true, vy: 0, flip: -1, sit: true, pose: P });
+    if (i === h) {
+      // uitblazen: wolkje omhoog/vooruit, soms hoesten of lachen
+      if (ex2 > 0.2 && Math.random() < dt * 20) { mouthOf(s.ch, _bC); exhaleFrom(sm, _bC, _bF.set(Math.sin(s.ch.root.rotation.y) * 0.6, 0.8, Math.cos(s.ch.root.rotation.y) * 0.6), 1, 0.5, false); }
+      if (T > 4.5 && T - dt <= 4.5 && Math.random() < 0.4) { s.coughT = 0.7; if (hearK > 0.05) audio.sfx('cough', { n: 2, pitch: 0.9 + i * 0.1 }); }
+    }
+  });
+  // jointje A wisselt van hand halverwege het doorgeven
+  if (T > 5.6 && T - dt <= 5.6) { const m = H.ch.detach('handR'); if (m) R.ch.attach('handR', m); }
+  const owner = T > 5.6 ? R : H;
+  if (owner.actor.near) {
+    mouthOf(owner.ch, _bC);
+    b.jA.heat += ((owner === H ? 0.25 + 0.75 * inh : 0.25) - b.jA.heat) * Math.min(1, dt * 6);
+    holdJoint(b.jA, owner.ch, 1, owner === H ? k : 0, _bC);
+    emberGlow(b.jA, dt, sm, owner === H && inh > 0.3 ? 1 : 5);
+    if (owner === H && inh > 0.3 && Math.random() < dt * 30) {   // rook wordt het puntje in gezogen
+      const m = _bC; sm.emit(b.jA.tip.x, b.jA.tip.y, b.jA.tip.z, (m.x - b.jA.tip.x) * 5, (m.y - b.jA.tip.y) * 5, (m.z - b.jA.tip.z) * 5, 0.25, 0.02, 0.05, 0.4);
+    }
+  }
+}
+// Bas: houdt zijn eigen jointje vast en neemt af en toe zelf een haaltje
+function updateBas(dt, t) {
+  const g = game, b = g.blow, n = b.bas, P = b.basPose;
+  if (!n.actor.near) return;
+  const inScene = b.anim >= 0;
+  let k = 0, inh = 0, ex = 0;
+  if (!inScene && !n.talking && b.jBowner === 'bas') {
+    b.basToke -= dt;
+    if (b.basToke < -4.2) b.basToke = 7 + Math.random() * 6;
+    const T = -b.basToke;
+    if (b.basToke < 0) { k = sst(0, 0.6, T) * (1 - sst(2.1, 2.6, T)); inh = sst(0.6, 0.8, T) * (1 - sst(1.8, 2.0, T)); ex = sst(2.6, 2.8, T) * (1 - sst(3.6, 4.0, T)); }
+  }
+  if (!inScene) {
+    if (k > 0 || ex > 0) {
+      resetPose(P); set6(P.gL, -0.48, 0.52, 0.1, 0, 0, 0.3); set6(P.gR, 0.48, 0.52, 0.1, 0, 0, -0.3);
+      holdBase(P, 1); mouthOf(n.ch, _bC); jointDir(n.ch, 1, k, _bD); tokePose(P, 1, k, inh, 0, ex, _bC, _bD);
+      P.w = Math.min(1, Math.max(k, ex) * 3); n.pose = P;
+      if (ex > 0.3 && Math.random() < dt * 18) { mouthOf(n.ch, _bC); exhaleFrom(b.smoke, _bC, _bF.set(Math.sin(n.ch.root.rotation.y) * 0.5, 0.85, Math.cos(n.ch.root.rotation.y) * 0.5), 1, 0.5, false); }
+    } else n.pose = null;
+  }
+  if (b.jBowner === 'bas') {
+    mouthOf(n.ch, _bC);
+    b.jB.heat += (0.25 + 0.75 * inh - b.jB.heat) * Math.min(1, dt * 6);
+    holdJoint(b.jB, n.ch, 1, k, _bC);
+    emberGlow(b.jB, dt, b.smoke, 5);
+  }
+}
+
+// ---- 'Flinke hijs'-scène ----
+function startHijs(g) {
+  const b = g.blow, p = g.player, B = b.bas.ch.root.position;
+  b.anim = 0; b.ev = {}; b.cut = 1; b.walk = 0; b.pose = mkPose(); b.from = p.pos.clone();
+  b.stand = new THREE.Vector3().copy(B).addScaledVector(b.fz, 0.95); b.stand.y = p.pos.y;
+  b.yaw = Math.atan2(B.x - b.stand.x, B.z - b.stand.z); b.curYaw = p.yaw; b.basToke = 9;
+  b.head = p.ch.root.getObjectByName('head')?.parent || null;
+  p.vel.set(0, 0, 0); p.ch.root.rotation.order = 'YXZ';
+  if (p.talkingTo) endTalk();
+  $('ctl').classList.add('scene'); $('talkB').hidden = true; letterbox(true); clearHint(); hideSay();
+}
+function hijsPose(b, T, t) {
+  const P = b.pose; resetPose(P);
+  P.w = Math.min(1, T / 0.25);
+  set6(P.gL, -0.45, 0.52 + Math.sin(t * 2.4) * 0.02, 0.12, 0, 0, 0.3); set6(P.gR, 0.45, 0.52 + Math.sin(t * 2.4 + 1) * 0.02, 0.12, 0, 0, -0.3);
+  // 1) linkerwant pakt het jointje aan
+  const kr = sst(HJ.walk - 0.1, HJ.take - 0.1, T) * (1 - sst(HJ.take + 0.05, HJ.mouth - 0.1, T));
+  if (kr > 0) { mix6(P.gL, kr, -0.3, 0.72, 0.45, -0.8, 0, 0.6); P.wL.copy(b.handover); P.wLw = kr; }
+  // 2) naar de mond, lange haal (hoofd een tikje achterover, ogen dicht), 3) vasthouden, 4) uitblazen
+  const km = sst(HJ.take + 0.05, HJ.mouth, T) * (1 - sst(HJ.dragEnd, HJ.dragEnd + 0.45, T));
+  const inh = sst(HJ.drag, HJ.drag + 0.3, T) * (1 - sst(HJ.dragEnd - 0.1, HJ.dragEnd + 0.1, T));
+  const hold = sst(HJ.dragEnd, HJ.dragEnd + 0.25, T) * (1 - sst(HJ.blow - 0.1, HJ.blow + 0.05, T));
+  const ex = sst(HJ.blow - 0.05, HJ.blow + 0.1, T) * (1 - sst(HJ.blowEnd - 0.2, HJ.blowEnd + 0.1, T));
+  if (T > HJ.take) { mix6(P.gL, 1 - km, -0.3, 0.55, 0.35, -0.7, 0, 0.5); }
+  tokePose(P, -1, km, inh, hold, ex, b.mouth, b.D);
+  P.lx += -0.08 * inh + 0.18 * ex; P.brow += 0.04 * inh - 0.02 * hold; P.eye += (0.5 - P.eye) * hold;
+  // vasthouden: trillen, rood aanlopen
+  if (hold > 0) { P.hrz += Math.sin(t * 29) * 0.02 * hold; P.sy += 0.03 * hold; }
+  // 5) hoesten: rechterwant voor de mond, lijf schokt
+  const kc = sst(HJ.cough - 0.1, HJ.cough + 0.05, T) * (1 - sst(HJ.line, HJ.line + 0.3, T));
+  if (kc > 0) {
+    const c = Math.max(0, Math.sin((T - HJ.cough) * 19)) * kc;
+    mix6(P.gR, kc, 0.06, 0.9, 0.55, -1.3, 0, 0.6); P.lx += 0.25 * c; P.hrx += 0.15 * c; P.eye = 0.2 + 0.5 * (1 - c); P.mo += 0.3 * c;
+  }
+  // 6) de zin + uitrekken: loom wiebelen, ogen half dicht, mond praat
+  const kl = sst(HJ.line - 0.1, HJ.line + 0.3, T);
+  if (kl > 0) {
+    P.eye += (0.42 - P.eye) * kl; P.brow += 0.03 * kl; P.mo += kl * (0.15 + 0.35 * Math.max(0, Math.sin(t * 9))) * (T < HJ.line + 2 ? 1 : 0.2);
+    P.hrz += kl * Math.sin(t * 1.3) * 0.18; P.lz += kl * Math.sin(t * 1.1) * 0.06; P.sy += kl * Math.sin(t * 2.2) * 0.08;
+    mix6(P.gL, kl, -0.55, 0.62 + Math.sin(t * 1.7) * 0.12, 0.2, 0, 0, 0.6); mix6(P.gR, kl, 0.55, 0.62 + Math.sin(t * 1.7 + 2) * 0.12, 0.2, 0, 0, -0.6);
+  }
+  P.inh = inh; P.hold = hold; P.ex = ex; P.km = km;
+  return P;
+}
+function hijsScene(dt, t) {
+  const g = game, b = g.blow, p = g.player, ch = p.ch, sm = b.smoke, bas = b.bas;
+  b.anim += dt; const T = b.anim, ev = b.ev;
+  const once = k => (ev[k] ? false : (ev[k] = true));
+  // --- wortel: naar Bas toe lopen en hem aankijken ---
+  const kw = sst(0, HJ.walk, T);
+  p.yaw = b.yaw; p.vel.set(0, 0, 0);
+  p.pos.x += (b.stand.x - p.pos.x) * Math.min(1, dt * 6); p.pos.z += (b.stand.z - p.pos.z) * Math.min(1, dt * 6);
+  b.walk = T < HJ.walk ? 1.5 * Math.sin(Math.PI * Math.min(1, T / HJ.walk)) : 0;
+  const root = ch.root;
+  root.position.copy(b.from).lerp(b.stand, kw); root.position.y = p.pos.y;
+  let yawT = b.yaw;
+  if (kw < 0.75) { const dx = b.stand.x - root.position.x, dz = b.stand.z - root.position.z; if (dx * dx + dz * dz > 0.02) yawT = Math.atan2(dx, dz); }
+  b.curYaw += angDiff(b.curYaw, yawT) * Math.min(1, dt * 10); p.yaw = b.curYaw;
+  root.rotation.set(0, b.curYaw, 0, 'YXZ');
+  if (T > HJ.stretch) { const w = sst(HJ.stretch, HIJS_TIME, T); root.rotation.z = Math.sin(t * 1.6) * 0.1 * w; root.rotation.x = Math.sin(t * 1.1) * 0.05 * w; }
+  (b.rootPos ||= new THREE.Vector3()).copy(root.position);
+  // --- Bas: steekt het jointje uit, daarna rustig terug ---
+  const B = bas.ch.root.position;
+  (b.handover ||= new THREE.Vector3()).copy(B).lerp(b.stand, 0.5).addScaledVector(b.lx, 0.06); b.handover.y = B.y + 0.6;
+  const kb = sst(0.15, HJ.take - 0.15, T) * (1 - sst(HJ.take + 0.1, HJ.take + 0.6, T));
+  const BP = b.basPose; resetPose(BP); set6(BP.gL, -0.48, 0.52, 0.1, 0, 0, 0.3); set6(BP.gR, 0.48, 0.52, 0.1, 0, 0, -0.3);
+  mix6(BP.gR, kb, 0.3, 0.72, 0.45, -0.8, 0, -0.6); BP.wR.copy(b.handover); BP.wRw = kb; BP.eye = 0.55; BP.mo = T > 0.3 && T < 1.4 ? 0.3 * Math.max(0, Math.sin(t * 10)) : 0;
+  if (T > HJ.blow + 0.3) { BP.hrx = -0.2; BP.mo = 0.5 * Math.abs(Math.sin(t * 13)); BP.eye = 0.25; }   // Bas lacht hem uit
+  bas.pose = BP;
+  // --- jointje: van Bas naar Snuf ---
+  if (T > HJ.take && once('take')) { const m = bas.ch.detach('handR'); if (m) ch.attach('handL', m); b.jBowner = 'snuf'; audio.sfx('click'); }
+  b.mouth ||= new THREE.Vector3(); b.D ||= new THREE.Vector3();
+  mouthOf(ch, b.mouth); jointDir(ch, -1, 1, b.D);
+  b.pose = hijsPose(b, T, t);
+  const P = b.pose;
+  b.jB.heat += ((T > HJ.drag && T < HJ.dragEnd ? 0.35 + 0.65 * sst(HJ.drag, HJ.drag + 1.2, T) : 0.25) - b.jB.heat) * Math.min(1, dt * 5);
+  // --- rook ---
+  if (P.inh > 0.3 && Math.random() < dt * 40) { const m = b.mouth, q = b.jB.tip; sm.emit(q.x, q.y, q.z, (m.x - q.x) * 4, (m.y - q.y) * 4, (m.z - q.z) * 4, 0.28, 0.02, 0.06, 0.45); }
+  if (P.hold > 0.5 && Math.random() < dt * 5) {   // een sliertje ontsnapt uit de reuzenneus
+    const n = ch.getAnchor(Math.random() < 0.5 ? 'nostrilL' : 'nostrilR', _bC); sm.emit(n.x, n.y, n.z, (Math.random() - 0.5) * 0.05, -0.02, (Math.random() - 0.5) * 0.05, 1.4, 0.03, 0.18, 0.35);
+  }
+  if (P.hold > 0.6 && once('tears')) b.tearT = 0;
+  if (b.tearT !== undefined && b.tearT < 1.2) {   // ogen tranen een beetje
+    b.tearT += dt;
+    if (Math.random() < dt * 3) for (const e of ['eyeL', 'eyeR']) {
+      const o = (ch['_' + e] ||= ch.root.getObjectByName(e)?.parent || null); if (!o) continue;
+      o.updateWorldMatrix(true, false); _bC.setFromMatrixPosition(o.matrixWorld).addScaledVector(b.D, 0.0);
+      sm.emit(_bC.x, _bC.y - 0.03, _bC.z, 0, -0.12, 0, 0.6, 0.012, 0.014, 0.9, 0.6, 0.85, 1.0, 0);
+    }
+  }
+  if (T > HJ.blow && T < HJ.blowEnd) {   // ENORME wolk, recht op de camera af
+    _bF.copy(b.lx).multiplyScalar(1.1).addScaledVector(b.fz, -0.45); _bF.y = 0.1; _bF.normalize();
+    b.blowAcc = (b.blowAcc || 0) + dt * 75;
+    while (b.blowAcc > 1) { b.blowAcc -= 1; exhaleFrom(sm, b.mouth, _bF, 1, 1.6, true); }
+  }
+  // wolk over het hele beeld (CSS-laag)
+  const co = sst(HJ.blow + 0.1, HJ.blow + 0.5, T) * (1 - sst(HJ.blowEnd - 0.25, HJ.line + 0.1, T)) * 0.9;
+  const cs = co.toFixed(2); if (cs !== b.cloudS) { b.cloudS = cs; $('cloudFx').style.opacity = cs; $('cloudFx').style.transform = 'scale(' + (1 + 0.25 * sst(HJ.blow, HJ.line + 0.8, T)).toFixed(3) + ')'; }
+  // --- wangen bol (hoofd iets breder) + mond getuit tijdens vasthouden ---
+  if (b.head) { const q = P.hold; b.head.scale.set(1 + 0.12 * q, 1 - 0.02 * q, 1 + 0.06 * q); }
+  b.puff = P.hold;
+  ch.setNose?.(1, 1, 1, 0.45 * P.hold + 0.15 * P.ex);
+  // --- uitrekken ---
+  b.stretch = sst(HJ.stretch, HJ.stretch + 0.7, T);
+  // --- geluid + tekst ---
+  if (T > 0.3 && once('bas')) showSay('Blowende Bas', 'Hier mattie. Rustig aan he… is van de goeie.', false);
+  if (T > HJ.take + 0.3 && once('hide1')) hideSay();
+  if (T > HJ.mouth - 0.3 && once('light')) audio.sfx('lighter');
+  if (T > HJ.drag && once('drag')) { audio.sfx('toke', { dur: HJ.dragEnd - HJ.drag }); showSay('Snuf', 'Sssssssssssssssssss…', false); }
+  if (T > HJ.dragEnd + 0.1 && once('hold')) showSay('Snuf', 'Mmmmmhhh…!', false);
+  if (T > HJ.blow && once('blow')) { audio.sfx('exhale'); hideSay(); g.shake = Math.max(g.shake, 0.12); }
+  if (T > HJ.cough && once('cough')) audio.sfx('cough', { n: 3, pitch: 0.8 });
+  if (T > HJ.line && once('line')) say('Snuf', 'Ehhhh… dit is… heel… lang…', 3600);
+  if (T > HJ.stretch && once('stretch')) audio.sfx('stretch');
+  if (T > HIJS_TIME) endHijs(g);
+}
+function endHijs(g) {
+  const b = g.blow, p = g.player;
+  b.anim = -1; b.pose = null; b.walk = 0; b.rootPos = null; b.bas.pose = null; b.tearT = undefined; b.blowAcc = 0;
+  // jointje terug naar Bas
+  const m = p.ch.detach('handL'); if (m) b.bas.ch.attach('handR', m); b.jBowner = 'bas';
+  if (b.head) b.head.scale.set(1, 1, 1);
+  p.ch.setNose?.(1, 1, 1, 0);
+  p.pos.x = b.stand.x; p.pos.z = b.stand.z; p.vel.set(0, 0, 0);
+  p.ch.root.rotation.x = p.ch.root.rotation.z = 0;
+  cam.yaw = b.yaw + Math.PI; cam.look.copy(p.pos).setY(p.pos.y + 1.05); cam.dragT = 0;
+  $('cloudFx').style.opacity = 0; b.cloudS = '';
+  $('ctl').classList.remove('scene'); letterbox(false);
+  startHigh(g);
+}
+// camera: twee-shot → close-up profiel (haal, vasthouden) → cut van voren (wolk in je gezicht) → wijd + uitrekken
+const _hP = new THREE.Vector3(), _hL = new THREE.Vector3();
+function blowCamera(dt, t) {
+  const g = game, b = g.blow, c = g.camera, T = b.anim, ch = g.player.ch;
+  const head = ch.getAnchor('head', _bB), S = b.stand, B = b.bas.ch.root.position, r = b.lx, f = _bD.subVectors(B, S).setY(0).normalize();
+  let fov = 46, rate = 4, lookRate = 6;
+  if (T < HJ.take + 0.25) {
+    _hP.copy(S).lerp(B, 0.5).addScaledVector(r, 2.4).addScaledVector(f, -0.3); _hP.y = S.y + 1.15;
+    _hL.copy(S).lerp(B, 0.5); _hL.y = S.y + 0.75;
+  } else if (T < HJ.blow) {
+    const k = sst(HJ.dragEnd, HJ.blow, T);     // vasthouden: langzaam inzoomen
+    _hP.copy(b.mouth).addScaledVector(r, 0.85 - 0.25 * k).addScaledVector(f, 0.3 - 0.05 * k); _hP.y = b.mouth.y + 0.02 + 0.03 * k;
+    _hL.copy(b.mouth).lerp(head, 0.3).addScaledVector(r, 0.05);
+    fov = 40 - 5 * k; rate = 3; lookRate = 5;
+    if (once2(b, 'cut1')) b.cut = 1;
+  } else if (T < HJ.line) {
+    _hP.copy(S).addScaledVector(r, 1.15).addScaledVector(f, 0.6); _hP.y = S.y + 0.85;
+    _hL.copy(head); _hL.y -= 0.05; fov = 46; rate = 2; lookRate = 6;
+    if (once2(b, 'cut2')) b.cut = 1;
+  } else {
+    _hP.copy(S).addScaledVector(r, 2.4).addScaledVector(f, 0.9); _hP.y = S.y + 1.3;
+    _hL.copy(S).addScaledVector(f, 0.15); _hL.y += 0.7; fov = 50; rate = 2.5; lookRate = 4;
+  }
+  if (b.cut) { b.cut = 0; cam.pos.copy(_hP); cam.look.copy(_hL); c.fov = fov; }
+  else { cam.pos.lerp(_hP, 1 - Math.exp(-dt * rate)); cam.look.lerp(_hL, 1 - Math.exp(-dt * lookRate)); }
+  c.fov += (fov - c.fov) * (1 - Math.exp(-dt * 6));
+  const s = b.stretch;
+  const fovNow = c.fov; c.fov = fovNow + Math.sin(t * 2.1) * 9 * s;       // FOV ademt mee
+  c.updateProjectionMatrix(); c.fov = fovNow;
+  c.position.copy(cam.pos);
+  if (g.shake > 0) { c.position.x += (Math.random() - 0.5) * g.shake * 0.2; c.position.y += (Math.random() - 0.5) * g.shake * 0.2; }
+  c.lookAt(cam.look);
+  if (s > 0) { c.rotateZ(Math.sin(t * 1.3) * 0.08 * s); applyStretch(c, s, t); }
+}
+function once2(o, k) { o.ev ||= {}; return o.ev[k] ? false : (o.ev[k] = true); }
+// alles rekt uit: niet-uniforme schaal + scheefstand van de projectiematrix (golvend), en het canvas zelf wiebelt mee
+function applyStretch(c, a, t) {
+  const e = c.projectionMatrix.elements;
+  const sx = 1 + a * (0.34 * Math.sin(t * 1.9) + 0.12 * Math.sin(t * 4.3 + 1)), sy = 1 + a * (0.3 * Math.sin(t * 1.4 + 2.1) + 0.1 * Math.sin(t * 3.7));
+  e[0] *= sx; e[5] *= sy; e[4] += a * 0.16 * Math.sin(t * 0.9 + 0.5) * e[5]; e[1] += a * 0.07 * Math.sin(t * 1.2) * e[0];
+  c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
+  const b = game.blow;
+  const csx = 1 + a * 0.07 * (1 + Math.sin(t * 2.3)), csy = 1 + a * 0.07 * (1 + Math.sin(t * 1.7 + 1.5));
+  const key = csx.toFixed(3) + ',' + csy.toFixed(3);
+  if (key !== b.cssT) { b.cssT = key; canvas.style.transform = 'scale(' + key + ')'; }
+}
+function clearStretchCss() { const b = game?.blow; if (b && b.cssT) b.cssT = ''; canvas.style.transform = ''; }
+
+// ---- HIGH ----
+// Slow-motion: na het uitrekken zakt de tijd in ~1,5 s naar ~0,45 (ademend 0,4–0,55), bij de trek weer terug naar 1.
+function updateTimeScale(g, dt) {
+  let target = 1;
+  if (g.high > 0 && HIGH_TIME - g.high > 0.4) target = 0.475 + 0.075 * Math.sin(tAll * 0.5);
+  const cur = g.timeScale ?? 1;
+  let ts = cur + (target - cur) * (1 - Math.exp(-dt * 2.2));
+  if (target === 1 && ts > 0.998) ts = 1;
+  g.timeScale = ts;
+  if (ts !== cur || ts < 1) audio.setSlow?.(clamp((1 - ts) / 0.55, 0, 1));
+  return ts;
+}
+function startHigh(g) {
+  const b = g.blow;
+  g.high = HIGH_TIME; b.stretchK = 1; b.faceT = 1.2; b.whispT = 2.2; b.voiceT = 1.5; b.sayT = 10; b.pulseT = 5; b.puffT = 3;
+  if (!b.faces) b.faces = makeFaces(g.scene);
+  $('c').classList.remove('munch'); $('c').classList.add('high'); $('smokeFx').classList.add('on');
+  $('tripChip').hidden = false; $('tripChip').classList.remove('down'); $('tripChip').classList.add('high');
+  audio.setTrip?.('high'); audio.sfx('chill');
+  toast('HIGH ✦ alles is zacht…', 1800);
+  g.sparkles?.burst?.(tmpV.copy(g.player.pos).setY(g.player.pos.y + 1), 50, [0x5fff8a, 0xffd84a, 0xd2382a, 0xc9a8ff]);
+}
+function startMunch(g) {
+  const b = g.blow; g.high = 0; g.munch = MUNCH_TIME;
+  $('c').classList.remove('high'); $('c').classList.add('munch'); $('smokeFx').classList.remove('on');
+  $('tripChip').classList.remove('high'); $('tripChip').classList.add('down');
+  audio.setTrip?.('munch'); toast('…trek.', 1400);
+  for (const s of $('whisp').children) s.className = '';
+  setTimeout(() => { if (game === g && g.munch > 0) say('Snuf', 'Ik heb zó’n trek in besjes… zó’n trek…', 3200); }, 700);
+}
+function endMunch(g) {
+  const b = g.blow; g.munch = 0; b.cd = HIJS_CD;
+  $('c').classList.remove('munch'); $('tripChip').hidden = true; $('tripChip').classList.remove('down', 'high');
+  audio.setTrip?.('none'); clearStretchCss(); resize();
+  toast('Weer met beide laarzen op de grond.', 1600);
+}
+// alle HIGH-effecten opruimen (bij weggaan, game over, opnieuw starten)
+function stopHighVisuals() {
+  const c = $('c'); c.classList.remove('high', 'munch'); c.style.transform = '';
+  $('smokeFx').classList.remove('on'); $('cloudFx').style.opacity = 0; $('chillPop').style.opacity = 0; $('blowQ').hidden = true;
+  for (const s of $('whisp').children) s.className = '';
+  $('tripChip').classList.remove('high');
+  audio.setDub?.(0); audio.setSlow?.(0);
+  const g = game; if (!g) return;
+  g.timeScale = 1;
+  if (g.high > 0 || g.munch > 0) { audio.setTrip?.('none'); $('tripChip').hidden = true; }
+  g.high = 0; g.munch = 0;
+  if (g.blow) { g.blow.stretchK = 0; g.blow.stretch = 0; g.blow.cssT = ''; if (g.blow.head) g.blow.head.scale.set(1, 1, 1); if (g.blow.faces) for (const f of g.blow.faces) { f.t = f.dur; f.spr.visible = false; } }
+  if (g.camera) resize();
+}
+// raak je iets tijdens de HIGH: geen hartje kwijt, maar 'chill ✌' en belletjes
+function chillHit(p) {
+  const g = game; p.inv = 1.0; audio.sfx('chill');
+  g.sparkles?.burst?.(tmpV.set(p.pos.x, p.pos.y + 1, p.pos.z), 24, [0x5fff8a, 0xffd84a, 0xffffff]);
+  const el = $('chillPop'); el.textContent = ['chill ✌', 'boeien ✌', 'zacht man…', 'hihi ✌'][Math.random() * 4 | 0];
+  if (g.blow) g.blow.chillT = 1.2;
+}
+
+// spookachtige gezichten (canvas-texturen; vrolijk, stoned, slaperig, eng-schattig, paddenstoel)
+function faceTexture(k) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256; const x = cv.getContext('2d');
+  const rg = x.createRadialGradient(128, 128, 10, 128, 128, 128); rg.addColorStop(0, 'rgba(210,190,255,0.5)'); rg.addColorStop(0.6, 'rgba(140,110,255,0.22)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = rg; x.fillRect(0, 0, 256, 256);
+  x.strokeStyle = '#fff'; x.fillStyle = '#fff'; x.lineCap = 'round'; x.lineJoin = 'round'; x.lineWidth = 13; x.shadowColor = '#ffffff'; x.shadowBlur = 18;
+  const eye = (cx, cy, rx, ry, px, py) => { x.beginPath(); x.ellipse(cx, cy, rx, ry, 0, 0, 7); x.fill(); x.save(); x.globalCompositeOperation = 'destination-out'; x.beginPath(); x.arc(cx + px, cy + py, Math.min(rx, ry) * 0.45, 0, 7); x.fill(); x.restore(); };
+  const spiral = (cx, cy) => { x.beginPath(); for (let a = 0; a < 16; a += 0.2) { const r = a * 1.9; x.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); } x.stroke(); };
+  if (k === 0) { eye(92, 100, 26, 34, 6, 8); eye(164, 100, 26, 34, -4, 8); x.beginPath(); x.arc(128, 150, 52, 0.15 * Math.PI, 0.85 * Math.PI); x.stroke(); }
+  else if (k === 1) { spiral(90, 104); spiral(166, 104); x.beginPath(); x.moveTo(70, 160); x.bezierCurveTo(100, 200, 156, 200, 186, 160); x.stroke(); x.beginPath(); x.ellipse(140, 192, 14, 18, 0.3, 0, 7); x.fill(); }
+  else if (k === 2) { for (const cx of [92, 164]) { x.beginPath(); x.arc(cx, 108, 24, 0, Math.PI); x.stroke(); x.beginPath(); x.moveTo(cx - 28, 106); x.lineTo(cx + 28, 106); x.stroke(); } x.beginPath(); x.ellipse(128, 172, 16, 20, 0, 0, 7); x.stroke(); x.font = 'bold 34px sans-serif'; x.fillText('z', 196, 70); x.font = 'bold 24px sans-serif'; x.fillText('z', 216, 44); }
+  else if (k === 3) { eye(88, 102, 34, 38, 8, 0); eye(170, 112, 14, 16, -3, 2); x.beginPath(); x.moveTo(62, 162); for (let i = 0; i <= 8; i++) x.lineTo(62 + i * 17, 162 + (i % 2 ? 18 : 0)); x.stroke(); x.beginPath(); x.arc(128, 160, 68, 0.1 * Math.PI, 0.9 * Math.PI); x.stroke(); }
+  else { x.beginPath(); x.moveTo(30, 110); x.bezierCurveTo(40, 20, 216, 20, 226, 110); x.closePath(); x.stroke(); for (const [dx, dy, r] of [[80, 70, 12], [140, 55, 9], [180, 84, 11]]) { x.beginPath(); x.arc(dx, dy, r, 0, 7); x.fill(); }
+    x.beginPath(); x.moveTo(86, 150); x.lineTo(100, 136); x.lineTo(114, 150); x.stroke(); x.beginPath(); x.moveTo(142, 150); x.lineTo(156, 136); x.lineTo(170, 150); x.stroke(); x.beginPath(); x.arc(128, 168, 30, 0.1 * Math.PI, 0.9 * Math.PI); x.stroke(); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function makeFaces(scene) {
+  const tints = [0xc9a8ff, 0x7affd8, 0xff9ae6, 0xfff07a, 0x9ad8ff];
+  return [0, 1, 2, 3, 4].map(k => {
+    const m = new THREE.SpriteMaterial({ map: faceTexture(k), color: tints[k], transparent: true, opacity: 0, depthWrite: false, depthTest: false, fog: false });
+    const spr = new THREE.Sprite(m); spr.visible = false; spr.renderOrder = 9; spr.frustumCulled = false; scene.add(spr);
+    return { spr, t: 1, dur: 1, sc: 3, ph: k * 1.7, vel: new THREE.Vector3() };
+  });
+}
+function spawnFace(g, f) {
+  const p = g.player.pos, a = cam.yaw + Math.PI + (Math.random() - 0.5) * 1.5, d = 5 + Math.random() * 5;
+  f.spr.position.set(p.x + Math.sin(a) * d, p.y + 0.6 + Math.random() * 1.6, p.z + Math.cos(a) * d);
+  f.vel.set((Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.15, (Math.random() - 0.5) * 0.6);
+  f.t = 0; f.dur = 5 + Math.random() * 3.5; f.sc = 3.4 + Math.random() * 3; f.spr.visible = true;
+}
+function spawnWhisper(b) {
+  const pool = $('whisp').children; let el = null;
+  for (const s of pool) if (!s.className) { el = s; break; }
+  if (!el) return;
+  const x = 12 + Math.random() * 76, y = 18 + Math.random() * 52;
+  el.textContent = WHISPERS[Math.random() * WHISPERS.length | 0];
+  el.style.left = x + '%'; el.style.top = y + '%'; el.style.fontSize = (17 + Math.random() * 12 | 0) + 'px';
+  void el.offsetWidth; el.className = 'on';
+  clearTimeout(el._t); el._t = setTimeout(() => { el.className = ''; }, 3700);
+  audio.sfx('voices', { pan: (x - 50) / 50, volume: 0.9 });
+}
+function updateHigh(dt, t) {
+  const g = game, b = g.blow, p = g.player;
+  if (g.high > 0) {
+    g.high -= dt;
+    $('tripChip').textContent = 'HIGH ✦ ' + Math.max(0, Math.ceil(g.high)) + 's';
+    // uitrekken: start vol, zakt naar een loom golfje; om de paar seconden een nieuwe rek-golf
+    b.stretchK = Math.max(0, b.stretchK - dt / 2.8);
+    b.pulseT -= dt; if (b.pulseT < -1.4) { b.pulseT = 4 + Math.random() * 3; audio.sfx('stretch'); }
+    const pulse = b.pulseT < 0 ? Math.sin(Math.PI * (-b.pulseT / 1.4)) : 0;
+    b.stretch = Math.max(b.stretchK, 0.16 + 0.7 * pulse) * Math.min(1, g.high / 1.5);
+    // gezichten, fluisteringen, stemmen
+    b.faceT -= dt; if (b.faceT <= 0) { b.faceT = 1.4 + Math.random() * 1.8; const f = b.faces.find(q => q.t >= q.dur); if (f) spawnFace(g, f); }
+    b.whispT -= dt; if (b.whispT <= 0) { b.whispT = 2.2 + Math.random() * 2.5; spawnWhisper(b); }
+    b.voiceT -= dt; if (b.voiceT <= 0) { b.voiceT = 3 + Math.random() * 3; audio.sfx('voices', { volume: 0.6 }); }
+    b.sayT -= dt; if (b.sayT <= 0) { b.sayT = 9 + Math.random() * 5; if (!p.talkingTo) say('Snuf', HIGH_SAYS[Math.random() * HIGH_SAYS.length | 0], 3000); }
+    // af en toe een rookwolkje uit Snuf
+    b.puffT -= dt; if (b.puffT <= 0) { b.puffT = 4 + Math.random() * 3; mouthOf(p.ch, _bC); exhaleFrom(b.smoke, _bC, _bF.set(Math.sin(p.yaw), 0.6, Math.cos(p.yaw)).normalize(), 10, 0.6, false); }
+    if (Math.random() < dt * 3) g.sparkles?.burst?.(tmpV.set(p.pos.x, p.pos.y + 0.5, p.pos.z), 1, [0x5fff8a, 0xffd84a, 0xd2382a]);
+    if (g.high <= 0) startMunch(g);
+  } else {
+    b.stretch = Math.max(0, b.stretch - dt * 1.5);
+    if (g.munch > 0) {
+      g.munch -= dt; $('tripChip').textContent = 'TREK… ' + Math.max(0, Math.ceil(g.munch)) + 's';
+      if (g.munch <= 0) endMunch(g);
+    } else if (b.cd > 0) b.cd -= dt;
+  }
+  // gezichten: in- en uitfaden, drijven, langzaam vervormen
+  if (b.faces) for (const f of b.faces) {
+    if (f.t >= f.dur) { if (f.spr.visible) f.spr.visible = false; continue; }
+    f.t += dt; const k = Math.min(1, f.t / f.dur), s = Math.min(1, Math.sin(Math.PI * k) * 1.7);
+    f.spr.material.opacity = s * s * 0.75;
+    f.spr.position.addScaledVector(f.vel, dt);
+    f.spr.scale.set(f.sc * (1 + 0.18 * Math.sin(t * 1.3 + f.ph)), f.sc * (1 + 0.18 * Math.cos(t * 1.05 + f.ph)), 1);
+    f.spr.material.rotation = 0.25 * Math.sin(t * 0.5 + f.ph);
+  }
+  // 'chill ✌'-ballonnetje boven Snuf
+  if (b.chillT > 0) {
+    b.chillT -= dt; const el = $('chillPop');
+    projV.copy(p.pos); projV.y += 1.5; projV.project(g.camera);
+    el.style.transform = `translate(${((projV.x * 0.5 + 0.5) * innerWidth).toFixed(0)}px,${((-projV.y * 0.5 + 0.5) * innerHeight - 20 * (1.2 - b.chillT)).toFixed(0)}px) translate(-50%,-100%)`;
+    el.style.opacity = b.chillT > 0 ? Math.min(1, b.chillT * 3).toFixed(2) : 0;
+  }
+}
+// dromerige camera tijdens HIGH: trage zwaai, FOV ademt, uitrekken
+function highCamera(dt, t) {
+  const g = game, b = g?.blow; if (!b) return;
+  if (b.anim >= 0) return;
+  const a = b.stretch;
+  if (!(g.high > 0) && a <= 0.001) { if (b.cssT) { clearStretchCss(); resize(); } return; }
+  const c = g.camera;
+  c.fov = fovFor(innerWidth / innerHeight) + Math.sin(t * 0.7) * 4 * (g.high > 0 ? 1 : 0) + Math.sin(t * 2.1) * 8 * a;
+  c.updateProjectionMatrix();
+  if (g.high > 0) { c.rotateZ(Math.sin(t * 0.45) * 0.05); c.rotateX(Math.sin(t * 0.33) * 0.02); }
+  if (a > 0.001) applyStretch(c, a, t);
+}
+function updateBlow(dt, t, wdt = dt, tw = t) {
+  const g = game, b = g?.blow; if (!b) return;
+  const p = g.player, d = Math.hypot(p.pos.x - b.C.x, p.pos.z - b.C.z);
+  audio.setDub?.(clamp(1 - (d - 3) / 22, 0, 1));
+  if (b.anim >= 0) hijsScene(dt, t);
+  if (d < 48 || b.anim >= 0) { updateCircle(wdt, tw, d); updateBas(wdt, tw); }
+  else if (b.jBowner === 'snuf' && b.anim < 0) { const m = p.ch.detach('handL'); if (m) b.bas.ch.attach('handR', m); b.jBowner = 'bas'; }
+  if (b.anim >= 0 && b.jBowner === 'snuf') {   // jointje in Snufs linkerwant (na zijn eigen update)
+    holdJoint(b.jB, p.ch, -1, b.pose?.km || 0, b.mouth); emberGlow(b.jB, dt, b.smoke, 4);
+    if (b.puff > 0.01) { const mo = p.ch._mouth; if (mo) mo.scale.set(mo.scale.x * (1 - 0.45 * b.puff), mo.scale.y * (1 - 0.6 * b.puff), mo.scale.z); }
+  }
+  b.smoke.update(wdt, tw, g.camera);
+  updateHigh(dt, t);
 }
 
 // ---------- HUD ----------
@@ -1748,24 +2576,29 @@ function frame() {
   adaptQuality(dt);
   renderer.render(view.scene, view.camera);
 }
+let tW = 0;               // wereld-tijd (loopt trager tijdens de slow-motion van de HIGH)
 function tick(dt) {
   tAll += dt;
   if (state === 'title' || state === 'map') { try { menu?.update(dt, tAll); } catch (e) { console.warn(e); } }
   if (game && (state === 'play' || state === 'intro' || state === 'win' || state === 'over')) {
     const g = game;
-    try { g.level.update?.(dt, tAll, state === 'intro' || !g.player ? g.camera.position : g.player.pos); } catch (e) { console.warn('level.update', e); }
-    try { g.village?.update?.(dt, tAll, state === 'intro' || !g.player ? g.camera.position : g.player.pos); } catch (e) { console.warn('village.update', e); }
-    try { g.sky?.update?.(dt, tAll); } catch {}
-    g.sparkles?.update?.(dt); g.drops?.update?.(dt);
+    // slow-motion: de wereld krijgt wdt, Snuf iets trager (pdt), HUD-timers/camera/scènes blijven in echte tijd
+    const ts = updateTimeScale(g, dt), wdt = dt * ts, slow = clamp((1 - ts) / 0.55, 0, 1), pdt = dt * (1 - 0.25 * slow);
+    tW += wdt;
+    try { g.level.update?.(wdt, tW, state === 'intro' || !g.player ? g.camera.position : g.player.pos); } catch (e) { console.warn('level.update', e); }
+    try { g.village?.update?.(wdt, tW, state === 'intro' || !g.player ? g.camera.position : g.player.pos); } catch (e) { console.warn('village.update', e); }
+    try { g.sky?.update?.(wdt, tW); } catch {}
+    g.sparkles?.update?.(wdt); g.drops?.update?.(wdt);
     if (state === 'play' || state === 'win' || state === 'over') {
       if (state === 'play') g.stats.t += dt;
       // twee substappen voor stabiele botsingen
-      const n = dt > 1 / 45 ? 2 : 1;
-      for (let i = 0; i < n; i++) updatePlayer(dt / n);
-      updateMonsters(dt, tAll);
-      updatePickups(dt, tAll);
+      const n = pdt > 1 / 45 ? 2 : 1;
+      for (let i = 0; i < n; i++) updatePlayer(pdt / n);
+      updateMonsters(wdt, tW);
+      updatePickups(wdt, tW);
       updateSniff(dt, tAll);
       updatePill(dt, tAll);
+      updateBlow(dt, tAll, wdt, tW);
       if (state === 'play') updatePortals(dt);
       // camera volgt achter Snuf als je niet zelf draait (MMO-stijl)
       // alleen als de stick (ongeveer) vooruit staat; zo vecht de camera niet tegen zijwaarts lopen
@@ -1781,6 +2614,7 @@ function tick(dt) {
       g.shake = Math.max(0, g.shake - dt);
       placeCamera(dt);
       tripCamera(dt, tAll);
+      highCamera(dt, tAll);
       updateTags();
       cullWorld();
       updateProgress();
@@ -1869,5 +2703,6 @@ addEventListener('pointerdown', () => audio.start(), { once: true });
 
 // Handig voor testen
 window.__snuf = { get game() { return game; }, get state() { return state; }, input, cam, startLevel, enterMenu, renderer, get view() { return view; }, loseHeart: (d, f) => loseHeart(d, f),
+  hijs: () => { if (game?.blow && canHijs(game)) { game.blow.visits++; startHijs(game); return true; } return false; },
   manual: on => { manualTick = !!on; }, tick: (dt = 1 / 30, n = 1) => { for (let i = 0; i < n; i++) tick(dt); renderer.render(view.scene, view.camera); },
   snap: () => { const y = cam.yaw, pi = cam.pitch; snapCamera(); cam.yaw = y; cam.pitch = pi; placeCamera(1, true); } };
