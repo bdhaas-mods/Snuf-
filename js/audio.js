@@ -25,7 +25,7 @@ const SCENES = {
   level: { amb: 0.85, music: 0.55, water: 1.0, style: 'level' },
   intro: { amb: 0.6,  music: 0.8,  water: 0.7, style: 'intro' },
 };
-const BUS_BASE = { sfx: 0.9, music: 0.32, amb: 0.7, water: 0.55 };
+const BUS_BASE = { sfx: 0.9, music: 0.32, amb: 0.7, water: 0.22 };
 
 // ---------- kleine helpers ----------
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -228,7 +228,7 @@ function buildContinuousLayers() {
     for (const L of layers) {
       const n = noise(v);
       const f = filt(v, L.type, L.f, L.Q);
-      const g = gain(v, L.g * 0.28);
+      const g = gain(v, L.g * 0.12);
       const lfo = osc(v, 'sine', L.lfoF * rand(0.9, 1.1));
       const lg = gain(v, L.depth);
       lfo.connect(lg);
@@ -255,12 +255,12 @@ function loadRecording(url, dest, vol) {
 }
 function buildRecordings() {
   // beekje: volgt setWater() via waterGain
-  loadRecording(REC.stream, waterGain, 1.6);
+  loadRecording(REC.stream, waterGain, 0.7);
   // waterval: eigen niveau via setWaterfall()
   waterfallGain = ctx.createGain(); waterfallGain.gain.value = 0;
   const p = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
   if (p) { waterfallGain.connect(p); p.connect(buses.water.dry); } else waterfallGain.connect(buses.water.dry);
-  loadRecording(REC.waterfall, waterfallGain, 1.4);
+  loadRecording(REC.waterfall, waterfallGain, 0.6);
 }
 function applyWaterfall(tau = 0.3) {
   if (!ctx || !waterfallGain) return;
@@ -806,47 +806,43 @@ const SFX = {
     for (let i = 0; i < 6; i++) bubble(t + 0.05 + Math.random() * 0.35, { bus: buses.sfx, gain: rand(0.04, 0.1), freq: rand(400, 1200) });
   },
   bird(t, o) {
-    // grote vleugelslagen
+    // zachte, zware vleugelslagen: een diepe 'woesj' per slag, geen knal
     const count = (o && o.count) || 3;
     for (let i = 0; i < count; i++) {
-      const tt = t + i * rand(0.32, 0.4);
-      noiseHit(tt, { type: 'lowpass', f: 900, f1: 180, dur: 0.28, attack: 0.05, gain: 0.45, rev: 0.25 });
-      sweepTone(tt + 0.03, { type: 'sine', f0: 90, f1: 45, dur: 0.2, gain: 0.3 });
+      const tt = t + i * rand(0.42, 0.5);
+      noiseHit(tt, { type: 'lowpass', f: 650, f1: 140, dur: 0.38, attack: 0.09, gain: 0.16, rev: 0.3 });
+      sweepTone(tt + 0.05, { type: 'sine', f0: 70, f1: 42, dur: 0.26, gain: 0.09 });
     }
   },
   birdCry(t) {
-    // enorme krijs: FM + pitch-sweeps
-    const v = V();
-    const dur = 1.3;
-    const car = osc(v, 'sawtooth', 900);
-    const car2 = osc(v, 'square', 905);
-    const mod = osc(v, 'sine', 600);
-    const modG = gain(v, 700);
-    mod.connect(modG); modG.connect(car.frequency); modG.connect(car2.frequency);
-    for (const c of [car, car2]) {
-      c.frequency.setValueAtTime(700, t);
-      c.frequency.exponentialRampToValueAtTime(1500, t + 0.18);
-      c.frequency.exponentialRampToValueAtTime(1150, t + 0.5);
-      c.frequency.exponentialRampToValueAtTime(1350, t + 0.7);
-      c.frequency.exponentialRampToValueAtTime(500, t + dur);
-    }
-    mod.frequency.setValueAtTime(400, t);
-    mod.frequency.linearRampToValueAtTime(950, t + dur);
-    modG.gain.setValueAtTime(300, t);
-    modG.gain.linearRampToValueAtTime(900, t + 0.3);
-    modG.gain.linearRampToValueAtTime(400, t + dur);
-    const bp = filt(v, 'bandpass', 1600, 1.2);
-    const pk = filt(v, 'peaking', 2800, 2); pk.gain.value = 8;
-    const g = gain(v, 0);
-    const g2 = gain(v, 0.4);
-    car.connect(bp); car2.connect(g2); g2.connect(bp); bp.connect(pk); pk.connect(g);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(0.32, t + 0.06);
-    g.gain.setValueAtTime(0.3, t + 0.6);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    route(v, g, buses.sfx, 0, 0.7);
-    v.s(car, t, t + dur + 0.05); v.s(car2, t, t + dur + 0.05); v.s(mod, t, t + dur + 0.05);
-    noiseHit(t, { type: 'bandpass', f: 3000, Q: 1, dur: 0.9, attack: 0.05, gain: 0.08, rev: 0.5 });
+    // majestueuze feniks-roep: zuivere, zingende toon met vibrato (geen schurend gekrijs),
+    // een zachtere echo-roep erachteraan en een glinstering van belletjes, veel galm.
+    const call = (t0, base, vol, dur) => {
+      const v = V();
+      const f1 = osc(v, 'sine', base), f2 = osc(v, 'triangle', base * 2), f3 = osc(v, 'sine', base * 3);
+      const vib = osc(v, 'sine', 6.2), vibG = gain(v, 0);
+      vib.connect(vibG); vibG.connect(f1.frequency); vibG.connect(f2.frequency); vibG.connect(f3.frequency);
+      vibG.gain.setValueAtTime(0, t0); vibG.gain.linearRampToValueAtTime(base * 0.035, t0 + dur * 0.5);
+      for (const [o, m] of [[f1, 1], [f2, 2], [f3, 3]]) {
+        o.frequency.setValueAtTime(base * 0.62 * m, t0);
+        o.frequency.exponentialRampToValueAtTime(base * m, t0 + 0.16);
+        o.frequency.exponentialRampToValueAtTime(base * 0.86 * m, t0 + dur * 0.65);
+        o.frequency.exponentialRampToValueAtTime(base * 0.5 * m, t0 + dur);
+      }
+      const h2 = gain(v, 0.28), h3 = gain(v, 0.08);
+      const lp = filt(v, 'lowpass', 2600, 0.5), g = gain(v, 0);
+      f1.connect(lp); f2.connect(h2); h2.connect(lp); f3.connect(h3); h3.connect(lp); lp.connect(g);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(vol, t0 + 0.12);
+      g.gain.setValueAtTime(vol * 0.85, t0 + dur * 0.6);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      route(v, g, buses.sfx, 0, 0.85);
+      for (const o of [f1, f2, f3, vib]) v.s(o, t0, t0 + dur + 0.05);
+    };
+    call(t, 980, 0.065, 1.15);
+    call(t + 0.42, 760, 0.035, 0.9);
+    noiseHit(t, { type: 'bandpass', f: 1800, Q: 0.7, dur: 0.8, attack: 0.15, gain: 0.025, rev: 0.6 });
+    [88, 91, 95, 98, 100].forEach((m, i) => bell(t + 0.25 + i * 0.09, mtof(m), 0.02, buses.sfx, rand(-0.6, 0.6), 0.9, 0.6));
   },
   talk(t, o) {
     const p = (o && o.pitch) || 1;
@@ -930,9 +926,9 @@ export const audio = {
     if (!SCENES[name]) name = 'none';
     const prev = scene;
     scene = name;
-    if (name === 'menu') { waterLevel = 0.7; waterfallLevel = 0.5; } else if (prev !== name) waterfallLevel = 0;
+    if (name === 'menu') { waterLevel = 0.5; waterfallLevel = 0.35; } else if (prev !== name) waterfallLevel = 0;
     applyWaterfall(0.5);
-    if (name === 'menu') waterLevel = 0.7;
+    if (name === 'menu') waterLevel = 0.5;
     else if ((name === 'level' || name === 'intro') && prev !== name) waterLevel = 0.25;
     else if (name === 'none') waterLevel = 0;
     if (!ctx || !buses) return;
