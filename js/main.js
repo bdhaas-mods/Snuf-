@@ -1031,7 +1031,7 @@ function updatePortals(dt) {
 // ---------- Het snuif-tafeltje (18+) ----------
 // In huisje H5 staat een laag tafeltje met een lijntje wit poeder. Snuf snuift het op ('SNUIF!')
 // en belandt in een magische trip: kleuren draaien, alles glinstert en hij rent en springt veel sneller.
-const TRIP_TIME = 40, DOWN_TIME = 20, SNIFF_RESPAWN = 45, SCENE_TIME = 6.5;
+const TRIP_TIME = 40, DOWN_TIME = 20, SNIFF_RESPAWN = 45, SCENE_TIME = 9.5;
 const LINE_HALF = 0.17, LINE_Y = 0.424, LINE_Z = 0.19, NOTE_LEN = 0.14, STAND_D = 0.64;
 function setupSniff(g) {
   const ints = g.level.interiors || [];
@@ -1187,7 +1187,7 @@ function sniffSetup(s, p) {
 }
 const sst = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
 // scène-tijdlijn (s)
-const SN = { walk: 0.7, look: 1.7, bend: 2.3, snort: 3.55, snap: 3.8, sniffs: 4.5, wipe: 5.0, shake: 5.55 };
+const SN = { walk: 0.7, look: 3.0, bend: 3.8, snort: 5.05, snap: 5.3, sniffs: 6.0, wipe: 6.5, shake: 7.05 };
 function sniffPose(s, T, t) {
   const P = s.pose || (s.pose = { w: 1, gL: [0, 0, 0, 0, 0, 0], gR: [0, 0, 0, 0, 0, 0], nL: [0, 0, 0], nR: [0, 0, 0] });
   const nh = s.nh, gH = nh > 0 ? P.gR : P.gL, gO = nh > 0 ? P.gL : P.gR;   // gH = briefjes-hand, gO = andere hand
@@ -1203,8 +1203,8 @@ function sniffPose(s, T, t) {
   set6(gO, -w * 0.2, 0.74 - 0.02 * rub, 0.5 - 0.05 * rub, -0.6, 0, w * 1.2);
   P.hrx = 0.28; P.lx = 0.05; P.udy = -0.02;
   // stiekem links/rechts kijken (ogen samengeknepen, wenkbrauwen omlaag)
-  const lk = sst(0.75, 0.95, T) * (1 - sst(1.45, 1.65, T));
-  const dir = sst(0.95, 1.2, T) * 2 - 1;                        // eerst links (-1) dan rechts (+1)
+  const lk = sst(0.75, 0.95, T) * (1 - sst(2.65, 2.95, T));
+  const dir = sst(1.6, 1.95, T) * 2 - 1;                        // eerst links (-1) dan rechts (+1)
   P.hry = lk * dir * -0.85; P.tw = lk * dir * -0.18; P.hrx -= lk * 0.3;
   P.eye = 1 - 0.5 * lk; P.brow = -0.035 * lk; P.udy -= 0.04 * lk;
   if (T < SN.walk) { P.hrx = 0.05; P.eye = 1; }
@@ -1384,8 +1384,8 @@ function sniffScene(dt, t) {
   if (T > SN.wipe) nt = 1.35;
   if (T > SN.shake) nt = 1.3 - 0.1 * sst(SN.shake, SCENE_TIME, T);
   if (T > SN.snort && once('snap')) { s.nv += 16; audio.sfx('bounce'); g.shake = Math.max(g.shake, 0.18); s.cut = 1; }
-  if (T > 3.93 && once('sn1')) { s.nv += 7; audio.sfx('spit'); nostrilPuff(s, ch); }
-  if (T > 4.2 && once('sn2')) { s.nv += 8; audio.sfx('spit'); nostrilPuff(s, ch); }
+  if (T > 5.43 && once('sn1')) { s.nv += 7; audio.sfx('spit'); nostrilPuff(s, ch); }
+  if (T > 5.7 && once('sn2')) { s.nv += 8; audio.sfx('spit'); nostrilPuff(s, ch); }
   noseSpring(s, nt, dt);
   const q = clamp(s.nv * 0.035, -0.35, 0.35);
   let sx = s.ns * (1 - q * 0.45), sy = s.ns * (1 - q * 0.35), sz = s.ns * (1 + q);

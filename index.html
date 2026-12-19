@@ -104,7 +104,7 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 </style>
 <div id="hud" hidden><span class="chip" id="hearts"></span><span class="chip" id="orbs">✦ 0</span><span class="chip" id="lvl">Het Fluisterwoud</span><div id="prog" aria-label="Voortgang"><span class="tr"></span><span class="fl"></span><span class="me"></span><span class="gl">★</span></div><button class="btn" id="pauseB" aria-label="Pauze">❚❚<span class="lbl"> Pauze</span></button></div>
 <div id="tags"></div>
-<div id="ctl" hidden><div id="stick"><div id="knob"></div></div><button class="pad" id="talkB" hidden>PRAAT</button><button class="pad" id="sniffB" hidden>SNUIF!</button><button class="pad" id="jumpB" aria-label="Springen">SPRING</button></div>
+<div id="ctl" hidden><div id="stick"><div id="knob"></div></div><button class="pad" id="talkB" hidden>PRAAT</button><button class="pad" id="sniffB" hidden>SNUF<br>SNUIF!</button><button class="pad" id="jumpB" aria-label="Springen">SPRING</button></div>
 <div id="hint"></div>
 <div id="tripChip" hidden></div>
 <div id="hurt"></div>
@@ -165,7 +165,7 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module" src="js/main.js"></script>
-<div id="appver" style="position:fixed;left:8px;bottom:4px;font-size:11px;opacity:.55;color:#fff;pointer-events:none;z-index:70">versie 12</div>
+<div id="appver" style="position:fixed;left:8px;bottom:4px;font-size:11px;opacity:.55;color:#fff;pointer-events:none;z-index:70">versie 13</div>
 <script>if("serviceWorker" in navigator){let r=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!r){r=true;location.reload();}});addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(g=>g.update()).catch(()=>{}));}</script>
 </body>
 </html>

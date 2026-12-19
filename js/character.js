@@ -310,7 +310,9 @@ export function createCharacter(opts = {}) {
   // ---- één materiaal per karakter (flits / tint per karakter) ----
   // vertex-kleuren (met ingebakken AO) + per-vertex ruwheid/gloed + zachte maanlicht-randbelichting
   const uAnt = { value: new THREE.Vector3() };
-  const uNose = { value: new THREE.Vector4(1, 1, 1, 0) };   // xyz = neus-schaal, w = roodheid
+  // alleen Snuf heeft een reuzenneus; andere paddenstoelmannetjes krijgen een klein neusje
+  const NB = opts.nose ?? (opts.name === 'Snuf' ? 1 : 0.42);
+  const uNose = { value: new THREE.Vector4(NB, NB, NB, 0) };   // xyz = neus-schaal, w = roodheid
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58, metalness: 0 });
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uAnt = uAnt; sh.uniforms.uNose = uNose;
@@ -815,8 +817,8 @@ export function createCharacter(opts = {}) {
   function setFlash(v) { st.flash = clamp01(v); }
   // neus opblazen (cartoon): schaal per as (1 = normaal) + roodheid 0..1
   function setNose(sx = 1, sy = sx, sz = sx, red = 0) {
-    uNose.value.set(sx, sy, sz, red);
-    if (headMesh) headMesh.frustumCulled = Math.max(sx, sy, sz) < 1.05;   // opgeblazen neus steekt buiten de bounding sphere
+    uNose.value.set(sx * NB, sy * NB, sz * NB, red);
+    if (headMesh) headMesh.frustumCulled = Math.max(sx, sy, sz) * NB < 1.05;   // opgeblazen neus steekt buiten de bounding sphere
   }
   // wereldpositie van een ankerpunt: 'nose' | 'nostrilL' | 'nostrilR' | 'noseC' | 'handL' | 'handR' | 'head'
   const headMesh = head.children[0];
