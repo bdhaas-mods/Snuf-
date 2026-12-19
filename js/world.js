@@ -259,13 +259,223 @@ export function buildLevel1(scene, env) {
   /** punt t.o.v. het pad: ox = zijwaartse offset vanaf de padlijn */
   const P = (ox, z, dy = 0) => { const x = pathX(z) + ox; return new THREE.Vector3(x, G(x, z) + dy, z); };
 
+  // tag = soort botsvorm (alleen voor tests/debug; main.js negeert het)
+  let curTag = 'misc';
   const box = (x0, y0, z0, x1, y1, z1, extra) => {
     const c = { type: 'box', min: new THREE.Vector3(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1)),
-      max: new THREE.Vector3(Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1)) };
+      max: new THREE.Vector3(Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1)), tag: curTag };
     if (extra) Object.assign(c, extra);
     colliders.push(c); return c;
   };
-  const cyl = (x, z, r, y0, y1) => { const c = { type: 'cyl', x, z, r, y0, y1 }; colliders.push(c); return c; };
+  const cyl = (x, z, r, y0, y1, tag) => { const c = { type: 'cyl', x, z, r, y0, y1, tag: tag || curTag }; colliders.push(c); return c; };
+
+  // =====================================================================
+  //  NPC's en monsters (vroeg gedefinieerd: decoratie houdt hun plekjes vrij)
+  // =====================================================================
+  const yawTo = (from, to) => Math.atan2(to.x - from.x, to.z - from.z);
+  const mkNpc = (ox, z, name, hoodie, scarf, hair, lines) => {
+    const position = P(ox, z);
+    return { position, yaw: yawTo(position, P(0, z + 3)), name, hoodie, scarf, hair, lines };
+  };
+  const npcs = [
+    mkNpc(5, -9, 'Opa Mos', 0x8a5a3a, 0x7a4cff, 0xdddddd, [
+      'Ach jongen toch! Die reuzenvogel vloog met Pip richting de Reuzenboom, helemaal aan het eind van het Fluisterwoud.',
+      'Tik twee keer op springen, dan maak je een salto. Monstertjes worden daar heel duizelig van!',
+      'Volg gewoon het gloeiende paadje. Het liegt nooit. Nou ja... bijna nooit.',
+    ]),
+    mkNpc(-4.5, -30, 'Lies Lantaarn', 0xff6ad5, 0x5fd8ff, 0x3a2a1a, [
+      'Door het water lopen mag hoor! Je wordt alleen een beetje nat. En een beetje traag.',
+      'Hoor je die kikkers? Ze kwaken altijd vals als er monsters in de buurt zijn.',
+      'Op de stapstenen ligt iets dat glimt. Pak het, dan krijg je een extra leventje!',
+    ]),
+    mkNpc(-5, -61.5, 'Bram Boomstam', 0xd6452b, 0x3a5fd6, 0x111111, [
+      'Hier liggen omgevallen boomstammen en dikke wortels. Gewoon overheen springen, niet overheen klimmen!',
+      'Die rollende stekelbal kun je NIET plattrappen. Echt niet. Ik heb het geprobeerd... au.',
+      'Onder de grote wortelbogen kun je gewoon doorlopen. Ze bijten niet. Denk ik.',
+    ]),
+    mkNpc(-5.5, -103.5, 'Fien Zwam', 0x3a5fd6, 0xff6ad5, 0xff9a3a, [
+      'Hé Snuf! Met die rode stippenhoed lijk je wel familie van deze reuzenpaddenstoelen. Zeg maar dag tegen je neefjes!',
+      'Daarboven is een richel. Spring van hoed naar hoed. Is er een net te hoog? Tik in de lucht nóg een keer voor een salto!',
+      'Die vogel had veren in álle kleuren van de regenboog. Er liggen er nog een paar op het pad!',
+    ]),
+    mkNpc(5.5, -133.5, 'Kobus Krul', 0x9a2a8a, 0x5fd8ff, 0xc8ff7a, [
+      'Over de kloof drijven reuzenbladeren. Wacht tot er een dichtbij is en spring dan!',
+      'Niet naar beneden kijken. Daar woont alleen mist. Hele chagrijnige mist.',
+      'Val je toch? Geen paniek, je begint weer bij het laatste lichtpuntje.',
+    ]),
+    mkNpc(-5.5, -170.5, 'Noor Nachtvlinder', 0xe0dcff, 0xff4a6a, 0x2a1a5a, [
+      'Zie je die roze bloemen? Spring erop en je schiet omhoog als een kurk uit een fles!',
+      'Boing! Boing! Boing! Zo kom je de rotsen op. Drie keer, dan ben je boven.',
+      'Kom je net niet hoog genoeg? Doe bovenin snel een salto!',
+    ]),
+    mkNpc(3.5, -198.5, 'Gijs Glim', 0xff8a1a, 0x7a4cff, 0xff6a2a, [
+      'In de Kristalgrot wonen spuugplanten. Ze spugen gloeizaadjes. Blijf bewegen!',
+      'Vleermuizen duiken op je af. Een salto en weg zijn ze!',
+      'Ik zou met je meegaan, maar ik ben bang in het donker. En daar is het héél donker.',
+    ]),
+    mkNpc(-6.5, -241, 'Tante Toet', 0x5a2fd6, 0xffb03a, 0xb0b0c8, [
+      'De reuzenvogel vloog dwars door de grote spiraalpoort, met Pip in zijn klauwen!',
+      'Kijk, daarboven in de Reuzenboom zit zijn nest. Loop door de poort, paddenstoeltje. Wees dapper!',
+      'En onthoud: monsters houden niet van springers. Bovenop springen werkt het best!',
+    ]),
+  ];
+
+  const M = (type, ox, z, dy = 0, patrol) => {
+    const m = { type, position: P(ox, z, dy) };
+    if (patrol) m.patrol = patrol.map(([px, pz, pdy = dy]) => P(px, pz, pdy));
+    return m;
+  };
+  const monsterSpawns = [
+    // beek
+    M('blob', 4, -51, 0, [[4, -51], [-3, -55]]),
+    M('blob', -6, -22),
+    // stammen en wortels
+    M('blob', 2, -69.5),
+    M('spikeroll', -6, -79.5, 0, [[-6.5, -79.5], [5, -79.5]]),
+    M('shroomy', 0, -86),
+    M('bat', 3, -91, 2.6, [[-4, -91, 2.6], [5, -91, 2.6]]),
+    // paddenstoeltrap
+    M('blob', -4, -106),
+    M('spitter', -5.2, -110.2),        // open plek links van de trap, goed zichtbaar
+    // richel en kloof
+    M('shroomy', 3, -138),
+    M('bat', 0, -152, 3.0, [[-5, -152, 3.0], [5, -152, 3.0]]),
+    // na de kloof / treden
+    M('blob', 4, -171),
+    M('spikeroll', -4, -193.5, 0, [[-6, -193.5], [6, -193.5]]),
+    M('shroomy', 2, -191.5),
+    // kristalgrot
+    M('blob', 1, -205),
+    M('spitter', -4.0, -213.2),
+    M('bat', 0, -219, 2.4, [[0, -214, 2.4], [0, -226, 2.4]]),
+    M('spitter', 4.0, -226.8),
+    M('spikeroll', -3.5, -231, 0, [[-3.5, -231], [3.5, -231]]),
+    // eindplek
+    M('shroomy', -5, -247),
+    M('shroomy', 6, -250),
+    M('bat', 0, -253, 3.2, [[-6, -253, 3.2], [6, -253, 3.2]]),
+    M('blob', 7, -240),
+    M('spitter', 5.5, -243.0),         // open oever rechts, vóór de beek
+  ];
+
+
+  // ---- vrije zones: de padstrook + plekjes rond monsters/NPC's/bolletjes ----
+  //  CLEAR = halve breedte van de strook midden op het pad waar GEEN decoratie mag staan
+  //  (de gloeiende lila padstrook is ±2.3 m breed met rafelige randen tot ±2.9 m).
+  const CLEAR = 3.3;
+  const ORB_GROUND = [[pathX(10) - 7, 10], [pathX(-76.5), -76.5], [pathX(-178) - 6.5, -178], [pathX(-193) + 6.5, -193],
+    [pathX(-219) - 4.3, -219], [pathX(-264) - 9, -264], [pathX(-244) + 9.5, -241]];
+  const clearSpots = [];
+  for (const m of monsterSpawns) if (m.type !== 'bat') clearSpots.push({ x: m.position.x, z: m.position.z, r: m.type === 'spitter' ? 3.5 : 1.2 });   // spuugplant: open plekje → valt op
+  for (const n of npcs) clearSpots.push({ x: n.position.x, z: n.position.z, r: 1.3 });
+  for (const [x, z] of ORB_GROUND) clearSpots.push({ x, z, r: 1.0 });
+  const decorLog = [];     // voor de looptest: { kind, x, z, r, big }
+  const visualChecks = []; // voor de looptest: { n, visualTop, colTop, tol }
+  /** mag hier decoratie (met straal rad) staan? strip = vrije halve breedte rond de padlijn */
+  function decorOK(x, z, rad = 0, strip = CLEAR, ignoreRocks = false) {
+    if (Math.abs(x - pathX(z)) < strip + rad) return false;
+    for (const c of clearSpots) { const dx = x - c.x, dz = z - c.z, rr = c.r + rad; if (dx * dx + dz * dz < rr * rr) return false; }
+    if (!ignoreRocks && rockGrid.size) {      // niet in een (geplande) steen groeien
+      const k0 = Math.floor((z - rad - 2.4) / 2), k1 = Math.floor((z + rad + 2.4) / 2);
+      for (let k = k0; k <= k1; k++) { const L = rockGrid.get(k); if (L) for (const q of L) { const dx = x - q.x, dz = z - q.z, rr = q.r * 0.9 + rad; if (dx * dx + dz * dz < rr * rr) return false; } }
+    }
+    return true;
+  }
+
+  // =====================================================================
+  //  STENEN EN ROTSEN — plan (vroeg, zodat gras/varens hun plekje vrijlaten)
+  //   * kiezels en kleine stenen langs de randen van de padstrook (geen botsing, < stepUp)
+  //   * middelgrote stenen en grote keien die de route omlijsten (wel botsing, nooit in de padstrook)
+  //   * oeverstenen + platte stenen langs de beekjes en de vijver, losse rotsgroepjes
+  //  Gebouwd (env.createRock, gebakken in de statische pool) verderop, na de kikkers.
+  // =====================================================================
+  const rockPlan = [];
+  const rockGrid = new Map();             // z-emmers van 2 m → [{x,z,r}] voor decorOK
+  {
+    const rr = mulberry32(4242);
+    const RR = (a, b) => a + (b - a) * rr();
+    const pk = (arr) => arr[Math.floor(rr() * arr.length)];
+    // lichte lavendel/blauwgrijze tinten: steken mooi af tegen de donkere bodem en het lila pad
+    const ROCK_COLS = [0xb4aef0, 0x9ea8ec, 0xc4b4f4, 0x94b0e8, 0xb0a0e0, 0x9cc0f0];
+    const GROT_COLS = [0xb08af0, 0x9a7ae8, 0x9a9aec];
+    const avoidZ = [-66, -72, -76.5, -82, -89, -93, -97, -209.5, -223.5, CH0, CH1, ...CLIFFS.map((c) => c.z)];
+    const BIG_SHROOMS = [[-11, -6], [12, 6], [9, -14], [-11, -244], [11.5, -262], [-12, -268]];
+    const PILE = [pathX(-85.5) - 6.0, -85.5], PORTAL = [pathX(-259), -259], TREE = [pathX(-274), -274];
+    function rockOK(x, z, r, strip) {
+      if (groundH(x, z) == null) return false;
+      if (!decorOK(x, z, r, strip, true)) return false;
+      for (const az of avoidZ) if (Math.abs(z - az) < 1.4 + r) return false;
+      const off = Math.abs(x - pathX(z));
+      if (z < -103 && z > -128.5 && off < 5.2 + r) return false;                 // paddenstoeltrap
+      if (Math.hypot(x - PILE[0], z - PILE[1]) < 3 + r) return false;              // rotsstapel
+      if (Math.abs(z - PORTAL[1]) < 2.5 + r && Math.abs(x - PORTAL[0]) < 7.1) return false;
+      if (Math.hypot(x - TREE[0], z - TREE[1]) < 4.5 + r) return false;
+      if (Math.hypot(x - 0, z - 5.6) < 4.2 + r) return false;                     // kampvuur + bankjes
+      for (const [ox, mz] of BIG_SHROOMS) if (Math.hypot(x - pathX(mz) - ox, z - mz) < 1.6 + r) return false;  // reuzenpaddenstoel-stelen
+      for (const q of rockPlan) { const d = Math.hypot(x - q.x, z - q.z); if (d < (q.size + r) * 0.55) return false; }
+      return true;
+    }
+    function rock(x, z, size, { squash = 1, strip = CLEAR, water = false, color, moss } = {}) {
+      if (!rockOK(x, z, size, strip)) return null;
+      if (!water && waterAt(x, z, size * 0.6)) return null;
+      const q = { x, z, size, squash, color: color ?? pk(grottoF(z) > 0.5 ? GROT_COLS : ROCK_COLS), moss: moss ?? size > 0.3 };
+      rockPlan.push(q);
+      const k = Math.floor(z / 2); if (!rockGrid.has(k)) rockGrid.set(k, []); rockGrid.get(k).push({ x, z, r: size });
+      return q;
+    }
+    const sideOf = () => (rr() < 0.5 ? -1 : 1);
+    // 1) kiezels en kleine stenen pal langs de padstrook
+    for (let z = Z_TOP - 8; z > Z_BOT + 8; z -= RR(1.6, 3.2)) {
+      for (const sd of [-1, 1]) {
+        if (rr() < 0.25) continue;
+        const s = RR(0.18, 0.45), off = sd * RR(2.9, 4.3), x = pathX(z) + off;
+        if (!rock(x, z, s, { squash: RR(0.55, 1), strip: 2.7 })) continue;
+        if (rr() < 0.45) for (let k = 0; k < 1 + (rr() * 2 | 0); k++) {
+          const a = RR(0, TAU), d = RR(0.35, 0.8);
+          rock(x + Math.cos(a) * d, z + Math.sin(a) * d, RR(0.08, 0.17), { squash: RR(0.5, 0.9), strip: 2.7, moss: false });
+        }
+      }
+    }
+    // 2) middelgrote stenen in de bredere stukken (naast het pad, met botsing)
+    for (let z = Z_TOP - 10; z > Z_BOT + 10; z -= RR(3.5, 7)) {
+      const sd = sideOf(), hw = halfW(z), s = RR(0.5, 0.95);
+      const off = RR(CLEAR + 0.4 + s, Math.max(CLEAR + 0.5 + s, Math.min(hw - 0.2, 7.5)));
+      rock(pathX(z) + sd * off, z, s, { squash: RR(0.7, 1) });
+    }
+    // 3) grote keien die de route omlijsten (op de rand van het begaanbare deel)
+    for (let z = Z_TOP - 12; z > Z_BOT + 12; z -= RR(8, 13)) {
+      for (const sd of [-1, 1]) {
+        if (rr() < 0.3) continue;
+        const hw = halfW(z), s = RR(1.2, 2.3), off = Math.max(hw + RR(-0.6, 1.6), CLEAR + 0.5 + s * 1.1), x = pathX(z) + sd * off;
+        if (!rock(x, z, s, { squash: RR(0.75, 1) })) continue;
+        for (let k = 0; k < 2; k++) { const a = RR(0, TAU), d = s * RR(1.1, 1.5); rock(x + Math.cos(a) * d, z + Math.sin(a) * d, RR(0.15, 0.4), { squash: RR(0.6, 1) }); }
+      }
+    }
+    // 4) oevers van de beekjes: stenen + platte stenen aan het water
+    for (const S of [STREAMS[0], STREAMS[1], STREAMS[3]]) {
+      for (let i = 0; i < S.pts.length - 1; i++) {
+        const a = S.pts[i], b = S.pts[i + 1], dx = b.x - a.x, dz = b.z - a.z, Ls = Math.hypot(dx, dz), nx = -dz / Ls, nz2 = dx / Ls;
+        for (let t = 0.1; t < 1; t += 2.0 / Ls) {
+          const sd = sideOf(), x0 = a.x + dx * t, z0 = a.z + dz * t;
+          if (rr() < 0.6) { const s = RR(0.2, 0.55), o = S.width * 0.5 + s * 0.6 + RR(0.0, 0.5); rock(x0 + nx * sd * o, z0 + nz2 * sd * o, s, { squash: RR(0.6, 1), water: true }); }
+          if (rr() < 0.4) { const s = RR(0.35, 0.6), o = S.width * 0.5 + RR(0.15, 0.5); rock(x0 - nx * sd * o, z0 - nz2 * sd * o, s, { squash: 0.3, water: true, moss: false }); }
+        }
+      }
+    }
+    // 5) rond de vijvers
+    for (const pd of PONDS) for (let k = 0; k < 9; k++) {
+      const a = k * TAU / 9 + RR(-0.2, 0.2), s = RR(0.25, 0.7), o = pd.r + s * 0.5 + RR(0.1, 0.6);
+      rock(pd.x + Math.cos(a) * o, pd.z + Math.sin(a) * o, s, { squash: k % 3 === 0 ? 0.35 : RR(0.6, 1), water: true });
+    }
+    // 6) losse rotsgroepjes (één grote + een paar kleintjes)
+    for (let n = 0, guard = 0; n < 26 && guard < 300; guard++) {
+      const z = RR(Z_BOT + 14, Z_TOP - 10), hw = halfW(z), sd = sideOf(), s = RR(0.7, 1.2);
+      const off = RR(CLEAR + 0.6 + s, Math.max(CLEAR + 0.7 + s, hw + 1.5)), x = pathX(z) + sd * off;
+      if (!rock(x, z, s, { squash: RR(0.7, 1) })) continue;
+      n++;
+      for (let k = 0; k < 3 + (rr() * 2 | 0); k++) { const a = RR(0, TAU), d = s * RR(1.0, 1.7); rock(x + Math.cos(a) * d, z + Math.sin(a) * d, RR(0.15, 0.45), { squash: RR(0.55, 1) }); }
+    }
+  }
 
   // ------------------------------------------------------------------
   //  Statische pool: alles wat stilstaat wordt per materiaal+chunk samengevoegd
@@ -347,8 +557,20 @@ export function buildLevel1(scene, env) {
   function hasUpdate(obj) {
     let u = false; obj.traverse((o) => { if (typeof o.userData?.update === 'function') u = true; }); return u;
   }
+  /** mediane hoogte van het oppervlak van obj langs een lijntje (stralen recht omlaag) */
+  const _rc = new THREE.Raycaster(), _down = new THREE.Vector3(0, -1, 0);
+  function surfaceTop(obj, x, z, ex, ez, n) {
+    const ys = [];
+    for (let k = 0; k < n; k++) {
+      const t = n === 1 ? 0 : (k / (n - 1)) * 2 - 1;
+      _rc.set(_v.set(x + ex * t, 200, z + ez * t), _down);
+      const h = _rc.intersectObject(obj, true); if (h.length) ys.push(h[0].point.y);
+    }
+    if (!ys.length) return null;
+    ys.sort((a, b) => a - b); return ys[ys.length >> 1];
+  }
   /** env-prop maken en plaatsen. Geeft { obj, box } terug of null. */
-  function envProp(kind, opts, x, z, { y, rotY, height, scale = 1, sink = 0, bake = true, tilt = 0 } = {}) {
+  function envProp(kind, opts, x, z, { y, rotY, height, scale = 1, sink = 0, bake = true, tilt = 0, squash = 1 } = {}) {
     const fnName = 'create' + kind;
     if (!has(fnName)) return null;
     const obj = safe(fnName, () => env[fnName]({ seed: (rng() * 1e6) | 0, ...opts }));
@@ -360,7 +582,7 @@ export function buildLevel1(scene, env) {
       const b = new THREE.Box3().setFromObject(obj), hgt = b.max.y - b.min.y;
       if (hgt > 0.01 && isFinite(hgt)) scale *= height / hgt;
     }
-    obj.scale.multiplyScalar(scale);
+    obj.scale.multiplyScalar(scale); obj.scale.y *= squash;
     obj.position.set(x, (y ?? G(x, z)) - sink, z);
     obj.updateMatrixWorld(true);
     const bx = new THREE.Box3().setFromObject(obj);
@@ -442,6 +664,7 @@ export function buildLevel1(scene, env) {
   // =====================================================================
   //  GRENZEN: onzichtbare muren langs de route + begin/eind
   // =====================================================================
+  curTag = 'wall';
   for (let z = Z_TOP - 6; z > Z_BOT + 4; z -= 4) {
     let lMin = Infinity, rMax = -Infinity;
     for (let k = 0; k <= 4; k++) { const zz = z - k; const pc = pathX(zz), hw = halfW(zz); lMin = Math.min(lMin, pc - hw); rMax = Math.max(rMax, pc + hw); }
@@ -452,6 +675,7 @@ export function buildLevel1(scene, env) {
   box(-60, -60, -290, 60, 90, -286);          // achter de reuzenboom
 
   // treden: muur-dozen over de overgang, bovenkant = hoge grond
+  curTag = 'cliff';
   for (const c of CLIFFS) {
     const lo = baseY(c.z + 1), hi = baseY(c.z - 1);
     box(-60, lo - 2, c.z - 0.7, 60, hi, c.z + 0.7);
@@ -590,14 +814,14 @@ export function buildLevel1(scene, env) {
   // =====================================================================
   //  Detail-instancing (gras, kiezels, paddenstoeltjes, varens, bladeren, bessen)
   // =====================================================================
-  function scatter(n, { zA = Z_TOP - 8, zB = Z_BOT + 10, dA = -20, dB = 3, avoidWater = 0.3, avoidPath = 0, zFilter } = {}) {
+  function scatter(n, { zA = Z_TOP - 8, zB = Z_BOT + 10, dA = -20, dB = 3, avoidWater = 0.3, strip = CLEAR, rad = 0, zFilter } = {}) {
     const out = []; let guard = 0;
     while (out.length < n && guard++ < n * 20) {
       const z = R(zB, zA), side = rng() < 0.5 ? -1 : 1, hw = halfW(z);
       const d = R(Math.max(dA, -hw), dB);
       const x = pathX(z) + side * (hw + d);
       if (zFilter && !zFilter(z)) continue;
-      if (avoidPath && Math.abs(x - pathX(z)) < avoidPath) continue;
+      if (!decorOK(x, z, rad, strip)) continue;               // padstrook + vrije plekjes
       const y = groundH(x, z); if (y == null) continue;
       if (avoidWater >= 0 && waterAt(x, z, avoidWater)) continue;
       if (Math.abs(z - CH0) < 1.2 || Math.abs(z - CH1) < 1.2) continue;
@@ -644,7 +868,7 @@ export function buildLevel1(scene, env) {
       cf: (x, y, z, o) => o.set('#2a2f7a').lerp(_c2.set('#8a7aff'), sstep(0, 0.45, y)),
       ef: (x, y, z, o) => o.set('#b89cff').multiplyScalar(sstep(0.25, 0.5, y) * 0.35),
     })));
-    const items = scatter(4200, { dA: -18, dB: 2.5, avoidPath: 1.2 }).map((p) => ({
+    const items = scatter(4200, { dA: -18, dB: 2.5, strip: 2.6, rad: 0.2 }).map((p) => ({
       p, ry: R(0, TAU), s: R(0.8, 2.0), c: C(pick(['#ffffff', '#c8b8ff', '#9ad8ff', '#ffb8f0'])) }));
     instanced(geo, MAT.vcds, items, 'gras');
   }
@@ -653,9 +877,10 @@ export function buildLevel1(scene, env) {
     const geo = new THREE.OctahedronGeometry(0.07, 0);
     const mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const items = [];
-    for (let k = 0; k < 3200; k++) {
-      const z = R(Z_BOT + 10, Z_TOP - 10), off = (rng() < 0.6 ? R(-2.4, 2.4) : R(-halfW(z), halfW(z)));
-      const x = pathX(z) + off, y = groundH(x, z); if (y == null || waterAt(x, z, 0.1)) continue;
+    for (let k = 0; k < 2000; k++) {
+      // alleen langs de randen van de padstrook (het pad zelf blijft schoon)
+      const z = R(Z_BOT + 10, Z_TOP - 10), hw = halfW(z), off = (rng() < 0.5 ? -1 : 1) * (rng() < 0.6 ? R(2.5, 3.6) : R(2.5, Math.max(2.6, hw)));
+      const x = pathX(z) + off, y = groundH(x, z); if (y == null || waterAt(x, z, 0.1) || !decorOK(x, z, 0, 2.5)) continue;
       items.push({ p: new THREE.Vector3(x, y + 0.01, z), ry: R(0, TAU), rx: R(0, 3), s: R(0.3, 0.85),
         c: C(pick(['#e8dcff', '#c6a8ff', '#ffffff', '#9fe8ff', '#ff9ae8', '#b48aff'])) });
     }
@@ -683,8 +908,9 @@ export function buildLevel1(scene, env) {
     const items = [];
     const cols = ['#b04aff', '#ff4ad0', '#ff8a2a', '#ff3a4a', '#7a5cff', '#ff6ad5', '#ffb03a'];
     const place = (x, z, s) => {
-      const y = groundH(x, z); if (y == null || waterAt(x, z, 0.6)) return;
-      items.push({ p: new THREE.Vector3(x, y, z), ry: R(0, TAU), rx: R(-0.15, 0.15), rz: R(-0.15, 0.15), s: new THREE.Vector3(s, s * R(0.8, 1.4), s), c: C(pick(cols)) });
+      const y = groundH(x, z); if (y == null || waterAt(x, z, 0.6) || !decorOK(x, z, 0.5 * s)) return;
+      items.push({ p: new THREE.Vector3(x, y - 0.03, z), ry: R(0, TAU), rx: R(-0.15, 0.15), rz: R(-0.15, 0.15), s: new THREE.Vector3(s, s * R(0.8, 1.4), s), c: C(pick(cols)) });
+      if (s > 0.8) decorLog.push({ kind: 'paddenstoeltje', x, z, r: 0.45 * s, big: true });
     };
     for (const b of bankPts) { if (rng() < 0.45) continue; const n = 1 + (rng() * 4 | 0); for (let k = 0; k < n; k++) place(b.x + R(-0.8, 0.8), b.z + R(-0.8, 0.8), R(0.3, 1.1)); }
     for (const p of scatter(170, { dA: -6, dB: 3, zFilter: (z) => grottoF(z) < 0.3 })) { const n = 3 + (rng() * 5 | 0); for (let k = 0; k < n; k++) place(p.x + R(-1.2, 1.2), p.z + R(-1.2, 1.2), R(0.3, 1.5)); }
@@ -704,7 +930,9 @@ export function buildLevel1(scene, env) {
       cf: (x, y, z, o) => o.set('#2a2470').lerp(_c2.set('#7a5aff'), sstep(0, 0.6, Math.hypot(x, z))),
       ef: (x, y, z, o) => o.set('#5a3aff').multiplyScalar(0.12 * sstep(0.4, 0.8, Math.hypot(x, z))),
     })));
-    const items = scatter(1100, { dA: -5, dB: 5, avoidWater: 0.6 }).map((p) => ({ p, ry: R(0, TAU), s: R(0.9, 2.6), c: C(pick(['#ffffff', '#b8a8ff', '#8ab8ff', '#e0a8ff'])) }));
+    const items = scatter(1100, { dA: -5, dB: 5, avoidWater: 0.6, rad: 0.8 }).map((p) => ({ p, ry: R(0, TAU), s: R(0.9, 2.6), c: C(pick(['#ffffff', '#b8a8ff', '#8ab8ff', '#e0a8ff'])) }))
+      .filter((it) => decorOK(it.p.x, it.p.z, 0.5 * it.s));
+    for (const it of items) decorLog.push({ kind: 'varen', x: it.p.x, z: it.p.z, r: 0.5 * it.s, big: it.s > 1.4 });
     instanced(geo, MAT.vcds, items, 'varens');
   }
   // ---------- neon bladeren (groen/oranje/rood/geel) ----------
@@ -716,8 +944,8 @@ export function buildLevel1(scene, env) {
       g.rotateX(-0.6 - (k % 2) * 0.3); g.rotateY((k / 5) * TAU + 0.4); lv.push(g);
     }
     const geo = mergeAll(lv.map((g) => prep(g, { cf: (x, y, z, o) => o.setRGB(0.6, 0.6, 0.6).lerp(_c2.setRGB(1, 1, 1), sstep(0, 0.6, y)) })));
-    const items = scatter(650, { dA: -1, dB: 6, avoidWater: 0.5, zFilter: (z) => grottoF(z) < 0.5 }).map((p) => {
-      p.y += rng() < 0.35 ? R(0.5, 3) : 0;
+    const items = scatter(650, { dA: -1, dB: 6, avoidWater: 0.5, rad: 0.5, zFilter: (z) => grottoF(z) < 0.5 }).map((p) => {
+      p.y -= 0.05;   // op de grond (niet meer los in de lucht)
       return { p, ry: R(0, TAU), rx: R(-0.3, 0.3), s: R(0.6, 1.8), c: C(pick(['#3dff6a', '#7dff3a', '#ff8a1a', '#ff3a3a', '#ffe14a', '#ff5ab0', '#3ad8ff'])) };
     });
     instanced(geo, makeVCMat({ side: THREE.DoubleSide, selfGlow: 0.6 }), items, 'neonbladeren');
@@ -728,7 +956,7 @@ export function buildLevel1(scene, env) {
     const mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const items = [];
     for (const p of scatter(260, { dA: 0, dB: 7, avoidWater: 0 })) {
-      const hy = R(0.6, 4.5), c = C(pick(['#c86aff', '#ff6ad5', '#9a5cff', '#ffffff', '#ff9ae8']));
+      const hy = R(0.3, 1.2), c = C(pick(['#c86aff', '#ff6ad5', '#9a5cff', '#ffffff', '#ff9ae8']));
       for (let k = 0; k < 6; k++) items.push({ p: new THREE.Vector3(p.x + R(-0.4, 0.4), p.y + hy + R(-0.3, 0.3), p.z + R(-0.4, 0.4)), s: R(0.6, 1.4), c });
     }
     instanced(geo, mat, items, 'bessen');
@@ -745,7 +973,8 @@ export function buildLevel1(scene, env) {
   for (let z = Z_TOP - 8; z > Z_BOT + 8; z -= R(3.2, 4.4)) {
     for (const side of [-1, 1]) {
       const d = R(0.2, 3), x = sideX(z, side, d);
-      if (groundH(x, z) == null || waterAt(x, z, 0.8)) continue;
+      if (groundH(x, z) == null || waterAt(x, z, 0.8) || !decorOK(x, z, 1.0)) continue;
+      decorLog.push({ kind: 'rand-plant', x, z, r: 1.0, big: true });
       const g = grottoF(z), roll = rng();
       if (g > 0.5) { envProp('Crystal', { size: R(1.2, 3.2), color: pick([0xb04aff, 0x5fd8ff, 0xff6ad5, 0x8a7aff]) }, x, z, { tilt: 0.5 }); continue; }
       if (roll < 0.35 && has('createBush')) envProp('Bush', { size: R(1.2, 2.6), color: pick([0x3aff7a, 0xff8a1a, 0xff3a4a, 0xffe14a, 0x4a3ab0, 0x5a2a9a]) }, x, z);
@@ -758,7 +987,8 @@ export function buildLevel1(scene, env) {
   for (let z = Z_TOP - 6; z > Z_BOT + 8; z -= R(5, 7.5)) {
     for (const side of [-1, 1]) {
       const d = R(1.5, 7), x = sideX(z, side, d);
-      if (groundH(x, z) == null) continue;
+      if (groundH(x, z) == null || !decorOK(x, z, 1.5)) continue;
+      decorLog.push({ kind: 'reuzenplant', x, z, r: 1.5, big: true });
       const g = grottoF(z);
       if (g > 0.5) { envProp('Crystal', { size: R(3, 6), color: pick([0xb04aff, 0x5fd8ff, 0xff6ad5]) }, x, z, { tilt: 0.6, sink: 0.3 }); continue; }
       if (rng() < 0.55) envProp('Mushroom', { height: R(4, 11), capRadius: R(2, 4.5), color: pick(mushCols), glow: 0.9 }, x, z);
@@ -799,28 +1029,28 @@ export function buildLevel1(scene, env) {
     if (!envProp('Crystal', { size: 1.3, color: 0xff6ad5 }, fx, fz, { y: fy, rotY: 0.3 })) addStatic(GEO.cone, { p: [fx, fy + 0.7, fz], s: [0.4, 1.4, 0.4], c: '#ff6ad5', e: '#ff6ad5' });
     envProp('Crystal', { size: 0.9, color: 0x5fd8ff }, fx + 0.35, fz - 0.2, { y: fy, rotY: 1.9 });
     envProp('Crystal', { size: 0.8, color: 0xb04aff }, fx - 0.4, fz + 0.15, { y: fy, rotY: 4 });
-    cyl(fx, fz, 1.1, fy - 1, fy + 0.6);
+    cyl(fx, fz, 1.1, fy - 1, fy + 0.6, 'fire');
     const L = new THREE.PointLight(0xff8ae8, 22, 22, 1.6); L.position.set(fx, fy + 1.6, fz); root.add(L);
     lights.push({ l: L, base: 22, f: 3.1 });
     // boomstam-bankjes rond het vuur
     for (const [a, len] of [[0.9, 2.6], [2.4, 2.2], [-0.8, 2.4]]) {
       const x = fx + Math.cos(a) * 3.2, z = fz + Math.sin(a) * 3.2;
       const r = envProp('Log', { length: len, radius: 0.32 }, x, z, { rotY: -a + Math.PI / 2 });
-      if (r) box(r.box.min.x + 0.15, r.box.min.y, r.box.min.z + 0.15, r.box.max.x - 0.15, fy + 0.6, r.box.max.z - 0.15);
+      if (r) box(r.box.min.x + 0.15, r.box.min.y, r.box.min.z + 0.15, r.box.max.x - 0.15, fy + 0.6, r.box.max.z - 0.15, { tag: 'bench' });
     }
     // staande stenen met spiraalmotief rond de open plek
     for (const [a, rr] of [[2.2, 11], [0.9, 12], [-0.6, 11.5], [3.6, 12]]) {
       const x = Math.cos(a) * rr, z = Math.sin(a) * rr + 3, y = G(x, z);
       const yaw = Math.atan2(-x, -(z - 3));
       addStatic(pick(ROCKS), { p: [x, y + 1.3, z], s: [0.9, 2.2, 0.7], r: [0, yaw, 0], ...rockColor('#3a3478', '#4a5ab0') }, 'vcflat');
-      cyl(x, z, 0.9, y - 1, y + 3.2);
+      cyl(x, z, 0.9, y - 1, y + 3.2, 'standing');
       addSpiralDecal(new THREE.Vector3(x + Math.sin(yaw) * 0.78, y + 1.9, z + Math.cos(yaw) * 0.78), 1.2, yaw);
     }
     // enorme paddenstoelen die over de open plek hangen (steel = botsing)
     for (const [ox, z, h, cr, col] of [[-11, -6, 9, 4.5, 0xb04aff], [12, 6, 11, 5, 0xff4ad0], [9, -14, 7, 3.2, 0xff8a2a]]) {
       const x = pathX(z) + ox;
       const r = envProp('Mushroom', { height: h, capRadius: cr, color: col, glow: 0.9 }, x, z);
-      if (r) cyl(x, z, Math.max(0.5, cr * 0.18), G(x, z) - 1, G(x, z) + h * 0.8);
+      if (r) cyl(x, z, Math.max(0.5, cr * 0.18), G(x, z) - 1, G(x, z) + h * 0.8, 'mushstem');
     }
   }
 
@@ -847,7 +1077,7 @@ export function buildLevel1(scene, env) {
     for (const st of stones) {
       const top = st.s + 0.4;
       addStatic(GEO.cyl, { p: [st.x, top - 0.4, st.z], s: [0.72, 0.8, 0.66], r: [0, R(0, 3), 0], ...rockColor('#4a4690', '#5a8ad0', '#5fd8ff') }, 'vcflat');
-      box(st.x - 0.6, top - 1.2, st.z - 0.55, st.x + 0.6, top, st.z + 0.55);
+      cyl(st.x, st.z, 0.66, top - 1.2, top, 'stone');     // rond, past op de ovale steen (0.72 × 0.66)
       st.top = top;
     }
     SA.stones = stones;
@@ -858,11 +1088,9 @@ export function buildLevel1(scene, env) {
       addStatic(GEO.cyl, { p: [x, pd.s + 0.06, z], s: [R(0.5, 0.9), 0.04, R(0.5, 0.9)], c: '#2fa06a', e: '#0f4a3a', ei: 0.4 });
       if (rng() < 0.5) addStatic(GEO.cone, { p: [x + 0.15, pd.s + 0.25, z], s: [0.22, 0.35, 0.22], c: '#ffb8f0', e: '#ff6ad5', ei: 0.8 }, 'vcflat');
     }
-    // mossige rotsen aan de oevers
-    for (let k = 0; k < 14; k++) { const b = pick(bankPts.slice(0, 70)); addRock(b.x, b.z, R(0.4, 1), R(0.3, 0.8), R(0.4, 1), { color: '#2c3a78' }); }
     // riet met gloeiende pluimen
     for (let k = 0; k < 70; k++) {
-      const b = pick(bankPts); const y = groundH(b.x, b.z); if (y == null) continue;
+      const b = pick(bankPts); const y = groundH(b.x, b.z); if (y == null || !decorOK(b.x, b.z, 0.3)) continue;
       const h = R(0.8, 2.2);
       addStatic(GEO.cylLo, { p: [b.x, y + h / 2, b.z], s: [0.03, h, 0.03], r: [R(-0.2, 0.2), 0, R(-0.2, 0.2)], c: '#3a6a8a' });
       addStatic(GEO.cylLo, { p: [b.x, y + h + 0.12, b.z], s: [0.07, 0.3, 0.07], c: '#2a1a2a', e: pick(['#ff8a2a', '#ff6ad5', '#fff3a0']), ei: 0.5 });
@@ -879,9 +1107,14 @@ export function buildLevel1(scene, env) {
     const len = (halfW(z) + 3) * 2, cx = pathX(z), y = G(cx, z);
     let topY;
     const r = envProp('Log', { length: len, radius }, cx, z, { rotY: 0, y: y - 0.06 });
-    if (r) topY = y - 0.06 + (r.ud.height ?? radius * 1.9) * r.scale - 0.06;
+    if (r) {
+      // bovenkant van de stam meten (stralen van boven, mediaan → negeert paddenstoeltjes/mos)
+      const vt = surfaceTop(r.obj, cx, z, len * 0.4, 0, 9);
+      topY = vt != null ? vt - 0.03 : y - 0.06 + (r.ud.height ?? radius * 1.9) * r.scale - 0.06;
+      visualChecks.push({ n: 'stam@' + z, visualTop: vt ?? -99, colTop: topY, tol: 0.1 });
+    }
     else { addStatic(GEO.cyl, { p: [cx, y + radius - 0.05, z], s: [radius, len, radius], r: [0, 0, Math.PI / 2], ...barkCol }); topY = y + radius * 2 - 0.05; }
-    box(cx - len / 2, y - 1, z - radius * 0.85, cx + len / 2, topY, z + radius * 0.85);
+    box(cx - len / 2, y - 1, z - radius * 0.85, cx + len / 2, topY, z + radius * 0.85, { tag: 'log' });
     return topY;
   }
   function addRootHurdle(z) {
@@ -894,7 +1127,7 @@ export function buildLevel1(scene, env) {
     addStatic(new THREE.TubeGeometry(curve, 40, 0.42, 7, false), { ...barkCol });
     for (let i = 0; i < 12; i++) {
       const a = pts[i], b = pts[i + 1];
-      box(Math.min(a.x, b.x), Math.min(a.y, b.y) - 1.4, Math.min(a.z, b.z) - 0.38, Math.max(a.x, b.x), Math.max(a.y, b.y) + 0.36, Math.max(a.z, b.z) + 0.38);
+      box(Math.min(a.x, b.x), Math.min(a.y, b.y) - 1.4, Math.min(a.z, b.z) - 0.38, Math.max(a.x, b.x), Math.max(a.y, b.y) + 0.36, Math.max(a.z, b.z) + 0.38, { tag: 'root' });
     }
     // gloeiende zwammetjes op de wortel
     for (let k = 0; k < 6; k++) { const p = curve.getPoint(R(0.1, 0.9)); addStatic(GEO.sphereLo, { p: [p.x, p.y + 0.36, p.z], s: [0.22, 0.07, 0.18], c: '#000000', e: pick(['#5fd8ff', '#ff6ad5', '#c86aff']), ei: 0.9 }); }
@@ -908,8 +1141,8 @@ export function buildLevel1(scene, env) {
       new THREE.Vector3(cx + span + 0.8, y0 - 0.6, z - wob)]);
     addStatic(new THREE.TubeGeometry(mk(0, height, 0.4), 48, 0.62, 8, false), barkCol);
     addStatic(new THREE.TubeGeometry(mk(0.6, height * 0.88, -0.5), 48, 0.3, 6, false), barkCol);
-    cyl(cx - span - 0.3, z, 0.9, y0 - 2, y0 + height * 0.5);
-    cyl(cx + span + 0.3, z, 0.9, y0 - 2, y0 + height * 0.5);
+    cyl(cx - span - 0.3, z, 0.9, y0 - 2, y0 + height * 0.5, 'arch');
+    cyl(cx + span + 0.3, z, 0.9, y0 - 2, y0 + height * 0.5, 'arch');
     // hangende ranken met gloeiende knopjes
     for (let k = 0; k < 10; k++) {
       const t = R(0.2, 0.8), px = cx - span + t * span * 2, py = y0 + height * (1 - Math.pow(2 * t - 1, 2)) * 0.95;
@@ -929,10 +1162,10 @@ export function buildLevel1(scene, env) {
   // rotsstapel met beloning (links van het pad): twee treden van ~1.2 m
   const pileZ = -85.5, pileX = pathX(pileZ) - 6.0, pileG = G(pileX, pileZ);
   addRock(pileX + 1.3, pileZ + 0.4, 1.1, 1.0, 1.1, { y: pileG - 0.1, collide: false, color: '#352f70' });
-  box(pileX + 0.5, pileG - 1, pileZ - 0.4, pileX + 2.1, pileG + 1.15, pileZ + 1.2);
+  box(pileX + 0.5, pileG - 1, pileZ - 0.4, pileX + 2.1, pileG + 1.15, pileZ + 1.2, { tag: 'pile' });
   addRock(pileX - 0.5, pileZ - 0.6, 1.0, 2.0, 1.0, { y: pileG - 0.1, collide: false, color: '#2f2a68' });
   const pileTop = pileG + 2.3;
-  box(pileX - 1.2, pileG - 1, pileZ - 1.3, pileX + 0.2, pileTop, pileZ + 0.1);
+  box(pileX - 1.2, pileG - 1, pileZ - 1.3, pileX + 0.2, pileTop, pileZ + 0.1, { tag: 'pile' });
   // cascades in beek B (kleine valletjes over mossige rotsen)
   {
     const S = STREAMS[1];
@@ -965,8 +1198,12 @@ export function buildLevel1(scene, env) {
       const a = k * 2.4 + R(0, 0.5), rr = k === 0 ? 0 : r * R(0.3, 0.72), py = top - 0.46 + 0.46 - 0.12 * (rr / r) ** 2 * 3;
       addStatic(GEO.sphereLo, { p: [x + Math.cos(a) * rr, Math.min(top + 0.01, py), z + Math.sin(a) * rr], s: [r * 0.13, 0.05, r * 0.13], c: '#ffffff', e: '#ffffff', ei: 0.45 });
     }
-    box(x - r * 0.72, top - 0.55, z - r * 0.72, x + r * 0.72, top, z + r * 0.72);
-    cyl(x, z, 0.45, gy - 1, top - 0.55);
+    // rond hoed-oppervlak (cilinder r 0.88·r → je staat waar je de hoed ziet, ook diagonaal),
+    // plus een kleinere doos eronder zodat je van onderen je hoofd stoot i.p.v. opzij te floepen
+    box(x - r * 0.55, top - 0.55, z - r * 0.55, x + r * 0.55, top, z + r * 0.55, { tag: 'cap' });
+    cyl(x, z, r * 0.88, top - 0.3, top, 'cap');
+    cyl(x, z, 0.45, gy - 1, top - 0.55, 'capstem');
+    visualChecks.push({ n: 'hoed ' + top, visualTop: top, colTop: top, tol: 0.05 });
     capTops.push({ x, z, top, r });
     for (let k = 0; k < 4; k++) { const a = R(0, TAU); addStatic(GEO.sphereLo, { p: [x + Math.cos(a) * 0.65, gy + 0.12, z + Math.sin(a) * 0.65], s: [0.3, 0.2, 0.3], c: col, e: col, ei: 0.5 }); }
   }
@@ -1025,7 +1262,7 @@ export function buildLevel1(scene, env) {
       mesh.castShadow = true; mesh.receiveShadow = true;
       const base = new THREE.Vector3(pathX(d.z) + d.ox, 8.0, d.z);
       mesh.position.copy(base); root.add(mesh);
-      const col = box(base.x - 1.6, 7.6, base.z - 1.6, base.x + 1.6, 8.0, base.z + 1.6);
+      const col = box(base.x - 1.6, 7.6, base.z - 1.6, base.x + 1.6, 8.0, base.z + 1.6, { tag: 'leaf' });
       col.vel = new THREE.Vector3();
       platforms.push({ mesh, base, col, d, prev: base.clone() });
     }
@@ -1086,7 +1323,7 @@ export function buildLevel1(scene, env) {
     for (const [ox, z] of PADS) {
       const x = pathX(z) + ox, gy = G(x, z), top = gy + 0.62;
       const mesh = new THREE.Mesh(padGeo, MAT.vc); mesh.position.set(x, gy, z); mesh.castShadow = true; root.add(mesh);
-      const col = box(x - 1.15, gy - 0.5, z - 1.15, x + 1.15, top, z + 1.15, { bounce: 14 });
+      const col = box(x - 1.15, gy - 0.5, z - 1.15, x + 1.15, top, z + 1.15, { bounce: 14, tag: 'pad' });
       pads.push({ mesh, x, z, top, col, squash: 0 });
       addSpiralDecal(new THREE.Vector3(x, gy + 0.05, z), 3.6, 0, -Math.PI / 2);
     }
@@ -1132,7 +1369,7 @@ export function buildLevel1(scene, env) {
         const hh = h * R(0.75, 1);
         addStatic(GEO.cone, { p: [cx + x, y + hh / 2 - 0.05, z + R(-0.25, 0.25)], s: [0.32, hh, 0.32], r: [R(-0.25, 0.25), R(0, 3), R(-0.25, 0.25)], c: '#d8c0ff', e: pick(['#b04aff', '#5fd8ff', '#ff6ad5']), ei: 0.8 }, 'vcflat');
       }
-      box(cx - hw, y - 1, z - 0.45, cx + hw, y + h - 0.1, z + 0.45);
+      box(cx - hw, y - 1, z - 0.45, cx + hw, y + h - 0.1, z + 0.45, { tag: 'barrier' });
       return y + h - 0.1;
     };
     barrier(-209.5, 1.15);
@@ -1142,7 +1379,7 @@ export function buildLevel1(scene, env) {
       const x = pathX(z) + ox;
       const r = envProp('Crystal', { size: 3.2, color: c }, x, z, { y: 18.5 });
       if (!r) addStatic(GEO.cone, { p: [x, 20, z], s: [0.9, 3.5, 0.9], c: '#c8a8ff', e: '#b04aff' }, 'vcflat');
-      cyl(x, z, 0.9, 17, 22.5);
+      cyl(x, z, 0.9, 17, 22.5, 'pillar');
     }
     const L = new THREE.PointLight(0xb05aff, 40, 34, 1.4); L.position.set(pathX(-217), 23, -217); root.add(L);
     lights.push({ l: L, base: 40, f: 1.3 });
@@ -1164,7 +1401,7 @@ export function buildLevel1(scene, env) {
       addStatic(GEO.cyl, { p: [treePos.x, treePos.y + 15, treePos.z], s: [3, 30, 3], ...barkCol });
       addStatic(GEO.sphere, { p: [treePos.x, treePos.y + 32, treePos.z], s: [14, 7, 14], c: '#4a2fa0', e: '#2a1a6a', ei: 0.4 }, 'vcflat');
     }
-    cyl(treePos.x, treePos.z, 3.6, 0, 80);
+    cyl(treePos.x, treePos.z, 3.6, 0, 80, 'trunk');
     // tak met nest
     const nestP = new THREE.Vector3(treePos.x + 2.5, treePos.y + 19, treePos.z + 6.2);
     {
@@ -1238,13 +1475,13 @@ export function buildLevel1(scene, env) {
     for (const sd of [-1, 1]) {
       const x = portalPos.x + sd * (portalR + 0.9);
       addStatic(pick(ROCKS), { p: [x, portalPos.y + 0.6, portalPos.z], s: [1.1, 1.6, 1.1], ...rockColor('#3a2a7a', '#5a4ab0') }, 'vcflat');
-      cyl(x, portalPos.z, 1.0, portalPos.y - 1, portalPos.y + 1.8);
+      cyl(x, portalPos.z, 1.0, portalPos.y - 1, portalPos.y + 1.8, 'portalrock');
     }
     addSpiralDecal(new THREE.Vector3(portalPos.x, portalPos.y + 0.07, portalPos.z + 3.2), 7, 0, -Math.PI / 2);
     // enorme paddenstoelen rond de eindplek
     for (const [ox, z, h, cr, col] of [[-11, -244, 10, 4.5, 0xff4ad0], [11.5, -262, 12, 5, 0xb04aff], [-12, -268, 8, 3.6, 0xff8a2a]]) {
       const x = pathX(z) + ox; const r = envProp('Mushroom', { height: h, capRadius: cr, color: col, glow: 0.9 }, x, z);
-      if (r) cyl(x, z, Math.max(0.5, cr * 0.18), G(x, z) - 1, G(x, z) + h * 0.8);
+      if (r) cyl(x, z, Math.max(0.5, cr * 0.18), G(x, z) - 1, G(x, z) + h * 0.8, 'mushstem');
     }
     // waterval van beek D uit de linker heuvel + stapstenen
     const S = STREAMS[3], p0 = S.pts[0], p1 = S.pts[1], yaw = Math.atan2(p1.x - p0.x, p1.z - p0.z);
@@ -1259,8 +1496,10 @@ export function buildLevel1(scene, env) {
     for (const st of stonesD) {
       const top = st.s + 0.4;
       addStatic(GEO.cyl, { p: [st.x, top - 0.4, st.z], s: [0.7, 0.8, 0.65], ...rockColor('#4a4690', '#5a8ad0', '#5fd8ff') }, 'vcflat');
-      box(st.x - 0.6, top - 1.2, st.z - 0.55, st.x + 0.6, top, st.z + 0.55);
+      cyl(st.x, st.z, 0.64, top - 1.2, top, 'stone');
+      st.top = top;
     }
+    S.stones = stonesD;
   }
   const goal = { position: portalPos.clone(), radius: 2.6 };
 
@@ -1394,6 +1633,50 @@ export function buildLevel1(scene, env) {
   }
 
   // =====================================================================
+  //  STENEN EN ROTSEN — bouwen (zie plan hierboven)
+  // =====================================================================
+  {
+    const stoneSpots = [...(SA.stones || []), ...(STREAMS[3].stones || [])];
+    const frogSpots = frogs.map((f) => f.group?.position).filter(Boolean);
+    let nRocks = 0;
+    for (const q of rockPlan) {
+      const { x, z, size, squash } = q;
+      if (stoneSpots.some((st) => Math.hypot(x - st.x, z - st.z) < 1.2 + size)) continue;
+      if (frogSpots.some((f) => Math.hypot(x - f.x, z - f.z) < 0.9 + size)) continue;
+      // laagste grond onder de voet → niet zweven op een helling
+      let gy = G(x, z);
+      for (let k = 0; k < 4; k++) { const a = k * TAU / 4 + 0.4, h = groundH(x + Math.cos(a) * size * 0.7, z + Math.sin(a) * size * 0.7); if (h != null) gy = Math.min(gy, h); }
+      const sink = size * 0.12 * squash;
+      const r = envProp('Rock', { size, color: q.color, moss: q.moss }, x, z, { y: gy, sink, squash });
+      if (!r) continue;
+      nRocks++;
+      const top = r.box.max.y, h = top - G(x, z);
+      if (h > 0.42) {
+        // botsing: cilinder; bovenkant = gemiddelde oppervlaktehoogte binnen de stavoet-zone
+        let st = 0, n = 0;
+        for (const [ox, oz] of [[0, 0], [0.35, 0], [-0.35, 0], [0, 0.35], [0, -0.35]]) {
+          const v = surfaceTop(r.obj, x + ox * size, z + oz * size, 0, 0, 1); if (v != null) { st += v; n++; }
+        }
+        const colTop = n ? st / n : top - 0.15 * size * squash;
+        cyl(x, z, size * 0.78, gy - 1, colTop, 'rock');
+        visualChecks.push({ n: 'rots@' + z.toFixed(1), visualTop: surfaceTop(r.obj, x, z, 0, 0, 1) ?? top, colTop, tol: 0.25 * size });
+      }
+      decorLog.push({ kind: 'rots', x, z, r: size, big: size > 0.45 });
+    }
+    // gloeiende kiezelringetjes rond elke spuugplant zodat je ze van ver ziet staan
+    for (const m of monsterSpawns) {
+      if (m.type !== 'spitter') continue;
+      const { x, z } = m.position;
+      for (let k = 0; k < 9; k++) {
+        const a = k * TAU / 9 + 0.2, rad = 1.05 + 0.12 * Math.sin(k * 2.3), px2 = x + Math.cos(a) * rad, pz2 = z + Math.sin(a) * rad;
+        addStatic(GEO.rock, { p: [px2, G(px2, pz2) + 0.03, pz2], s: [0.11, 0.07, 0.11], r: [0, k, 0], c: '#1a2a1a', e: k % 2 ? '#b8ff5a' : '#5affb0', ei: 1.2 }, 'vcflat');
+      }
+      decorLog.push({ kind: 'spuugplant-ring', x, z, r: 0, big: false });
+    }
+    stats.rocks = nRocks;
+  }
+
+  // =====================================================================
   //  Gloedjes (sprites uit env-props) → één billboard-mesh
   // =====================================================================
   if (halos.length) {
@@ -1443,111 +1726,25 @@ export function buildLevel1(scene, env) {
   // =====================================================================
   //  NPC's, monsters, bolletjes, checkpoints
   // =====================================================================
-  const yawTo = (from, to) => Math.atan2(to.x - from.x, to.z - from.z);
-  const mkNpc = (ox, z, name, hoodie, scarf, hair, lines) => {
-    const position = P(ox, z);
-    return { position, yaw: yawTo(position, P(0, z + 3)), name, hoodie, scarf, hair, lines };
-  };
-  const npcs = [
-    mkNpc(5, -9, 'Opa Mos', 0x8a5a3a, 0x7a4cff, 0xdddddd, [
-      'Ach jongen toch! Die reuzenvogel vloog met Pip richting de Reuzenboom, helemaal aan het eind van het Fluisterwoud.',
-      'Tik twee keer op springen, dan maak je een salto. Monstertjes worden daar heel duizelig van!',
-      'Volg gewoon het gloeiende paadje. Het liegt nooit. Nou ja... bijna nooit.',
-    ]),
-    mkNpc(-4.5, -30, 'Lies Lantaarn', 0xff6ad5, 0x5fd8ff, 0x3a2a1a, [
-      'Door het water lopen mag hoor! Je wordt alleen een beetje nat. En een beetje traag.',
-      'Hoor je die kikkers? Ze kwaken altijd vals als er monsters in de buurt zijn.',
-      'Op de stapstenen ligt iets dat glimt. Pak het, dan krijg je een extra leventje!',
-    ]),
-    mkNpc(-5, -61.5, 'Bram Boomstam', 0xd6452b, 0x3a5fd6, 0x111111, [
-      'Hier liggen omgevallen boomstammen en dikke wortels. Gewoon overheen springen, niet overheen klimmen!',
-      'Die rollende stekelbal kun je NIET plattrappen. Echt niet. Ik heb het geprobeerd... au.',
-      'Onder de grote wortelbogen kun je gewoon doorlopen. Ze bijten niet. Denk ik.',
-    ]),
-    mkNpc(-5.5, -103.5, 'Fien Zwam', 0x3a5fd6, 0xff6ad5, 0xff9a3a, [
-      'Hé Snuf! Met die rode stippenhoed lijk je wel familie van deze reuzenpaddenstoelen. Zeg maar dag tegen je neefjes!',
-      'Daarboven is een richel. Spring van hoed naar hoed. Is er een net te hoog? Tik in de lucht nóg een keer voor een salto!',
-      'Die vogel had veren in álle kleuren van de regenboog. Er liggen er nog een paar op het pad!',
-    ]),
-    mkNpc(5.5, -133.5, 'Kobus Krul', 0x9a2a8a, 0x5fd8ff, 0xc8ff7a, [
-      'Over de kloof drijven reuzenbladeren. Wacht tot er een dichtbij is en spring dan!',
-      'Niet naar beneden kijken. Daar woont alleen mist. Hele chagrijnige mist.',
-      'Val je toch? Geen paniek, je begint weer bij het laatste lichtpuntje.',
-    ]),
-    mkNpc(-5.5, -170.5, 'Noor Nachtvlinder', 0xe0dcff, 0xff4a6a, 0x2a1a5a, [
-      'Zie je die roze bloemen? Spring erop en je schiet omhoog als een kurk uit een fles!',
-      'Boing! Boing! Boing! Zo kom je de rotsen op. Drie keer, dan ben je boven.',
-      'Kom je net niet hoog genoeg? Doe bovenin snel een salto!',
-    ]),
-    mkNpc(3.5, -198.5, 'Gijs Glim', 0xff8a1a, 0x7a4cff, 0xff6a2a, [
-      'In de Kristalgrot wonen spuugplanten. Ze spugen gloeizaadjes. Blijf bewegen!',
-      'Vleermuizen duiken op je af. Een salto en weg zijn ze!',
-      'Ik zou met je meegaan, maar ik ben bang in het donker. En daar is het héél donker.',
-    ]),
-    mkNpc(-6.5, -241, 'Tante Toet', 0x5a2fd6, 0xffb03a, 0xb0b0c8, [
-      'De reuzenvogel vloog dwars door de grote spiraalpoort, met Pip in zijn klauwen!',
-      'Kijk, daarboven in de Reuzenboom zit zijn nest. Loop door de poort, paddenstoeltje. Wees dapper!',
-      'En onthoud: monsters houden niet van springers. Bovenop springen werkt het best!',
-    ]),
-  ];
-
-  const M = (type, ox, z, dy = 0, patrol) => {
-    const m = { type, position: P(ox, z, dy) };
-    if (patrol) m.patrol = patrol.map(([px, pz, pdy = dy]) => P(px, pz, pdy));
-    return m;
-  };
-  const monsterSpawns = [
-    // beek
-    M('blob', 4, -51, 0, [[4, -51], [-3, -55]]),
-    M('blob', -6, -22),
-    // stammen en wortels
-    M('blob', 2, -69.5),
-    M('spikeroll', -6, -79.5, 0, [[-6.5, -79.5], [5, -79.5]]),
-    M('shroomy', 0, -86),
-    M('bat', 3, -91, 2.6, [[-4, -91, 2.6], [5, -91, 2.6]]),
-    // paddenstoeltrap
-    M('blob', -4, -106),
-    M('spitter', -6.5, -114.5),
-    // richel en kloof
-    M('shroomy', 3, -138),
-    M('bat', 0, -152, 3.0, [[-5, -152, 3.0], [5, -152, 3.0]]),
-    // na de kloof / treden
-    M('blob', 4, -171),
-    M('spikeroll', -4, -193.5, 0, [[-6, -193.5], [6, -193.5]]),
-    M('shroomy', 2, -191.5),
-    // kristalgrot
-    M('blob', 1, -205),
-    M('spitter', -3.8, -212.5),
-    M('bat', 0, -219, 2.4, [[0, -214, 2.4], [0, -226, 2.4]]),
-    M('spitter', 3.8, -226.5),
-    M('spikeroll', -3.5, -231, 0, [[-3.5, -231], [3.5, -231]]),
-    // eindplek
-    M('shroomy', -5, -247),
-    M('shroomy', 6, -250),
-    M('bat', 0, -253, 3.2, [[-6, -253, 3.2], [6, -253, 3.2]]),
-    M('blob', 7, -240),
-    M('spitter', -9, -256),
-  ];
-
   const O = (x, z, y) => ({ position: new THREE.Vector3(x, y ?? G(x, z), z) });
   const stA = SA.stones?.[Math.floor((SA.stones.length - 1) / 2)];
   const plD = platforms[3]?.base;
   const orbs = [
-    O(pathX(10) - 7, 10),
+    O(ORB_GROUND[0][0], ORB_GROUND[0][1]),
     stA ? O(stA.x, stA.z, stA.top) : O(pathX(-42), -42),        // op een stapsteen
     O(PONDS[0].x - 1.5, PONDS[0].z + 1.4, PONDS[0].s + 0.1),   // op een lelieblad
-    O(pathX(-76.5), -76.5),                                     // onder de wortelboog
+    O(ORB_GROUND[1][0], ORB_GROUND[1][1]),                      // onder de wortelboog
     O(pathX(-82) - 3, -82, logTops[-82]),                       // op een stam
     O(pileX - 0.5, pileZ - 0.6, pileTop),                       // op de rotsstapel
     O(pathX(-116.2) + 2.2, -116.2, 5.0),                        // op hoed 3
     O(bonusCap[0], bonusCap[1], bonusCap[2]),                   // verstopte hoge hoed
     plD ? O(plD.x, plD.z, 8.0) : O(pathX(-160), -160, 8),       // midden boven de kloof
-    O(pathX(-178) - 6.5, -178),                                 // hoek van trede 1
-    O(pathX(-193) + 6.5, -193),                                 // bovenaan de treden
+    O(ORB_GROUND[2][0], ORB_GROUND[2][1]),                      // hoek van trede 1
+    O(ORB_GROUND[3][0], ORB_GROUND[3][1]),                      // bovenaan de treden
     O(pathX(-223.5), -223.5, barrierTop2),                      // op de kristalbarrière
-    O(pathX(-219) - 4.3, -219),                                 // grotnis
-    O(pathX(-264) - 9, -264),                                   // bij de wortels van de reuzenboom
-    O(pathX(-244) + 9.5, -241),
+    O(ORB_GROUND[4][0], ORB_GROUND[4][1]),                      // grotnis
+    O(ORB_GROUND[5][0], ORB_GROUND[5][1]),                      // bij de wortels van de reuzenboom
+    O(ORB_GROUND[6][0], ORB_GROUND[6][1]),
   ];
   const checkpoints = [
     { position: P(0, -58), radius: 3 },
@@ -1629,7 +1826,7 @@ export function buildLevel1(scene, env) {
   }
   update(0.016, 0, spawn);
 
-  console.info('[world] Fluisterwoud gebouwd:', { envProps: stats.envProps, bakedMeshes: stats.baked, halos: stats.halos, extras: stats.extras, staticMeshes, colliders: colliders.length });
+  console.info('[world] Fluisterwoud gebouwd:', { rocks: stats.rocks, envProps: stats.envProps, bakedMeshes: stats.baked, halos: stats.halos, extras: stats.extras, staticMeshes, colliders: colliders.length });
 
   return {
     name: 'Het Fluisterwoud',
@@ -1641,6 +1838,6 @@ export function buildLevel1(scene, env) {
     update,
     killY: -15,
     lightTarget: spawn.clone(),
-    debug: { route, pathX, halfW, capTops, platforms, pads, STREAMS, root },
+    debug: { route, pathX, halfW, capTops, platforms, pads, STREAMS, root, decor: decorLog, visualChecks, clearW: CLEAR },
   };
 }
