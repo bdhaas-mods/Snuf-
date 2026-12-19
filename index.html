@@ -164,8 +164,38 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 <div class="screen" id="win" hidden><div class="card"><h2>Level 1 gehaald!</h2><p id="winT">Je hebt de Reuzenboom bereikt.</p><div class="stats"><div><b id="wsTime">0</b><span>tijd</span></div><div><b id="wsOrbs">0</b><span>bolletjes</span></div><div><b id="wsKo">0</b><span>monsters</span></div></div><button class="big" id="winMapB">Naar de kaart</button></div></div>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
-<script type="module" src="js/main.js"></script>
-<div id="appver" style="position:fixed;left:8px;bottom:4px;font-size:11px;opacity:.55;color:#fff;pointer-events:none;z-index:70">versie 13</div>
+<script>
+// Veiligheidsnet bij het laden: toon wat er misgaat en bied een knop die de opgeslagen kopie wist
+(function () {
+  function fixBtn() {
+    if (document.getElementById('fixB')) return;
+    var b = document.createElement('button'); b.id = 'fixB'; b.textContent = 'Opnieuw laden';
+    b.style.cssText = 'margin-top:6px;min-height:48px;padding:0 26px;border-radius:999px;border:3px solid #1d1240;background:#ffd84a;font:800 18px "Baloo 2",system-ui,sans-serif;color:#1d1240';
+    b.onclick = function () {
+      b.textContent = 'Bezig…';
+      var jobs = [];
+      try { if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); })); } catch (e) {}
+      try { if (window.caches) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); })); } catch (e) {}
+      Promise.all(jobs).catch(function () {}).then(function () { location.reload(); });
+    };
+    document.getElementById('load').appendChild(b);
+  }
+  window.snufFail = function (msg) {
+    var m = document.getElementById('loadmsg'); if (m) m.textContent = msg;
+    fixBtn();
+  };
+  window.addEventListener('error', function (e) {
+    var l = document.getElementById('load');
+    if (l && !l.hidden) snufFail('Er ging iets mis bij het laden' + (e && e.message ? ': ' + e.message : '') + '.');
+  });
+  setTimeout(function () {
+    var l = document.getElementById('load'), m = document.getElementById('loadmsg');
+    if (l && !l.hidden && m && m.textContent.indexOf('mis') < 0) { m.textContent = 'Het laden duurt lang… (trage verbinding?)'; fixBtn(); }
+  }, 25000);
+})();
+</script>
+<script type="module" src="js/main.js" onerror="snufFail('Een onderdeel van het spel kon niet geladen worden. Controleer je internet.')"></script>
+<div id="appver" style="position:fixed;left:8px;bottom:4px;font-size:11px;opacity:.55;color:#fff;pointer-events:none;z-index:70">versie 14</div>
 <script>if("serviceWorker" in navigator){let r=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!r){r=true;location.reload();}});addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(g=>g.update()).catch(()=>{}));}</script>
 </body>
 </html>

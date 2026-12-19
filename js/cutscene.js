@@ -10,7 +10,8 @@
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { BIRD_GLB_B64, BIRD_JOINTS } from './bird_model.js';
+// het vogelmodel (2 MB) wordt pas geladen als het filmpje begint, zodat de app sneller start
+let BIRD_GLB_B64 = null, BIRD_JOINTS = null;
 
 // ---------------------------------------------------------------------------
 // Kleine helpers
@@ -148,7 +149,7 @@ function makeGlow(color = '255,255,255') {
 let _birdGeoPromise = null;
 function loadBirdGeos() {
   if (_birdGeoPromise) return _birdGeoPromise;
-  _birdGeoPromise = new Promise((resolve, reject) => {
+  _birdGeoPromise = import('./bird_model.js').then(mod => { BIRD_GLB_B64 = mod.BIRD_GLB_B64; BIRD_JOINTS = mod.BIRD_JOINTS; }).then(() => new Promise((resolve, reject) => {
     const bin = atob(BIRD_GLB_B64);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
@@ -165,7 +166,7 @@ function loadBirdGeos() {
       });
       resolve(geos);
     }, (e) => { _birdGeoPromise = null; reject(e); });
-  });
+  }));
   return _birdGeoPromise;
 }
 
