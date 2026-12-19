@@ -62,10 +62,6 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 #jumpB{right:calc(20px + env(safe-area-inset-right));bottom:calc(28px + env(safe-area-inset-bottom));width:98px;height:98px;background:var(--gold);font-size:17px}
 #talkB{right:calc(132px + env(safe-area-inset-right));bottom:calc(40px + env(safe-area-inset-bottom));width:76px;height:76px;background:var(--teal);animation:bob 1s infinite alternate}
 #sniffB{right:calc(132px + env(safe-area-inset-right));bottom:calc(40px + env(safe-area-inset-bottom));width:76px;height:76px;background:#fff;color:var(--ink);animation:bob .7s infinite alternate;box-shadow:0 6px 0 var(--ink),0 0 30px #fff}
-#c.trip{animation:tripHue 3.2s linear infinite}
-@keyframes tripHue{0%{filter:hue-rotate(0deg) saturate(1.7) contrast(1.05)}50%{filter:hue-rotate(180deg) saturate(2.1) contrast(1.1)}100%{filter:hue-rotate(360deg) saturate(1.7) contrast(1.05)}}
-#c.tripFade{transition:filter 2s;filter:none}
-#c.down{transition:filter 2.5s;filter:grayscale(.75) brightness(.72) contrast(.9) blur(.6px)}
 #tripChip.down{background:#555a6a;animation:none;color:#dfe2ea;border-color:#8890a6}
 #ctl.scene{opacity:0;pointer-events:none}
 #tripChip{position:fixed;top:calc(52px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:11;pointer-events:none;font-weight:800;font-size:16px;padding:2px 14px;border-radius:999px;background:linear-gradient(90deg,#ff5ad8,#ffd84a,#5fffd0,#7a8cff,#ff5ad8);background-size:200% 100%;animation:tripBar 1.2s linear infinite;color:#1d1240;border:2px solid #fff}
@@ -170,8 +166,8 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 <style>
 /* blowhoek (18+): HIGH, trek, rook over het scherm, fluisteringen, keuzepaneel */
 #c{transform-origin:50% 50%}
-#c.high{transition:filter 2s;filter:saturate(1.65) contrast(.9) brightness(1.07) hue-rotate(-10deg)}
-#c.munch{transition:filter 2s;filter:sepia(.25) saturate(.85) brightness(.93)}
+/* kleurfilters van het canvas regelt main.js (updateFx) zodat effecten kunnen stapelen */
+#tripChip.combo{background:linear-gradient(90deg,#ff2a6a,#ffd84a,#3ff0d0,#7a4cff,#ff2a6a);background-size:300% 100%;animation:tripBar .5s linear infinite;color:#fff;text-shadow:0 1px 2px #000;font-size:17px}
 #tripChip.high{background:linear-gradient(90deg,#2e9a4a,#f2c21a,#d2382a,#2e9a4a);background-size:200% 100%;color:#fff;text-shadow:0 1px 2px #000a}
 #smokeFx{position:fixed;inset:0;pointer-events:none;z-index:6;opacity:0;transition:opacity 2.5s;overflow:hidden}
 #smokeFx.on{opacity:1}
@@ -216,7 +212,6 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 #ageQ{z-index:70}
 #ageQ .card h2{font-size:30px}
 #ageB{position:fixed;left:calc(12px + env(safe-area-inset-left));bottom:calc(10px + env(safe-area-inset-bottom));z-index:31;background:#ffffffcc;border:2px solid var(--ink);border-radius:999px;min-height:36px;padding:0 12px;font-size:13px}
-#c.dip{transition:filter 2s;filter:saturate(.85) brightness(.95)}
 @media (max-height:500px){#takeB{width:58px;height:58px;right:calc(190px + env(safe-area-inset-right));bottom:calc(28px + env(safe-area-inset-bottom));font-size:12px}#bagB{font-size:17px}}
 @media (max-height:340px){#takeB{width:50px;height:50px;font-size:10px;right:calc(158px + env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom))}#bagB{min-height:40px!important;font-size:15px!important}}
 </style>
@@ -259,7 +254,7 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 })();
 </script>
 <script type="module" src="js/main.js" onerror="snufFail('Een onderdeel van het spel kon niet geladen worden. Controleer je internet.')"></script>
-<div id="appver" style="position:fixed;left:8px;bottom:4px;font-size:11px;opacity:.55;color:#fff;pointer-events:none;z-index:70">versie 18</div>
+<div id="appver" style="position:fixed;left:8px;bottom:4px;font-size:11px;opacity:.55;color:#fff;pointer-events:none;z-index:70">versie 19</div>
 <script>if("serviceWorker" in navigator){let r=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!r){r=true;location.reload();}});addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(g=>g.update()).catch(()=>{}));}</script>
 </body>
 </html>

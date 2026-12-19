@@ -1184,7 +1184,18 @@ export const audio = {
     else if (mode === 'high') { set(fx.wet.gain, 0.42, 1.0); set(fx.dry.gain, 0.75, 1.0); set(fx.dryLP.frequency, 6000, 0.8); set(fx.wobDepth.gain, 0.006, 0.8); }
     else if (mode === 'munch') { set(fx.wet.gain, 0.1, 1.2); set(fx.dry.gain, 0.9, 1.2); set(fx.dryLP.frequency, 2400, 1.2); set(fx.wobDepth.gain, 0.003, 1); }
     else if (mode === 'down') { set(fx.wet.gain, 0.12, 1.2); set(fx.dry.gain, 0.85, 1.2); set(fx.dryLP.frequency, 650, 1.5); set(fx.wobDepth.gain, 0.004, 1); }
-    else { set(fx.wet.gain, 0, 1.0); set(fx.dry.gain, 1, 1.0); set(fx.dryLP.frequency, 20000, 1.2); }
+    else { set(fx.wet.gain, 0, 1.0); set(fx.dry.gain, 1, 1.0); set(fx.dryLP.frequency, 20000, 1.2); if (fx.trDepth) set(fx.trDepth.gain, 0.25, 0.5); }
+  }),
+
+  // combo (meerdere effecten tegelijk): hoe hoger, hoe meer wiebel, galm, tremolo en zwiep; kinderversie blijft vrolijk-licht
+  setCombo: safe(function (lvl, kids) {
+    if (!ctx || !fx) return;
+    const t = now(), L = clamp(+lvl || 2, 2, 6);
+    const set = (p, v, tau) => { p.cancelScheduledValues(t); p.setValueAtTime(p.value, t); p.setTargetAtTime(v, t, tau); };
+    if (kids) { set(fx.wet.gain, Math.min(0.4, 0.2 + 0.05 * L), 0.6); set(fx.dry.gain, 1, 0.6); set(fx.dryLP.frequency, 20000, 0.3); set(fx.wobDepth.gain, 0.0015 + 0.0005 * L, 0.5); return; }
+    set(fx.wet.gain, Math.min(0.9, 0.4 + 0.13 * L), 0.6); set(fx.dry.gain, Math.max(0.35, 0.75 - 0.1 * L), 0.6);
+    set(fx.dryLP.frequency, Math.max(2500, 14000 - 2500 * L), 0.6); set(fx.wobDepth.gain, Math.min(0.03, 0.006 + 0.004 * L), 0.5);
+    if (fx.trDepth) set(fx.trDepth.gain, Math.min(0.6, 0.2 + 0.08 * L), 0.5);
   }),
 
   setWaterfall: safe(function (level) {
