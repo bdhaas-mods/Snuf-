@@ -159,6 +159,14 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 </style>
 <button id="fsB" hidden aria-label="Volledig scherm">⛶ Volledig scherm</button>
 <div id="rot"><div class="ph"></div><h2>Draai je telefoon</h2><p>Snuf en de Reuzenvogel speel je liggend, met je telefoon op zijn zijkant.</p><button id="rotOk">Toch rechtop spelen</button></div>
+<style>
+#shop .card{max-width:460px}
+.pillB{display:flex;align-items:center;gap:10px;text-align:left;font-size:16px;padding:0 14px}
+.pillB i{flex:none;width:26px;height:14px;border-radius:8px;box-shadow:0 0 10px currentColor;border:2px solid #1d1240}
+.pillB:disabled{opacity:.45}
+#shopMsg{font-style:italic}
+</style>
+<div class="screen" id="shop" hidden><div class="card"><h2>Pillen-Pim</h2><p id="shopMsg"></p><p id="shopW" style="color:var(--gold);font-weight:800"></p><div id="shopList"></div><button class="big" id="shopClose">Laat maar</button></div></div>
 <div class="screen" id="pause" hidden><div class="card"><h2>Pauze</h2><p>Even op adem komen in het Fluisterwoud.</p><button class="big" id="resumeB">Verder spelen</button><button class="big alt" id="soundB">Geluid: aan</button><button class="big alt" id="fsPauseB">Volledig scherm</button><button class="big alt" id="mapB">Naar de kaart</button></div></div>
 <div class="screen" id="over" hidden><div class="card"><h2>Oei, Snuf!</h2><p>Je levens zijn op. De monstertjes lachen je uit… maar Pip rekent op je!</p><button class="big" id="retryB">Opnieuw vanaf checkpoint</button><button class="big alt" id="overMapB">Naar de kaart</button></div></div>
 <div class="screen" id="win" hidden><div class="card"><h2>Level 1 gehaald!</h2><p id="winT">Je hebt de Reuzenboom bereikt.</p><div class="stats"><div><b id="wsTime">0</b><span>tijd</span></div><div><b id="wsOrbs">0</b><span>bolletjes</span></div><div><b id="wsKo">0</b><span>monsters</span></div></div><button class="big" id="winMapB">Naar de kaart</button></div></div>
@@ -195,7 +203,7 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 })();
 </script>
 <script type="module" src="js/main.js" onerror="snufFail('Een onderdeel van het spel kon niet geladen worden. Controleer je internet.')"></script>
-<div id="appver" style="position:fixed;left:8px;bottom:4px;font-size:11px;opacity:.55;color:#fff;pointer-events:none;z-index:70">versie 15</div>
+<div id="appver" style="position:fixed;left:8px;bottom:4px;font-size:11px;opacity:.55;color:#fff;pointer-events:none;z-index:70">versie 16</div>
 <script>if("serviceWorker" in navigator){let r=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!r){r=true;location.reload();}});addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(g=>g.update()).catch(()=>{}));}</script>
 </body>
 </html>

@@ -338,6 +338,7 @@ async function startLevelInner() {
   // ---- Spelen ----
   g.npcs = (L.npcs || []).map(n => safe(() => makeNpc(g.scene, n))).filter(Boolean);
   safe(() => setupSniff(g));
+  safe(() => setupDealer(g));
   // monsters.js laat zelf alleen het hoofdmesh schaduw werpen; wij cullen ze wel strenger (40 m i.p.v. 72 m)
   g.monsters = (L.monsterSpawns || []).map(m => safe(() => {
     const mo = createMonster(g.scene, m.type, m.position.clone(), m.patrol);
@@ -364,6 +365,7 @@ async function startLevelInner() {
 // en opnieuw starten geen geheugen lekt.
 function disposeGame() {
   stopTripVisuals();
+  $('c').style.filter = ''; $('shop').hidden = true;
   if (!game) return;
   const g = game; game = null;
   for (const t of g.timers || []) clearTimeout(t);
@@ -777,7 +779,7 @@ function updatePlayer(dt) {
   p.fwd = il > 0.2 ? clamp(-iz / il, 0, 1) * il : 0;
   const fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw), rx = Math.cos(cam.yaw), rz = -Math.sin(cam.yaw);
   const mx = rx * ix + fx * -iz, mz = rz * ix + fz * -iz;
-  const sp = P.speed * (p.inWater ? 0.8 : 1) * (g.trip > 0 ? 2.3 : g.down > 0 ? 0.5 : 1);
+  const sp = P.speed * (p.inWater ? 0.8 : 1) * (g.trip > 0 ? 2.3 : g.down > 0 ? 0.5 : 1) * (g.pill?.type === 'roze' ? 1.4 : g.kater > 0 ? 0.75 : 1);
   const acc = p.grounded ? P.accelG : P.accelA;
   const k = 1 - Math.exp(-acc * dt / 6);
   if (p.knock > 0) p.knock -= dt;
@@ -790,7 +792,7 @@ function updatePlayer(dt) {
   input.jump = false;
   p.jumpBuf -= dt;
   if (p.jumpBuf > 0) {
-    if (p.coyote > 0) { p.vel.y = P.jumpV * (g.trip > 0 ? 1.15 : g.down > 0 ? 0.8 : 1); p.grounded = false; p.coyote = 0; p.jumps = 1; p.jumpBuf = 0; audio.sfx('jump'); g.sparkles?.burst?.(tmpV.set(p.pos.x, p.pos.y + 0.1, p.pos.z), 8, [0xffd84a, 0xffffff]); }
+    if (p.coyote > 0) { p.vel.y = P.jumpV * (g.trip > 0 ? 1.15 : g.down > 0 ? 0.8 : 1) * (g.pill?.type === 'blauw' ? 1.6 : 1); p.grounded = false; p.coyote = 0; p.jumps = 1; p.jumpBuf = 0; audio.sfx('jump'); g.sparkles?.burst?.(tmpV.set(p.pos.x, p.pos.y + 0.1, p.pos.z), 8, [0xffd84a, 0xffffff]); }
     else if (p.jumps < 2 && p.flip < 0) { p.vel.y = P.flipV; p.jumps = 2; p.flip = 0; p.jumpBuf = 0; audio.sfx('flip'); g.sparkles?.burst?.(tmpV.set(p.pos.x, p.pos.y + 0.6, p.pos.z), 22, [0xc9a8ff, 0xff6ad5, 0x5fd8ff]); }
   }
   if (p.flip >= 0) { p.flip += dt / 0.55; if (p.flip >= 1) p.flip = -1; if (Math.random() < 0.6) g.sparkles?.trail?.(tmpV.set(p.pos.x, p.pos.y + 0.6, p.pos.z)); }
@@ -799,7 +801,7 @@ function updatePlayer(dt) {
   if (p.grounded && p.groundRef?.vel) { p.pos.x += p.groundRef.vel.x * dt; p.pos.z += p.groundRef.vel.z * dt; p.pos.y += Math.max(0, p.groundRef.vel.y * dt); }
 
   // zwaartekracht (sneller vallen voelt strakker)
-  const grav = P.gravity * (p.vel.y < 0 ? 1.25 : 1);
+  const grav = P.gravity * (p.vel.y < 0 ? 1.25 : 1) * (g.pill?.type === 'groen' ? 0.33 : 1);
   p.vel.y -= grav * dt; if (p.vel.y < -30) p.vel.y = -30;
   p.prevY = p.pos.y;
   const wasGrounded = p.grounded;
@@ -997,7 +999,7 @@ function advanceTalk() {
   // eerste tik tijdens het typen: meteen de hele zin tonen
   if (sayTyping) { finishSay(); return; }
   n.line++;
-  if (n.line >= n.lines.length) { endTalk(); return; }
+  if (n.line >= n.lines.length) { const shop = n.shop; endTalk(); if (shop) openShop(n); return; }
   showSay(n.name, n.lines[n.line], true);
 }
 function endTalk() {
@@ -1549,6 +1551,100 @@ function tripCamera(dt, t) {
   g.camera.rotateZ(Math.sin(t * 1.1) * 0.06 * k);
 }
 
+// ---------- Pillen-Pim: de dealer in het dorp (18+, verzonnen magische pillen) ----------
+const PILLS = {
+  blauw: { naam: 'Blauwe Springer', uitleg: 'super hoog springen', kleur: '#4aa8ff', css: 'hue-rotate(-25deg) saturate(1.5)' },
+  roze:  { naam: 'Roze Giechelpil', uitleg: 'giechelen en sneller rennen', kleur: '#ff6ad5', css: 'saturate(1.8) hue-rotate(35deg) brightness(1.08)' },
+  groen: { naam: 'Groene Zweefpil', uitleg: 'zweven als een veertje', kleur: '#5fff8a', css: 'saturate(1.4) hue-rotate(80deg)' },
+};
+const PILL_TIME = 30, PILL_PRICE = 2;
+function setupDealer(g) {
+  const v = g.village; if (!v) return;
+  // rustig steegje: vrije plek in het dorp, niet te dicht bij het plein of de intro-plek
+  const cands = [[-34, 58], [-38, 34], [34, 56], [-26, 70], [38, 40], [-44, 20], [24, 74]];
+  let spot = null;
+  for (const [x, z] of cands) {
+    if (v.contains && !v.contains(x, z)) continue;
+    const free = !(g.level.colliders || []).some(q => q.tag !== 'villager' && (q.type === 'cyl'
+      ? Math.hypot(x - q.x, z - q.z) < q.r + 1.6
+      : x > q.min.x - 1.6 && x < q.max.x + 1.6 && z > q.min.z - 1.6 && z < q.max.z + 1.6));
+    if (free) { spot = new THREE.Vector3(x, v.groundHeight ? v.groundHeight(x, z) : 0, z); break; }
+  }
+  if (!spot) return;
+  const n = makeNpc(g.scene, {
+    name: 'Pillen-Pim', position: spot, yaw: Math.atan2(-spot.x, -spot.z),
+    hoodie: 0x1b1b22, scarf: 0x39ff6a, hair: 0x15151c, shop: true,
+    lines: [
+      'Ewa mattie! Alles rustig? Kom effe hier, niet zo lauw doen.',
+      'Ik heb die pillen hier, kaulo sterk, wollah. Zie je geen scotoe in de buurt? Nee? Oké.',
+      'Twee bolletjes per stuk, broer. Geen gezeik, geen tori\'s.',
+    ],
+  });
+  n.ch.update(0, { speed: 0 });
+  g.npcs.push(n);
+  // klein lampje: groene gloed in het steegje
+  const glow = new THREE.PointLight(0x39ff6a, 3, 6, 2); glow.position.set(spot.x, 1.6, spot.z); g.scene.add(glow);
+  g.dealer = n; g.spent = 0; g.bonus = 2;   // 2 bolletjes cadeau om het te proberen
+}
+function wallet(g) { return Math.max(0, g.stats.orbs + (g.bonus || 0) - (g.spent || 0)); }
+function openShop(n) {
+  const g = game, w = wallet(g);
+  $('shopW').textContent = 'Je hebt ' + w + ' bolletje' + (w === 1 ? '' : 's') + '.';
+  $('shopList').innerHTML = '';
+  for (const [k, p] of Object.entries(PILLS)) {
+    const b = document.createElement('button'); b.className = 'big alt pillB';
+    b.innerHTML = '<i style="background:' + p.kleur + '"></i><span></span>';
+    b.querySelector('span').textContent = p.naam + ' — ' + p.uitleg + ' (' + PILL_PRICE + ')';
+    b.disabled = w < PILL_PRICE || !!g.pill;
+    b.onclick = () => { audio.sfx('click'); buyPill(k); };
+    $('shopList').appendChild(b);
+  }
+  $('shopMsg').textContent = g.pill ? 'Rustig aan mattie, je zit er nog op.' : w < PILL_PRICE ? 'Ben je skeer? Ga eerst doekoe halen, bro. Bolletjes zoeken in het bos!' : 'Zeg het maar, wat wil je?';
+  $('shop').hidden = false; state = 'shop';
+}
+function closeShop(msg) {
+  $('shop').hidden = true; if (state === 'shop') state = 'play';
+  input.jump = input.talk = false;
+  if (msg) say('Pillen-Pim', msg, 2800);
+}
+$('shopClose').onclick = () => { audio.sfx('click'); closeShop('Oké, geen stress. Je weet me te vinden, sahbi.'); };
+function buyPill(k) {
+  const g = game; if (wallet(g) < PILL_PRICE || g.pill) return;
+  g.spent += PILL_PRICE; closeShop('Fissa! Rustig aan he mattie, niet alles tegelijk.');
+  setTimeout(() => { if (game === g) takePill(k); }, 1200);
+}
+function takePill(k) {
+  const g = game, p = PILLS[k];
+  g.pill = { type: k, t: PILL_TIME }; g.kater = 0;
+  audio.sfx('orb'); audio.sfx('trip');
+  if (k === 'roze') audio.setTrip?.('trip');
+  $('c').style.transition = 'filter 1.2s'; $('c').style.filter = p.css;
+  $('tripChip').hidden = false; $('tripChip').classList.remove('down');
+  g.sparkles?.burst?.(tmpV.copy(g.player.pos).setY(g.player.pos.y + 1), 60, [parseInt(p.kleur.slice(1), 16), 0xffffff]);
+  toast(p.naam + '!', 1600);
+  setTimeout(() => { if (game === g && g.pill) say('Snuf', k === 'blauw' ? 'Mijn laarzen zijn VEREN! Boing boing!' : k === 'roze' ? 'Hihihi… waarom is alles zo GRAPPIG?! Hahaha!' : 'Ik ben zo licht als een paardenbloempluisje…', 3000); }, 900);
+}
+function updatePill(dt, t) {
+  const g = game; if (!g) return;
+  if (g.pill) {
+    g.pill.t -= dt; const P_ = PILLS[g.pill.type];
+    if (!(g.trip > 0) && !(g.down > 0)) $('tripChip').textContent = P_.naam.toUpperCase() + ' ✦ ' + Math.ceil(g.pill.t) + 's';
+    if (Math.random() < 0.5) g.sparkles?.burst?.(tmpV.set(g.player.pos.x, g.player.pos.y + 0.3, g.player.pos.z), 1, [parseInt(P_.kleur.slice(1), 16)]);
+    if (g.pill.type === 'roze' && Math.random() < dt * 0.5) audio.sfx('talk', { pitch: 1.8 + Math.random() });
+    if (g.pill.t <= 0) {
+      const wasRoze = g.pill.type === 'roze'; g.pill = null; g.kater = 10;
+      if (wasRoze && !(g.trip > 0)) audio.setTrip?.('none');
+      $('c').style.filter = 'grayscale(.4) brightness(.85)';
+      if (!(g.trip > 0) && !(g.down > 0)) { $('tripChip').classList.add('down'); }
+      toast('Kleine kater…', 1400);
+    }
+  } else if (g.kater > 0) {
+    g.kater -= dt;
+    if (!(g.trip > 0) && !(g.down > 0)) $('tripChip').textContent = 'KATER… ' + Math.ceil(g.kater) + 's';
+    if (g.kater <= 0) { $('c').style.filter = ''; if (!(g.trip > 0) && !(g.down > 0)) { $('tripChip').hidden = true; $('tripChip').classList.remove('down'); } }
+  }
+}
+
 // ---------- HUD ----------
 function updateHud() {
   if (!game) return;
@@ -1669,6 +1765,7 @@ function tick(dt) {
       updateMonsters(dt, tAll);
       updatePickups(dt, tAll);
       updateSniff(dt, tAll);
+      updatePill(dt, tAll);
       if (state === 'play') updatePortals(dt);
       // camera volgt achter Snuf als je niet zelf draait (MMO-stijl)
       // alleen als de stick (ongeveer) vooruit staat; zo vecht de camera niet tegen zijwaarts lopen
