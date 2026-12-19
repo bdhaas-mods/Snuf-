@@ -705,7 +705,7 @@ function tick() {
 
 // ================= SFX =================
 const RATE = { step: 0.085, talk: 0.05, frog: 0.12, splash: 0.1, land: 0.07, orb: 0.04, jump: 0.05,
-  bird: 0.25, birdCry: 0.4, bounce: 0.08, spit: 0.06, stomp: 0.05, hurt: 0.15, whoosh: 0.08, click: 0.03, chill: 0.3, voices: 0.6, cough: 0.4 };
+  bird: 0.25, birdCry: 0.4, bounce: 0.08, spit: 0.06, stomp: 0.05, hurt: 0.15, whoosh: 0.08, click: 0.03, chill: 0.3, voices: 0.6, cough: 0.4, gibber: 0.15 };
 
 function whooshAt(t, o = {}) {
   const v = V();
@@ -842,6 +842,46 @@ function whisperSyl(t, dur, vow, peak, pan, voiced, f0) {
   startNoise(v, n, t, t + dur + 0.05);
 }
 
+
+// één blie-bla-lettergreep: medeklinker-aanzet (b/p-plofje, l-glij, f-sis) + klinker door formant-filters met toonhoogte-glij
+const GVOW = { ie: [300, 2350], i: [360, 2100], ee: [420, 2100], e: [500, 1850], ë: [500, 1850], a: [800, 1250], aa: [820, 1200],
+  o: [470, 880], oo: [450, 820], oe: [320, 760], u: [380, 1600], ui: [560, 1650], eu: [420, 1450] };
+function gibSyl(t, syl, f0, glide, pan, vol, whisper) {
+  const m = syl.match(/^([bpfgkwmnlzsvdrt]*)(ie|oe|aa|ui|eu|ee|oo|a|e|i|o|u|ë)([bpklmnstf]?)$/) || ['', 'b', 'a', ''];
+  const on = m[1] || '', vw = GVOW[m[2]] || GVOW.a, coda = m[3] || '';
+  const v = V();
+  const dur = (m[2].length > 1 ? 0.17 : 0.12) * rand(0.9, 1.25) + (coda ? 0.03 : 0);
+  const hasL = on.includes('l') || on.includes('w'), plos = /^[bpgkdt]/.test(on), fric = /^[fsvz]/.test(on);
+  const t0 = t + (fric ? 0.05 : 0) + (hasL ? 0.015 : 0);
+  // aanzet
+  if (plos) noiseHit(t, { type: on[0] === 'p' || on[0] === 't' || on[0] === 'k' ? 'highpass' : 'lowpass', f: on[0] === 'p' || on[0] === 'k' ? 2200 : 500, dur: 0.018, gain: 0.16 * vol, pan });
+  if (fric) noiseHit(t, { type: 'highpass', f: on[0] === 'f' ? 2600 : 4200, dur: 0.06, attack: 0.01, gain: 0.07 * vol, pan });
+  // klinker
+  const src = whisper ? noise(v) : osc(v, 'sawtooth', f0);
+  if (!whisper) {
+    src.frequency.setValueAtTime(f0 * (plos ? 0.85 : 1), t0);
+    src.frequency.exponentialRampToValueAtTime(f0 * glide, t0 + dur);
+    const lfo = osc(v, 'sine', rand(5, 8)), lg = gain(v, f0 * 0.03); lfo.connect(lg); lg.connect(src.frequency); v.s(lfo, t0, t0 + dur + 0.05);
+  }
+  const k = Math.sqrt(f0 / 210) * 0.35 + 0.75;
+  const f1 = filt(v, 'bandpass', vw[0] * k, whisper ? 7 : 4), f2 = filt(v, 'bandpass', vw[1] * k, whisper ? 9 : 6);
+  if (hasL) { f2.frequency.setValueAtTime(900 * k, t0 - 0.015); f2.frequency.linearRampToValueAtTime(vw[1] * k, t0 + 0.05); }
+  const g = gain(v, 0);
+  src.connect(f1); src.connect(f2); f1.connect(g); f2.connect(g);
+  const pk = (whisper ? 0.5 : 0.32) * vol;
+  g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(pk, t0 + 0.015);
+  g.gain.setValueAtTime(pk * 0.85, t0 + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + (coda === 'p' || coda === 'b' ? 0.005 : 0.04));
+  route(v, g, buses.sfx, pan, 0.45);
+  if (whisper) startNoise(v, src, t0, t0 + dur + 0.08); else v.s(src, t0, t0 + dur + 0.08);
+  if (coda === 'p' || coda === 'b') noiseHit(t0 + dur, { type: 'lowpass', f: 700, dur: 0.02, gain: 0.08 * vol, pan });
+  else if (coda === 's' || coda === 'f') noiseHit(t0 + dur * 0.9, { type: 'highpass', f: 3500, dur: 0.05, gain: 0.05 * vol, pan });
+  return dur + (fric ? 0.05 : 0) + (coda ? 0.03 : 0);
+}
+// slikken (pil): 'glk'
+function gulpAt(t) {
+  sweepTone(t, { type: 'sine', f0: 320, f1: 140, dur: 0.12, gain: 0.25 });
+  noiseHit(t + 0.02, { type: 'bandpass', f: 600, Q: 3, dur: 0.05, gain: 0.08 });
+}
 const SFX = {
   click(t) {
     sweepTone(t, { type: 'sine', f0: 1100, f1: 650, dur: 0.07, gain: 0.22 });
@@ -1010,6 +1050,7 @@ const SFX = {
     sweepTone(t, { type: 'triangle', f0: 280, f1: 1240, sweep: 0.25, dur: 0.35, gain: 0.06 });
   },
   // ---- blowhoek ----
+  gulp(t) { gulpAt(t); sweepTone(t + 0.25, { type: 'triangle', f0: 600, f1: 900, dur: 0.08, gain: 0.06 }); },
   lighter(t) {
     noiseHit(t, { type: 'highpass', f: 3000, dur: 0.03, gain: 0.18 });
     noiseHit(t + 0.06, { type: 'bandpass', f: 700, Q: 0.8, dur: 0.35, attack: 0.04, gain: 0.08 });
@@ -1058,6 +1099,26 @@ const SFX = {
       whisperSyl(tt, d, pick(VOWELS), rand(0.05, 0.11) * ((o && o.volume) ?? 1), clamp(pan0 + dir * i * 0.15, -1, 1), Math.random() < 0.35, f0);
       tt += d * rand(0.7, 1.1) + (Math.random() < 0.2 ? rand(0.1, 0.3) : 0);
     }
+  },
+  // GIBBER: blie-bla-bloep-taal van de stemmen tijdens de HIGH. o.text = 'blie bla bloep… plie?' (main laat dezelfde tekst
+  // als ondertitel zien), o.pitch = stem-hoogte per 'spreker', o.pan, o.whisper (gefluisterd), o.volume
+  gibber(t, o) {
+    o = o || {};
+    const text = o.text || pick(['blie bla bloep', 'plie floe wobbel?', 'bloep… bloep bla', 'fliebel plop plie!']);
+    const p = o.pitch || rand(0.7, 1.9), vol = o.volume ?? 1, pan0 = o.pan ?? rand(-0.8, 0.8), drift = rand(-0.5, 0.5);
+    let tt = t, n = 0;
+    const words = text.toLowerCase().split(/\s+/);
+    words.forEach((w, wi) => {
+      const ask = /\?/.test(w), shout = /!/.test(w), dots = /…|\.\.\./.test(w);
+      const syls = w.replace(/[^a-zë]/g, '').match(/([bpfgkwmnlzsvdrt]*)(ie|oe|aa|ui|eu|ee|oo|a|e|i|o|u|ë)([bpklmnstf]?)/g) || ['bla'];
+      syls.forEach((sy, si) => {
+        const last = wi === words.length - 1 && si === syls.length - 1;
+        const dur = gibSyl(tt, sy, 210 * p * rand(0.9, 1.12), ask && last ? 1.45 : shout ? 1.15 : rand(0.85, 1.12),
+          clamp(pan0 + drift * (n++ * 0.08), -1, 1), (shout ? 1.25 : 1) * vol, !!o.whisper);
+        tt += dur * rand(0.85, 1.0);
+      });
+      tt += dots ? rand(0.3, 0.45) : rand(0.06, 0.14);
+    });
   },
   chill(t) {
     // 'chill' in plaats van au: zachte belletjes + luchtje
@@ -1119,6 +1180,7 @@ export const audio = {
     const t = now();
     const set = (p, v, tau) => { p.cancelScheduledValues(t); p.setValueAtTime(p.value, t); p.setTargetAtTime(v, t, tau); };
     if (mode === 'trip') { set(fx.wet.gain, 0.7, 0.6); set(fx.dry.gain, 0.5, 0.6); set(fx.dryLP.frequency, 20000, 0.3); set(fx.wobDepth.gain, 0.011, 0.5); }
+    else if (mode === 'happy') { set(fx.wet.gain, 0.22, 0.6); set(fx.dry.gain, 1, 0.6); set(fx.dryLP.frequency, 20000, 0.3); set(fx.wobDepth.gain, 0.0015, 0.5); }
     else if (mode === 'high') { set(fx.wet.gain, 0.42, 1.0); set(fx.dry.gain, 0.75, 1.0); set(fx.dryLP.frequency, 6000, 0.8); set(fx.wobDepth.gain, 0.006, 0.8); }
     else if (mode === 'munch') { set(fx.wet.gain, 0.1, 1.2); set(fx.dry.gain, 0.9, 1.2); set(fx.dryLP.frequency, 2400, 1.2); set(fx.wobDepth.gain, 0.003, 1); }
     else if (mode === 'down') { set(fx.wet.gain, 0.12, 1.2); set(fx.dry.gain, 0.85, 1.2); set(fx.dryLP.frequency, 650, 1.5); set(fx.wobDepth.gain, 0.004, 1); }
