@@ -1,0 +1,1646 @@
+// =====================================================================
+//  world.js — Level 1: "Het Fluisterwoud"
+//  Een magisch violet nachtbos: gloeiend lila pad, turquoise beekjes met
+//  watervallen, reuzenpaddenstoelen, een kloof met drijvende bladeren,
+//  springbloemen, een kristalgrot en tot slot de reuzenboom met het
+//  vogelnest en de grote spiraalpoort (het doel).
+//
+//  export function buildLevel1(scene, env) -> Level   (zie CONTRACT.md)
+//
+//  Route (pad loopt van de open plek bij de oorsprong richting -Z):
+//    (1) open plek        z  +20 … -18    y 0      (intro + kristal-kampvuur)
+//    (2) beek A + stenen   z  -18 … -58    y 0      (waterval, vijver, kikkers)
+//    (3) stammen/wortels   z  -58 … -100   y 0→2    (beek B ernaast, cascades)
+//    (4) paddenstoeltrap   z -100 … -126.5 y 2→8    (hoeden 3,4,5,6,7 → richel 8)
+//    (4b) richel           z -126.5 … -142 y 8      (beek C valt in de kloof)
+//    (5) kloof             z -142 … -168   null     (5 drijvende bladeren)
+//    (6) springbloemen     z -168 … -189   y 8→11.5→15→18.5
+//    (7) kristalgrot       z -196 … -235   y 18.5
+//    (8) reuzenboom        z -235 … -286   y 18.5   (spiraalpoort = doel)
+// =====================================================================
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const TAU = Math.PI * 2;
+
+// ---------------------------------------------------------------------
+//  Kleine wiskunde-helpers (puur, deterministisch)
+// ---------------------------------------------------------------------
+function sstep(e0, e1, x) { // smoothstep, werkt ook met e0 > e1
+  let t = (x - e0) / (e1 - e0); t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t);
+}
+function mulberry32(a) {
+  return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+// ---------------------------------------------------------------------
+//  Lay-out van het terrein (analytisch; mesh en groundHeight gebruiken dit)
+// ---------------------------------------------------------------------
+const Z_TOP = 34, Z_BOT = -294;            // terreinbereik
+const CH0 = -142, CH1 = -168;              // kloof: z tussen CH1 en CH0
+const CLIFFS = [                          // scherpe treden (hoog aan de -Z kant)
+  { z: -126.5, h: 6 }, { z: -175, h: 3.5 }, { z: -182, h: 3.5 }, { z: -189, h: 3.5 },
+];
+const HW = [ // halve breedte van de route (z aflopend)
+  [40, 18], [14, 16], [-16, 15], [-58, 15], [-66, 10], [-100, 10], [-104, 9],
+  [-196, 9], [-202, 5.5], [-232, 5.5], [-240, 15], [-300, 15],
+];
+
+function pathX(z) { return 6 * Math.sin(z * 0.02) + 2.5 * Math.sin(z * 0.05); }
+function halfW(z) {
+  if (z >= HW[0][0]) return HW[0][1];
+  for (let i = 0; i < HW.length - 1; i++) {
+    const a = HW[i], b = HW[i + 1];
+    if (z <= a[0] && z >= b[0]) return a[1] + (b[1] - a[1]) * sstep(a[0], b[0], z);
+  }
+  return HW[HW.length - 1][1];
+}
+function baseY(z) {
+  let y = 2 * sstep(-56, -98, z);
+  for (const c of CLIFFS) y += c.h * sstep(c.z + 0.3, c.z - 0.3, z);
+  return y;
+}
+function nz(x, z) {
+  return Math.sin(x * 0.11 + z * 0.07) * 0.5 + Math.sin(x * 0.27 - z * 0.17 + 1.3) * 0.3 + Math.sin(z * 0.37 + x * 0.05 + 2.1) * 0.2;
+}
+function grottoF(z) { return sstep(-195, -201, z) * sstep(-238, -232, z); }
+function hillH(d, x, z) { // hoogte van de bosheuvels buiten de route (d > 0)
+  if (d <= 0) return 0;
+  const g = grottoF(z), n = nz(x, z);
+  return sstep(0, 10 / (1 + 1.8 * g), d) * (10 + 3 * n + 6 * g) + Math.max(0, d - 4) * 0.35 + n * 1.2 * sstep(0, 6, d);
+}
+function featureDist(z) {
+  let m = Math.min(Math.abs(z - CH0), Math.abs(z - CH1));
+  for (const c of CLIFFS) m = Math.min(m, Math.abs(z - c.z));
+  return m;
+}
+function microH(x, z) {
+  const amp = 0.15 * sstep(0.6, 4, featureDist(z)) * sstep(5, 12, Math.hypot(x, z));
+  return amp * Math.sin(x * 0.5 + z * 0.13) * Math.cos(z * 0.41 - x * 0.2);
+}
+function h0(x, z) {
+  const d = Math.abs(x - pathX(z)) - halfW(z);
+  return baseY(z) + microH(x, z) + hillH(d, x, z);
+}
+
+// ---- beekjes (polylijn met wateroppervlak per punt) -----------------
+function mkStream(name, offs, width, surf) {
+  const pts = offs.map(([o, z], i) => {
+    const x = pathX(z) + o;
+    const s = typeof surf === 'number' ? surf : surf(x, z, i);
+    return { x, z, s };
+  });
+  let zMin = Infinity, zMax = -Infinity, xMin = Infinity, xMax = -Infinity;
+  for (const p of pts) { zMin = Math.min(zMin, p.z); zMax = Math.max(zMax, p.z); xMin = Math.min(xMin, p.x); xMax = Math.max(xMax, p.x); }
+  return { name, pts, width, zMin, zMax, xMin, xMax };
+}
+const STREAMS = [
+  // A: waterval links (bij z -27), kruist het pad, eindigt in de vijver rechts
+  mkStream('A', [[-15.2, -28.2], [-12, -31.5], [-8, -35], [-4, -38.5], [0, -41.5], [4, -44.6], [7.5, -48], [9.6, -51.5]], 3.4, -0.12),
+  // B: ontspringt aan de paddenstoelrichel (waterval), stroomt langs het pad omlaag naar de vijver
+  mkStream('B', [[6.6, -125.2], [7.0, -118], [5.6, -110], [6.4, -102], [7.4, -94], [6.0, -86], [6.8, -78], [8.0, -70], [8.8, -62.5], [9.8, -56.5]], 2.8,
+    (x, z) => Math.max(-0.12, baseY(z) - 0.12)),
+  // C: over de richel, valt in de kloof
+  mkStream('C', [[-9.6, -128.4], [-6.5, -132], [-3.6, -135.8], [-1.8, -139.4], [-1.2, -142.9]], 3.0, 7.88),
+  // D: bij de reuzenboom, van de linker heuvel (waterval) naar een vijvertje rechts
+  mkStream('D', [[-14.6, -270], [-10.5, -265], [-6, -259.5], [-2.5, -252.5], [2.5, -247], [7.5, -246.5], [10.2, -249.5]], 3.0, 18.38),
+];
+const PONDS = [
+  { x: pathX(-54.5) + 10.8, z: -54.5, r: 4.3, s: -0.12 },
+  { x: pathX(-251.5) + 11.2, z: -251.5, r: 3.6, s: 18.38 },
+];
+
+// afstand van (x,z) tot een beek-polylijn; geeft ook het wateroppervlak terug
+const _sd = { d: 0, s: 0, i: 0, t: 0 };
+function streamDist(S, x, z) {
+  let best = Infinity, bs = 0, bi = 0, bt = 0;
+  const P = S.pts;
+  for (let i = 0; i < P.length - 1; i++) {
+    const a = P[i], b = P[i + 1];
+    const dx = b.x - a.x, dz = b.z - a.z, L2 = dx * dx + dz * dz;
+    let t = ((x - a.x) * dx + (z - a.z) * dz) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const px = a.x + dx * t, pz = a.z + dz * t, d = Math.hypot(x - px, z - pz);
+    if (d < best) { best = d; bs = a.s + (b.s - a.s) * t; bi = i; bt = t; }
+  }
+  _sd.d = best; _sd.s = bs; _sd.i = bi; _sd.t = bt; return _sd;
+}
+function carve(x, z, y) {
+  for (const S of STREAMS) {
+    const w = S.width * 0.5, m = w + 1.0;
+    if (z < S.zMin - m || z > S.zMax + m || x < S.xMin - m || x > S.xMax + m) continue;
+    const r = streamDist(S, x, z);
+    if (r.d < w + 0.8) {
+      const bed = r.s - 0.5;
+      const target = bed + Math.max(0, y - bed) * sstep(w - 1.1, w + 0.8, r.d);
+      y = Math.min(y, target);
+    }
+  }
+  for (const p of PONDS) {
+    const d = Math.hypot(x - p.x, z - p.z);
+    if (d < p.r + 0.9) {
+      const bed = p.s - 0.5 - 0.3 * sstep(p.r - 0.5, 0, d);
+      y = Math.min(y, bed + Math.max(0, y - bed) * sstep(p.r - 1.0, p.r + 0.9, d));
+    }
+  }
+  return y;
+}
+function inChasm(x, z) {
+  return z < CH0 && z > CH1 && (Math.abs(x - pathX(z)) - halfW(z)) < 3;
+}
+function groundH(x, z) { // null = geen grond (kloof)
+  if (inChasm(x, z)) return null;
+  return carve(x, z, h0(x, z));
+}
+function meshH(x, z) {
+  if (inChasm(x, z)) return -32 + 2 * nz(x * 2, z * 2);
+  return carve(x, z, h0(x, z));
+}
+function waterAt(x, z, margin = 0) { // binnen een beek of vijver?
+  for (const S of STREAMS) {
+    if (z < S.zMin - 4 || z > S.zMax + 4) continue;
+    if (streamDist(S, x, z).d < S.width * 0.5 + margin) return true;
+  }
+  for (const p of PONDS) if (Math.hypot(x - p.x, z - p.z) < p.r + margin) return true;
+  return false;
+}
+
+// =====================================================================
+//  Materialen met vertex-kleur + per-vertex gloed (aEmis)
+// =====================================================================
+function makeVCMat({ side = THREE.FrontSide, flat = false, selfGlow = 0 } = {}) {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, side, flatShading: flat });
+  const k = selfGlow.toFixed(3);
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 aEmis;\nvarying vec3 vEmis;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvEmis = aEmis;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vEmis;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += vEmis + diffuseColor.rgb * ${k};`);
+  };
+  m.customProgramCacheKey = () => 'fw-vc-' + k;
+  return m;
+}
+
+const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
+const _v = new THREE.Vector3(), _s3 = new THREE.Vector3(), _c = new THREE.Color(), _c2 = new THREE.Color();
+const toV = (p) => (p && p.isVector3 ? p.clone() : new THREE.Vector3(p ? p[0] : 0, p ? p[1] : 0, p ? p[2] : 0));
+
+/** Geometrie normaliseren: niet-geïndexeerd, position/normal/uv/color/aEmis, getransformeerd. */
+function prep(geo, o = {}) {
+  const g = geo.index ? geo.toNonIndexed() : geo.clone();
+  for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
+  g.morphAttributes = {}; g.clearGroups();
+  if (!g.attributes.normal) g.computeVertexNormals();
+  const n = g.attributes.position.count;
+  if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+  const col = new Float32Array(n * 3), em = new Float32Array(n * 3), P = g.attributes.position;
+  const C = new THREE.Color(o.c ?? 0xffffff), E = new THREE.Color(o.e ?? 0x000000).multiplyScalar(o.ei ?? 1);
+  for (let i = 0; i < n; i++) {
+    const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+    if (o.cf) o.cf(x, y, z, _c); else _c.copy(C);
+    if (o.ef) o.ef(x, y, z, _c2); else _c2.copy(E);
+    col[i * 3] = _c.r; col[i * 3 + 1] = _c.g; col[i * 3 + 2] = _c.b;
+    em[i * 3] = _c2.r; em[i * 3 + 1] = _c2.g; em[i * 3 + 2] = _c2.b;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('aEmis', new THREE.BufferAttribute(em, 3));
+  if (o.m) g.applyMatrix4(o.m);
+  else {
+    const r = o.r || [0, 0, 0]; _e.set(r[0], r[1], r[2], o.order || 'XYZ'); _q.setFromEuler(_e);
+    const s = o.s ?? 1; if (typeof s === 'number') _s3.setScalar(s); else _s3.set(s[0], s[1], s[2]);
+    _m4.compose(toV(o.p), _q, _s3); g.applyMatrix4(_m4);
+  }
+  return g;
+}
+function mergeAll(list) {
+  if (!list.length) return null;
+  const g = list.length === 1 ? list[0] : mergeGeometries(list, false);
+  if (g) { g.computeBoundingSphere(); g.computeBoundingBox(); }
+  return g;
+}
+/** Canvas-textuur hulpje */
+function canvasTex(w, h, draw, repeat = true) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+function glowDotTex() {
+  return canvasTex(64, 64, (g, w, h) => {
+    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  }, false);
+}
+
+// =====================================================================
+//  buildLevel1
+// =====================================================================
+export function buildLevel1(scene, env) {
+  env = env || {};
+  const rng = mulberry32(20261218);
+  const R = (a, b) => a + (b - a) * rng();
+  const pick = (arr) => arr[Math.floor(rng() * arr.length)];
+  const has = (fn) => typeof env[fn] === 'function';
+  const safe = (label, fn) => { try { return fn(); } catch (e) { console.warn('[world] ' + label, e); return null; } };
+
+  const root = new THREE.Group(); root.name = 'Fluisterwoud'; scene.add(root);
+  const lod = [];               // afstand-culling langs de route: { o, zMin, zMax, dist }
+  const colliders = [];
+  const updaters = [];          // (dt, t, playerPos) => void
+  const time = { value: 0 };    // gedeelde shader-tijd
+  const stats = { envProps: 0, baked: 0, extras: 0, halos: 0 };
+
+  const groundHeight = (x, z) => groundH(x, z);
+  const G = (x, z) => { const h = groundH(x, z); return h == null ? baseY(z) : h; };
+  /** punt t.o.v. het pad: ox = zijwaartse offset vanaf de padlijn */
+  const P = (ox, z, dy = 0) => { const x = pathX(z) + ox; return new THREE.Vector3(x, G(x, z) + dy, z); };
+
+  const box = (x0, y0, z0, x1, y1, z1, extra) => {
+    const c = { type: 'box', min: new THREE.Vector3(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1)),
+      max: new THREE.Vector3(Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1)) };
+    if (extra) Object.assign(c, extra);
+    colliders.push(c); return c;
+  };
+  const cyl = (x, z, r, y0, y1) => { const c = { type: 'cyl', x, z, r, y0, y1 }; colliders.push(c); return c; };
+
+  // ------------------------------------------------------------------
+  //  Statische pool: alles wat stilstaat wordt per materiaal+chunk samengevoegd
+  // ------------------------------------------------------------------
+  const MAT = {
+    vc: makeVCMat(), vcds: makeVCMat({ side: THREE.DoubleSide }), vcflat: makeVCMat({ flat: true }),
+  };
+  const pool = new Map();
+  const chunkOf = (z) => Math.max(0, Math.min(8, Math.floor((Z_TOP - z) / 40)));
+  function poolPush(key, matFactory, g) {
+    g.computeBoundingBox();
+    const cz = (g.boundingBox.min.z + g.boundingBox.max.z) * 0.5;
+    const k = key + '#' + chunkOf(cz);
+    let e = pool.get(k);
+    if (!e) { e = { mat: matFactory(), geos: [] }; pool.set(k, e); }
+    e.geos.push(g);
+  }
+  const addStatic = (geo, o, kind = 'vc') => poolPush(kind, () => MAT[kind], prep(geo, o));
+
+  // ---- env-props bakken -------------------------------------------------
+  //  * meshes met een gedeeld eigen materiaal (env PropBuilder: onBeforeCompile + 'glow'-attribuut)
+  //    → samenvoegen per materiaal-uuid (exact dezelfde look, 1 draw call per chunk)
+  //  * gewone materialen → kleur/emissive naar vertex-attributen (VC-materiaal)
+  //  * Sprites (gloedjes) → één billboard-mesh
+  const halos = [];
+  const animatedProps = [];
+  function prepKeep(g0, matrix) {
+    const g = g0.index ? g0.toNonIndexed() : g0.clone();
+    g.morphAttributes = {}; g.clearGroups();
+    if (!g.attributes.normal) g.computeVertexNormals();
+    g.applyMatrix4(matrix); return g;
+  }
+  function bakeObject(obj) {
+    obj.updateMatrixWorld(true);
+    const extras = [];
+    obj.traverse((o) => {
+      if (!o.visible) return;
+      if (o.isSprite) {
+        const wp = new THREE.Vector3().setFromMatrixPosition(o.matrixWorld), ws = new THREE.Vector3().setFromMatrixScale(o.matrixWorld);
+        const c = (o.material?.color || new THREE.Color(1, 1, 1)).clone().multiplyScalar(o.material?.opacity ?? 1);
+        halos.push({ p: wp, s: ws.x, c }); stats.halos++; return;
+      }
+      if (o.isInstancedMesh || o.isSkinnedMesh || o.isPoints || o.isLine) { extras.push(o); return; }
+      if (!o.isMesh) return;
+      const m = o.material, g0 = o.geometry;
+      if (Array.isArray(m) || !g0?.attributes?.position || g0.morphAttributes?.position) { extras.push(o); return; }
+      const custom = m.isShaderMaterial || m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile;
+      if (custom) {
+        const sig = Object.keys(g0.attributes).sort().map((k) => k + g0.attributes[k].itemSize).join(',');
+        poolPush('mat|' + m.uuid + '|' + sig, () => m, prepKeep(g0, o.matrixWorld));
+        stats.baked++; return;
+      }
+      if (m.emissiveMap || !m.color) { extras.push(o); return; }
+      const hadVC = m.vertexColors && g0.attributes.color;
+      const isBasic = m.isMeshBasicMaterial;
+      const g = prep(g0, { m: o.matrixWorld });
+      const col = g.attributes.color.array, em = g.attributes.aEmis.array;
+      const src = hadVC ? (g0.index ? g0.toNonIndexed() : g0).attributes.color : null;
+      const mc = m.color, me = m.emissive ? _c2.copy(m.emissive).multiplyScalar(m.emissiveIntensity ?? 1) : _c2.setRGB(0, 0, 0);
+      const special = m.transparent || m.opacity < 1 || m.alphaTest > 0 || m.blending !== THREE.NormalBlending || m.map;
+      for (let i = 0, n = col.length / 3; i < n; i++) {
+        let r = mc.r, gg = mc.g, b = mc.b;
+        if (src) { r *= src.getX(i); gg *= src.getY(i); b *= src.getZ(i); }
+        if (isBasic && !special) { col[i * 3] = 0; col[i * 3 + 1] = 0; col[i * 3 + 2] = 0; em[i * 3] = r; em[i * 3 + 1] = gg; em[i * 3 + 2] = b; }
+        else { col[i * 3] = r; col[i * 3 + 1] = gg; col[i * 3 + 2] = b; em[i * 3] = me.r; em[i * 3 + 1] = me.g; em[i * 3 + 2] = me.b; }
+      }
+      if (special) {
+        const key = 'sp|' + [m.type, m.transparent, m.opacity.toFixed(2), m.blending, m.side, m.depthWrite, m.alphaTest, m.map?.uuid,
+          m.emissive?.getHexString?.()].join('|');
+        poolPush(key, () => { const c = m.clone(); c.color = new THREE.Color(1, 1, 1); c.vertexColors = true; return c; }, g);
+      } else {
+        const kind = m.side === THREE.DoubleSide ? 'vcds' : (m.flatShading ? 'vcflat' : 'vc');
+        poolPush(kind, () => MAT[kind], g);
+      }
+      stats.baked++;
+    });
+    for (const o of extras) { root.attach(o); stats.extras++; }
+  }
+  function hasUpdate(obj) {
+    let u = false; obj.traverse((o) => { if (typeof o.userData?.update === 'function') u = true; }); return u;
+  }
+  /** env-prop maken en plaatsen. Geeft { obj, box } terug of null. */
+  function envProp(kind, opts, x, z, { y, rotY, height, scale = 1, sink = 0, bake = true, tilt = 0 } = {}) {
+    const fnName = 'create' + kind;
+    if (!has(fnName)) return null;
+    const obj = safe(fnName, () => env[fnName]({ seed: (rng() * 1e6) | 0, ...opts }));
+    if (!obj || !obj.isObject3D) return null;
+    stats.envProps++;
+    obj.rotation.set(tilt * (rng() - 0.5), rotY ?? rng() * TAU, tilt * (rng() - 0.5));
+    if (height) {
+      obj.updateMatrixWorld(true);
+      const b = new THREE.Box3().setFromObject(obj), hgt = b.max.y - b.min.y;
+      if (hgt > 0.01 && isFinite(hgt)) scale *= height / hgt;
+    }
+    obj.scale.multiplyScalar(scale);
+    obj.position.set(x, (y ?? G(x, z)) - sink, z);
+    obj.updateMatrixWorld(true);
+    const bx = new THREE.Box3().setFromObject(obj);
+    const ud = obj.userData || {};
+    if (!bake || hasUpdate(obj)) { root.add(obj); if (hasUpdate(obj)) animatedProps.push(obj); }
+    else bakeObject(obj);
+    return { obj, box: bx, ud, scale };
+  }
+
+  // =====================================================================
+  //  TERREIN
+  // =====================================================================
+  {
+    const W = 100, L = Z_TOP - Z_BOT, SW = 50, SL = 328;
+    const geo = new THREE.PlaneGeometry(W, L, SW, SL);
+    geo.rotateX(-Math.PI / 2);
+    geo.translate(0, 0, (Z_TOP + Z_BOT) / 2);
+    const pos = geo.attributes.position, n = pos.count;
+    const col = new Float32Array(n * 3), glow = new Float32Array(n);
+    const cA = new THREE.Color('#2a2258'), cB = new THREE.Color('#33215f'), cMoss = new THREE.Color('#2b4f86');
+    const cHill = new THREE.Color('#2a1c5a'), cHigh = new THREE.Color('#1c1446'), cPath = new THREE.Color('#b9a2ff');
+    const cPath2 = new THREE.Color('#e2d4ff'), cBank = new THREE.Color('#2f9fb0'), cChasm = new THREE.Color('#5a2aa0');
+    const cGrot = new THREE.Color('#3b2a86'), cSpeck = new THREE.Color('#ff7ae0'), tmp = new THREE.Color();
+    for (let i = 0; i < n; i++) {
+      const x = pos.getX(i), z = pos.getZ(i);
+      const y = meshH(x, z); pos.setY(i, y);
+      const pc = pathX(z), dC = Math.abs(x - pc), hw = halfW(z), d = dC - hw;
+      const nn = nz(x * 1.7, z * 1.3);
+      tmp.copy(cA).lerp(cB, 0.5 + 0.5 * nn);
+      tmp.lerp(cMoss, 0.6 * sstep(0.15, 0.6, nz(x * 0.8 + 10, z * 0.9)));
+      let gl = 0;
+      if (d > 0) { tmp.lerp(cHill, sstep(0, 6, d)); tmp.lerp(cHigh, sstep(6, 22, d) * 0.8); }
+      if (inChasm(x, z)) {
+        tmp.copy(cChasm); gl = 0.55;
+      } else {
+        // gloeiend lila pad met rafelige randen
+        const edge = 2.3 + 0.6 * nz(x * 3.1, z * 2.7);
+        const pf = sstep(edge, edge - 1.2, dC) * (1 - grottoF(z) * 0.3);
+        if (pf > 0) {
+          tmp.lerp(cPath, pf * 0.9);
+          if (nz(x * 5.3 + 3, z * 4.1) > 0.6) tmp.lerp(cPath2, 0.6 * pf);
+          gl = Math.max(gl, 0.42 * pf);
+        }
+        // oevers van beekjes glanzen turquoise
+        if (waterAt(x, z, 1.4)) { tmp.lerp(cBank, 0.55); gl = Math.max(gl, 0.22); }
+        // grot: paarser, iets lichtgevend
+        const g = grottoF(z); if (g > 0 && d < 2) { tmp.lerp(cGrot, g * 0.6); gl = Math.max(gl, 0.12 * g); }
+        // roze/lila mosvlekjes
+        if (nz(x * 2.3 + 5, z * 2.1 - 3) > 0.78 && d < 4) { tmp.lerp(cSpeck, 0.35); gl = Math.max(gl, 0.3); }
+      }
+      col[i * 3] = tmp.r; col[i * 3 + 1] = tmp.g; col[i * 3 + 2] = tmp.b; glow[i] = gl;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.setAttribute('aGlow', new THREE.BufferAttribute(glow, 1));
+    geo.computeVertexNormals();
+    const grain = canvasTex(128, 128, (g, w, h) => {
+      g.fillStyle = '#d8d8e8'; g.fillRect(0, 0, w, h);
+      for (let k = 0; k < 900; k++) { const v = 170 + Math.random() * 85 | 0; g.fillStyle = `rgb(${v},${v},${Math.min(255, v + 20)})`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+    });
+    grain.repeat.set(36, 120);
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, map: grain });
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uTime = time;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aGlow;\nvarying float vGlow;\nvarying vec3 vWP;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = aGlow;\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uTime;\nvarying float vGlow;\nvarying vec3 vWP;')
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          float pulse = 0.72 + 0.28 * sin(uTime * 1.6 - vWP.z * 0.33 + sin(vWP.x * 0.6));
+          totalEmissiveRadiance += diffuseColor.rgb * vGlow * pulse;`);
+    };
+    mat.customProgramCacheKey = () => 'fw-terrain';
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.receiveShadow = true; mesh.name = 'terrein';
+    root.add(mesh);
+  }
+
+  // =====================================================================
+  //  GRENZEN: onzichtbare muren langs de route + begin/eind
+  // =====================================================================
+  for (let z = Z_TOP - 6; z > Z_BOT + 4; z -= 4) {
+    let lMin = Infinity, rMax = -Infinity;
+    for (let k = 0; k <= 4; k++) { const zz = z - k; const pc = pathX(zz), hw = halfW(zz); lMin = Math.min(lMin, pc - hw); rMax = Math.max(rMax, pc + hw); }
+    box(lMin - 6, -60, z - 4.2, lMin, 90, z + 0.2);
+    box(rMax, -60, z - 4.2, rMax + 6, 90, z + 0.2);
+  }
+  box(-60, -60, 26, 60, 90, 30);              // achter de open plek
+  box(-60, -60, -290, 60, 90, -286);          // achter de reuzenboom
+
+  // treden: muur-dozen over de overgang, bovenkant = hoge grond
+  for (const c of CLIFFS) {
+    const lo = baseY(c.z + 1), hi = baseY(c.z - 1);
+    box(-60, lo - 2, c.z - 0.7, 60, hi, c.z + 0.7);
+  }
+
+  // =====================================================================
+  //  Gedeelde geometrieën
+  // =====================================================================
+  const GEO = {
+    rock: new THREE.DodecahedronGeometry(1, 1),
+    sphere: new THREE.SphereGeometry(1, 12, 8),
+    sphereLo: new THREE.SphereGeometry(1, 7, 5),
+    cyl: new THREE.CylinderGeometry(1, 1, 1, 10, 1),
+    cylLo: new THREE.CylinderGeometry(1, 1, 1, 6, 1),
+    cone: new THREE.ConeGeometry(1, 1, 7, 1),
+  };
+  // rotsen met wat ruis in de vorm
+  function jitterGeo(base, amt, seed) {
+    const g = base.clone(); const p = g.attributes.position; const r2 = mulberry32(seed);
+    const map = new Map();
+    for (let i = 0; i < p.count; i++) {
+      const key = p.getX(i).toFixed(3) + ',' + p.getY(i).toFixed(3) + ',' + p.getZ(i).toFixed(3);
+      let f = map.get(key); if (f === undefined) { f = 1 + (r2() - 0.5) * amt; map.set(key, f); }
+      p.setXYZ(i, p.getX(i) * f, p.getY(i) * f, p.getZ(i) * f);
+    }
+    g.computeVertexNormals(); return g;
+  }
+  const ROCKS = [0, 1, 2, 3].map((k) => jitterGeo(GEO.rock, 0.35, 77 + k));
+  const rockColor = (base, mossTop = '#3f6fb0', glowSpots = '#ff7ae0') => {
+    const B = new THREE.Color(base), M = new THREE.Color(mossTop), S = new THREE.Color(glowSpots);
+    return { cf: (x, y, z, out) => { out.copy(B).lerp(M, sstep(0.2, 0.8, y) * 0.8); },
+      ef: (x, y, z, out) => { const s = Math.sin(x * 9 + z * 7) * Math.sin(y * 8 - x * 3); if (s > 0.82 && y > 0) out.copy(S).multiplyScalar(0.5); else out.setRGB(0, 0, 0); } };
+  };
+  /** rots (statisch) — geeft top-hoogte terug */
+  function addRock(x, z, sx, sy, sz, { y, color = '#2e2a5e', collide = false, rot } = {}) {
+    const gy = y ?? G(x, z);
+    addStatic(pick(ROCKS), { p: [x, gy + sy * 0.35, z], s: [sx, sy, sz], r: [0, rot ?? R(0, TAU), 0], ...rockColor(color) }, 'vcflat');
+    const top = gy + sy * 0.35 + sy * 0.85;
+    if (collide) box(x - sx * 0.7, gy - 1, z - sz * 0.7, x + sx * 0.7, top, z + sz * 0.7);
+    return top;
+  }
+
+  // ---- eigen spiraal-shader (kleine spiraalmotieven + reserve-poort) ----
+  function spiralMaterial(colA = 0xf2e6ff, colB = 0x9a6aff, opacity = 1, arms = 2) {
+    return new THREE.ShaderMaterial({
+      uniforms: { uTime: time, uA: { value: new THREE.Color(colA) }, uB: { value: new THREE.Color(colB) }, uO: { value: opacity } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: `varying vec2 vUv; uniform float uTime; uniform vec3 uA; uniform vec3 uB; uniform float uO;
+        void main(){
+          vec2 p = vUv * 2.0 - 1.0; float r = length(p); float a = atan(p.y, p.x);
+          float s = sin(a * ${arms.toFixed(1)} + log(r + 0.02) * 7.0 - uTime * 2.2);
+          float band = smoothstep(0.2, 1.0, s);
+          float fall = smoothstep(1.0, 0.7, r);
+          float core = exp(-r * r * 22.0) * 1.6;
+          float ring = exp(-pow((r - 0.9) * 12.0, 2.0)) * (0.7 + 0.3 * sin(a * 9.0 + uTime * 3.0));
+          float sp = pow(max(0.0, sin(a * 23.0 + r * 40.0 - uTime * 4.0)), 24.0) * fall;
+          vec3 c = mix(uB, uA, band * (1.0 - r * 0.5)) * band * fall * (0.35 + 0.9 * (1.0 - r)) + uA * core + uB * ring + uA * sp;
+          gl_FragColor = vec4(c * uO, 1.0);
+        }`,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    });
+  }
+
+  // =====================================================================
+  //  WATER: beekjes, vijvers, watervallen
+  // =====================================================================
+  const streams = [];
+  const frogs = [];
+  for (const S of STREAMS) {
+    const pts = S.pts.map((p) => new THREE.Vector3(p.x, p.s, p.z));
+    const s = has('createStream') ? safe('createStream ' + S.name, () => env.createStream(scene, { points: pts, width: S.width + 0.4, depth: 0.3, speed: S.name === 'B' ? 2.2 : 1.6 })) : null;
+    if (s) streams.push(s);
+  }
+  // vijvers: eigen mesh + mini-"stream"-object voor main (geluid/spetters)
+  const waterTex = canvasTex(256, 256, (g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#1f7fc8'); gr.addColorStop(0.5, '#3ad8ff'); gr.addColorStop(1, '#6a5cff');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(220,250,255,0.55)'; g.lineWidth = 2;
+    for (let k = 0; k < 40; k++) { g.beginPath(); const x = Math.random() * w, y = Math.random() * h, r = 6 + Math.random() * 22; g.ellipse(x, y, r, r * 0.5, 0, 0, TAU); g.stroke(); }
+    for (let k = 0; k < 120; k++) { g.fillStyle = 'rgba(255,255,255,' + Math.random() * 0.9 + ')'; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+  });
+  {
+    const pondMat = new THREE.MeshBasicMaterial({ map: waterTex, transparent: true, opacity: 0.85, color: 0x9fdfff, depthWrite: false });
+    const geos = [];
+    for (const p of PONDS) {
+      const g = new THREE.CircleGeometry(p.r + 0.5, 28); g.rotateX(-Math.PI / 2); g.translate(p.x, p.s + 0.03, p.z);
+      const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2, uv.getY(i) * 2);
+      geos.push(g);
+      const zero = new THREE.Vector3();
+      streams.push({
+        mesh: null, isPond: true, update() {},
+        isInside: (q) => Math.hypot(q.x - p.x, q.z - p.z) < p.r && q.y < p.s + 0.35,
+        flowDir: () => zero, distanceTo: (q) => Math.max(0, Math.hypot(q.x - p.x, q.z - p.z) - p.r),
+      });
+    }
+    const m = new THREE.Mesh(mergeGeometries(geos), pondMat); m.name = 'vijvers'; m.renderOrder = 2; root.add(m);
+  }
+
+  // watervallen: alle vallende sluiers in één mesh met geanimeerde textuur
+  const fallTex = canvasTex(64, 256, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    g.fillStyle = 'rgba(60,190,255,0.22)'; g.fillRect(0, 0, w, h);
+    for (let k = 0; k < 80; k++) {
+      const x = Math.random() * w, len = 20 + Math.random() * 90, y = Math.random() * h, a = 0.3 + Math.random() * 0.6;
+      for (const oy of [0, -h]) {
+        const gr = g.createLinearGradient(0, y + oy, 0, y + oy + len); gr.addColorStop(0, 'rgba(200,250,255,0)'); gr.addColorStop(0.5, `rgba(220,252,255,${a})`); gr.addColorStop(1, 'rgba(200,250,255,0)');
+        g.fillStyle = gr; g.fillRect(x, y + oy, 1.5 + Math.random() * 3, len);
+      }
+    }
+  });
+  const fallMat = new THREE.MeshBasicMaterial({ map: fallTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xa8ecff, side: THREE.DoubleSide });
+  const fallGeos = [];
+  const fallBases = [];   // voor spetters
+  /** waterval-sluier: bovenrand (x,yTop,z), valt naar yBot; yaw = richting waarin het water valt */
+  function addFall(x, z, yTop, yBot, width, yaw, lean = 0.6) {
+    const hgt = yTop - yBot, out = lean * Math.min(3, hgt * 0.25);
+    const g = new THREE.PlaneGeometry(width, hgt, 4, Math.max(2, Math.ceil(hgt / 1.5)));
+    const p = g.attributes.position, uv = g.attributes.uv;
+    for (let i = 0; i < p.count; i++) {
+      const v = (p.getY(i) + hgt / 2) / hgt;                 // 0 onder … 1 boven
+      p.setZ(i, (1 - v) * (1 - v) * out + Math.sin(p.getX(i) * 3 + v * 5) * 0.05);
+      p.setX(i, p.getX(i) * (1 + (1 - v) * 0.25));
+      uv.setXY(i, uv.getX(i) * width / 3, v * hgt / 4);
+    }
+    g.translate(0, hgt / 2, 0); g.rotateY(yaw); g.translate(x, yBot, z);
+    fallGeos.push(g);
+    fallBases.push({ pos: new THREE.Vector3(x + Math.sin(yaw) * out, yBot + 0.1, z + Math.cos(yaw) * out), w: width, t: 0 });
+  }
+
+  // ---- motieven van gloeiende spiraaltjes (één mesh) ----
+  const spiralGeos = [];
+  function addSpiralDecal(pos, size, normalYaw, tiltX = 0) {
+    const g = new THREE.PlaneGeometry(size, size); g.rotateX(tiltX); g.rotateY(normalYaw); g.translate(pos.x, pos.y, pos.z); spiralGeos.push(g);
+  }
+
+  // =====================================================================
+  //  Detail-instancing (gras, kiezels, paddenstoeltjes, varens, bladeren, bessen)
+  // =====================================================================
+  function scatter(n, { zA = Z_TOP - 8, zB = Z_BOT + 10, dA = -20, dB = 3, avoidWater = 0.3, avoidPath = 0, zFilter } = {}) {
+    const out = []; let guard = 0;
+    while (out.length < n && guard++ < n * 20) {
+      const z = R(zB, zA), side = rng() < 0.5 ? -1 : 1, hw = halfW(z);
+      const d = R(Math.max(dA, -hw), dB);
+      const x = pathX(z) + side * (hw + d);
+      if (zFilter && !zFilter(z)) continue;
+      if (avoidPath && Math.abs(x - pathX(z)) < avoidPath) continue;
+      const y = groundH(x, z); if (y == null) continue;
+      if (avoidWater >= 0 && waterAt(x, z, avoidWater)) continue;
+      if (Math.abs(z - CH0) < 1.2 || Math.abs(z - CH1) < 1.2) continue;
+      let onCliff = false; for (const c of CLIFFS) if (Math.abs(z - c.z) < 1) onCliff = true; if (onCliff) continue;
+      out.push(new THREE.Vector3(x, y, z));
+    }
+    return out;
+  }
+  function instanced(geo, mat, items, name) {
+    // per chunk splitsen zodat frustum culling werkt
+    const by = new Map();
+    for (const it of items) { const k = Math.floor((Z_TOP - it.p.z) / 24); if (!by.has(k)) by.set(k, []); by.get(k).push(it); }
+    for (const [k, list] of by) instancedOne(geo, mat, list, name + '#' + k);
+  }
+  function instancedOne(geo, mat, items, name) {
+    if (!items.length) return null;
+    const im = new THREE.InstancedMesh(geo, mat, items.length);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3();
+    items.forEach((t, i) => {
+      e.set(t.rx || 0, t.ry ?? 0, t.rz || 0); q.setFromEuler(e);
+      if (typeof t.s === 'number') s.setScalar(t.s); else s.copy(t.s);
+      m.compose(t.p, q, s); im.setMatrixAt(i, m);
+      if (t.c) im.setColorAt(i, t.c);
+    });
+    im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    im.computeBoundingSphere(); im.name = name; root.add(im);
+    let zMin = Infinity, zMax = -Infinity; for (const t of items) { zMin = Math.min(zMin, t.p.z); zMax = Math.max(zMax, t.p.z); }
+    lod.push({ o: im, zMin, zMax, dist: 60 });
+    return im;
+  }
+  const C = (h) => new THREE.Color(h);
+
+  // ---------- gras (violetblauw met gloeiende punten) ----------
+  {
+    const blades = [];
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * TAU + 0.3, h = 0.35 + (k % 3) * 0.12, lean = 0.12;
+      const g = new THREE.BufferGeometry();
+      const bx = Math.cos(a) * 0.05, bz = Math.sin(a) * 0.05, px = -Math.sin(a) * 0.035, pz = Math.cos(a) * 0.035;
+      g.setAttribute('position', new THREE.Float32BufferAttribute([bx - px, 0, bz - pz, bx + px, 0, bz + pz, bx + Math.cos(a) * lean, h, bz + Math.sin(a) * lean], 3));
+      g.computeVertexNormals(); blades.push(g);
+    }
+    const geo = mergeAll(blades.map((b) => prep(b, {
+      cf: (x, y, z, o) => o.set('#2a2f7a').lerp(_c2.set('#8a7aff'), sstep(0, 0.45, y)),
+      ef: (x, y, z, o) => o.set('#b89cff').multiplyScalar(sstep(0.25, 0.5, y) * 0.35),
+    })));
+    const items = scatter(4200, { dA: -18, dB: 2.5, avoidPath: 1.2 }).map((p) => ({
+      p, ry: R(0, TAU), s: R(0.8, 2.0), c: C(pick(['#ffffff', '#c8b8ff', '#9ad8ff', '#ffb8f0'])) }));
+    instanced(geo, MAT.vcds, items, 'gras');
+  }
+  // ---------- gloeiende kiezeltjes op en langs het pad ----------
+  {
+    const geo = new THREE.OctahedronGeometry(0.07, 0);
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const items = [];
+    for (let k = 0; k < 3200; k++) {
+      const z = R(Z_BOT + 10, Z_TOP - 10), off = (rng() < 0.6 ? R(-2.4, 2.4) : R(-halfW(z), halfW(z)));
+      const x = pathX(z) + off, y = groundH(x, z); if (y == null || waterAt(x, z, 0.1)) continue;
+      items.push({ p: new THREE.Vector3(x, y + 0.01, z), ry: R(0, TAU), rx: R(0, 3), s: R(0.3, 0.85),
+        c: C(pick(['#e8dcff', '#c6a8ff', '#ffffff', '#9fe8ff', '#ff9ae8', '#b48aff'])) });
+    }
+    instanced(geo, mat, items, 'kiezels');
+  }
+  // ---------- gespikkelde paddenstoeltjes (paars/roze/oranje/rood) ----------
+  const bankPts = [];
+  for (const S of STREAMS) {
+    for (let i = 0; i < S.pts.length - 1; i++) {
+      const a = S.pts[i], b = S.pts[i + 1];
+      for (let t = 0; t < 1; t += 0.2) {
+        const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz);
+        for (const sd of [-1, 1]) { const o = S.width * 0.5 + R(0.7, 1.9); bankPts.push(new THREE.Vector3(x + (-dz / L) * sd * o, 0, z + (dx / L) * sd * o)); }
+      }
+    }
+  }
+  for (const p of PONDS) for (let k = 0; k < 10; k++) { const a = R(0, TAU), o = p.r + R(0.7, 1.7); bankPts.push(new THREE.Vector3(p.x + Math.cos(a) * o, 0, p.z + Math.sin(a) * o)); }
+  {
+    const stemG = prep(GEO.cylLo, { p: [0, 0.5, 0], s: [0.08, 1, 0.08], c: '#e8ddff', e: '#6a4aa0', ei: 0.4 });
+    const capPts = [new THREE.Vector2(0.1, 0), new THREE.Vector2(0.48, 0.04), new THREE.Vector2(0.3, 0.34), new THREE.Vector2(0, 0.42)];
+    const capG = prep(new THREE.LatheGeometry(capPts, 8), {
+      p: [0, 0.92, 0],
+      cf: (x, y, z, o) => { const sp = Math.sin(x * 26) * Math.sin(z * 26) * Math.sin(y * 30 + 1); o.setRGB(1, 1, 1); if (sp > 0.45 && y > 0.12) o.setRGB(2.5, 2.5, 2.5); },
+    });
+    const items = [];
+    const cols = ['#b04aff', '#ff4ad0', '#ff8a2a', '#ff3a4a', '#7a5cff', '#ff6ad5', '#ffb03a'];
+    const place = (x, z, s) => {
+      const y = groundH(x, z); if (y == null || waterAt(x, z, 0.6)) return;
+      items.push({ p: new THREE.Vector3(x, y, z), ry: R(0, TAU), rx: R(-0.15, 0.15), rz: R(-0.15, 0.15), s: new THREE.Vector3(s, s * R(0.8, 1.4), s), c: C(pick(cols)) });
+    };
+    for (const b of bankPts) { if (rng() < 0.45) continue; const n = 1 + (rng() * 4 | 0); for (let k = 0; k < n; k++) place(b.x + R(-0.8, 0.8), b.z + R(-0.8, 0.8), R(0.3, 1.1)); }
+    for (const p of scatter(170, { dA: -6, dB: 3, zFilter: (z) => grottoF(z) < 0.3 })) { const n = 3 + (rng() * 5 | 0); for (let k = 0; k < n; k++) place(p.x + R(-1.2, 1.2), p.z + R(-1.2, 1.2), R(0.3, 1.5)); }
+    instanced(stemG, MAT.vc, items, 'paddenstoeltjes-steel');
+    instanced(capG, makeVCMat({ selfGlow: 0.85 }), items, 'paddenstoeltjes-hoed');
+  }
+  // ---------- violette varens (onderbegroeiing) ----------
+  {
+    const fr = [];
+    for (let k = 0; k < 7; k++) {
+      const a = (k / 7) * TAU, L = 1.0 + (k % 2) * 0.25;
+      const g = new THREE.PlaneGeometry(0.28, L, 1, 4); const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) { const v = (p.getY(i) + L / 2) / L; p.setX(i, p.getX(i) * Math.sin(v * Math.PI) * 1.4); p.setZ(i, v * v * 0.55); p.setY(i, v * L * 0.55); }
+      g.rotateX(-0.2); g.rotateY(a); fr.push(g);
+    }
+    const geo = mergeAll(fr.map((g) => prep(g, {
+      cf: (x, y, z, o) => o.set('#2a2470').lerp(_c2.set('#7a5aff'), sstep(0, 0.6, Math.hypot(x, z))),
+      ef: (x, y, z, o) => o.set('#5a3aff').multiplyScalar(0.12 * sstep(0.4, 0.8, Math.hypot(x, z))),
+    })));
+    const items = scatter(1100, { dA: -5, dB: 5, avoidWater: 0.6 }).map((p) => ({ p, ry: R(0, TAU), s: R(0.9, 2.6), c: C(pick(['#ffffff', '#b8a8ff', '#8ab8ff', '#e0a8ff'])) }));
+    instanced(geo, MAT.vcds, items, 'varens');
+  }
+  // ---------- neon bladeren (groen/oranje/rood/geel) ----------
+  {
+    const lv = [];
+    for (let k = 0; k < 5; k++) {
+      const g = new THREE.CircleGeometry(0.5, 6); const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) { p.setX(i, p.getX(i) * 0.45); p.setY(i, p.getY(i) + 0.5); p.setZ(i, Math.pow(p.getY(i), 2) * 0.25); }
+      g.rotateX(-0.6 - (k % 2) * 0.3); g.rotateY((k / 5) * TAU + 0.4); lv.push(g);
+    }
+    const geo = mergeAll(lv.map((g) => prep(g, { cf: (x, y, z, o) => o.setRGB(0.6, 0.6, 0.6).lerp(_c2.setRGB(1, 1, 1), sstep(0, 0.6, y)) })));
+    const items = scatter(650, { dA: -1, dB: 6, avoidWater: 0.5, zFilter: (z) => grottoF(z) < 0.5 }).map((p) => {
+      p.y += rng() < 0.35 ? R(0.5, 3) : 0;
+      return { p, ry: R(0, TAU), rx: R(-0.3, 0.3), s: R(0.6, 1.8), c: C(pick(['#3dff6a', '#7dff3a', '#ff8a1a', '#ff3a3a', '#ffe14a', '#ff5ab0', '#3ad8ff'])) };
+    });
+    instanced(geo, makeVCMat({ side: THREE.DoubleSide, selfGlow: 0.6 }), items, 'neonbladeren');
+  }
+  // ---------- gloeiende bessen/knopjes in trosjes ----------
+  {
+    const geo = new THREE.IcosahedronGeometry(0.09, 0);
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const items = [];
+    for (const p of scatter(260, { dA: 0, dB: 7, avoidWater: 0 })) {
+      const hy = R(0.6, 4.5), c = C(pick(['#c86aff', '#ff6ad5', '#9a5cff', '#ffffff', '#ff9ae8']));
+      for (let k = 0; k < 6; k++) items.push({ p: new THREE.Vector3(p.x + R(-0.4, 0.4), p.y + hy + R(-0.3, 0.3), p.z + R(-0.4, 0.4)), s: R(0.6, 1.4), c });
+    }
+    instanced(geo, mat, items, 'bessen');
+  }
+
+  // =====================================================================
+  //  GROTE PLANTEN EN BOMEN LANGS DE RANDEN (env-props, gebakken)
+  // =====================================================================
+  const treeCols = [0x4a2fa0, 0x6a3fd0, 0x3a2a8a, 0x5a2a9a, 0x2f4fa0];
+  const mushCols = [0xb04aff, 0xff4ad0, 0xff8a2a, 0xff3a4a, 0x7a5cff, 0x5fd8ff];
+  const flowerCols = [0xff6ad5, 0x7a4cff, 0x5fd8ff, 0xffb03a, 0xff4a8a];
+  function sideX(z, side, d) { return pathX(z) + side * (halfW(z) + d); }
+  // laag 1: struiken, varens, bloemen pal langs de rand
+  for (let z = Z_TOP - 8; z > Z_BOT + 8; z -= R(3.2, 4.4)) {
+    for (const side of [-1, 1]) {
+      const d = R(0.2, 3), x = sideX(z, side, d);
+      if (groundH(x, z) == null || waterAt(x, z, 0.8)) continue;
+      const g = grottoF(z), roll = rng();
+      if (g > 0.5) { envProp('Crystal', { size: R(1.2, 3.2), color: pick([0xb04aff, 0x5fd8ff, 0xff6ad5, 0x8a7aff]) }, x, z, { tilt: 0.5 }); continue; }
+      if (roll < 0.35 && has('createBush')) envProp('Bush', { size: R(1.2, 2.6), color: pick([0x3aff7a, 0xff8a1a, 0xff3a4a, 0xffe14a, 0x4a3ab0, 0x5a2a9a]) }, x, z);
+      else if (roll < 0.6) envProp('Fern', { size: R(1.5, 3.5), color: pick([0x3a2a9a, 0x2f3f9a, 0x5a3ab0]) }, x, z);
+      else if (roll < 0.8) envProp('Flower', { size: R(1.4, 3.5), color: pick(flowerCols) }, x, z);
+      else envProp('Mushroom', { height: R(1.5, 3.5), capRadius: R(0.8, 1.6), color: pick(mushCols), glow: 0.9 }, x, z);
+    }
+  }
+  // laag 2: reuzenpaddenstoelen en reuzenbloemen
+  for (let z = Z_TOP - 6; z > Z_BOT + 8; z -= R(5, 7.5)) {
+    for (const side of [-1, 1]) {
+      const d = R(1.5, 7), x = sideX(z, side, d);
+      if (groundH(x, z) == null) continue;
+      const g = grottoF(z);
+      if (g > 0.5) { envProp('Crystal', { size: R(3, 6), color: pick([0xb04aff, 0x5fd8ff, 0xff6ad5]) }, x, z, { tilt: 0.6, sink: 0.3 }); continue; }
+      if (rng() < 0.55) envProp('Mushroom', { height: R(4, 11), capRadius: R(2, 4.5), color: pick(mushCols), glow: 0.9 }, x, z);
+      else envProp('Flower', { size: R(3, 6.5), color: pick(flowerCols) }, x, z);
+    }
+  }
+  // laag 3: hoge donkere bomen die het pad omlijsten
+  for (let z = Z_TOP - 4; z > Z_BOT + 14; z -= R(11, 15)) {
+    for (const side of [-1, 1]) {
+      const d = R(4, 13), x = sideX(z, side, d);
+      if (groundH(x, z) == null) continue;
+      if (grottoF(z) > 0.3) continue;
+      envProp('Tree', { height: R(20, 32), trunkRadius: R(1.0, 2.0), canopyColor: pick(treeCols) }, x, z, { sink: 0.4 });
+    }
+  }
+  // extra: zeer hoge silhouet-stammen (eigen geometrie) verder weg
+  {
+    const B = new THREE.Color('#130d30'), T = new THREE.Color('#2a1f5a'), V = new THREE.Color('#7a4cff');
+    for (let z = Z_TOP - 2; z > Z_BOT + 4; z -= R(5, 8)) {
+      for (const side of [-1, 1]) {
+        const x = sideX(z, side, R(12, 30)), y = G(x, z), h = R(30, 48), r = R(0.8, 1.8);
+        addStatic(GEO.cylLo, { p: [x, y + h / 2 - 1, z], s: [r, h, r], r: [R(-0.05, 0.05), R(0, 3), R(-0.05, 0.05)],
+          cf: (px, py, pz, o) => o.copy(B).lerp(T, py + 0.5), ef: (px, py, pz, o) => { if (Math.sin(py * 40 + px * 3) > 0.96) o.copy(V).multiplyScalar(0.6); else o.setRGB(0, 0, 0); } });
+        if (rng() < 0.5) for (let k = 0; k < 3; k++) addStatic(GEO.sphereLo, { p: [x + R(-2, 2), y + R(6, h * 0.8), z + R(-2, 2)], s: R(0.15, 0.3), c: '#000000', e: pick(['#c86aff', '#ff6ad5', '#8a7aff']), ei: 1.3 });
+      }
+    }
+  }
+
+  // =====================================================================
+  //  (1) OPEN PLEK — kristal-kampvuur, intro
+  // =====================================================================
+  const introSpot = { position: new THREE.Vector3(0, G(0, 0), 0), yaw: Math.PI };
+  const spawn = new THREE.Vector3(0, G(0, -3.5), -3.5);
+  const lights = [];
+  {
+    const fx = 0, fz = 5.6, fy = G(fx, fz);
+    for (let k = 0; k < 9; k++) { const a = (k / 9) * TAU; addRock(fx + Math.cos(a) * 1.25, fz + Math.sin(a) * 1.25, 0.32, 0.25, 0.32, { color: '#3a3070' }); }
+    if (!envProp('Crystal', { size: 1.3, color: 0xff6ad5 }, fx, fz, { y: fy, rotY: 0.3 })) addStatic(GEO.cone, { p: [fx, fy + 0.7, fz], s: [0.4, 1.4, 0.4], c: '#ff6ad5', e: '#ff6ad5' });
+    envProp('Crystal', { size: 0.9, color: 0x5fd8ff }, fx + 0.35, fz - 0.2, { y: fy, rotY: 1.9 });
+    envProp('Crystal', { size: 0.8, color: 0xb04aff }, fx - 0.4, fz + 0.15, { y: fy, rotY: 4 });
+    cyl(fx, fz, 1.1, fy - 1, fy + 0.6);
+    const L = new THREE.PointLight(0xff8ae8, 22, 22, 1.6); L.position.set(fx, fy + 1.6, fz); root.add(L);
+    lights.push({ l: L, base: 22, f: 3.1 });
+    // boomstam-bankjes rond het vuur
+    for (const [a, len] of [[0.9, 2.6], [2.4, 2.2], [-0.8, 2.4]]) {
+      const x = fx + Math.cos(a) * 3.2, z = fz + Math.sin(a) * 3.2;
+      const r = envProp('Log', { length: len, radius: 0.32 }, x, z, { rotY: -a + Math.PI / 2 });
+      if (r) box(r.box.min.x + 0.15, r.box.min.y, r.box.min.z + 0.15, r.box.max.x - 0.15, fy + 0.6, r.box.max.z - 0.15);
+    }
+    // staande stenen met spiraalmotief rond de open plek
+    for (const [a, rr] of [[2.2, 11], [0.9, 12], [-0.6, 11.5], [3.6, 12]]) {
+      const x = Math.cos(a) * rr, z = Math.sin(a) * rr + 3, y = G(x, z);
+      const yaw = Math.atan2(-x, -(z - 3));
+      addStatic(pick(ROCKS), { p: [x, y + 1.3, z], s: [0.9, 2.2, 0.7], r: [0, yaw, 0], ...rockColor('#3a3478', '#4a5ab0') }, 'vcflat');
+      cyl(x, z, 0.9, y - 1, y + 3.2);
+      addSpiralDecal(new THREE.Vector3(x + Math.sin(yaw) * 0.78, y + 1.9, z + Math.cos(yaw) * 0.78), 1.2, yaw);
+    }
+    // enorme paddenstoelen die over de open plek hangen (steel = botsing)
+    for (const [ox, z, h, cr, col] of [[-11, -6, 9, 4.5, 0xb04aff], [12, 6, 11, 5, 0xff4ad0], [9, -14, 7, 3.2, 0xff8a2a]]) {
+      const x = pathX(z) + ox;
+      const r = envProp('Mushroom', { height: h, capRadius: cr, color: col, glow: 0.9 }, x, z);
+      if (r) cyl(x, z, Math.max(0.5, cr * 0.18), G(x, z) - 1, G(x, z) + h * 0.8);
+    }
+  }
+
+  // =====================================================================
+  //  (2) BEEK A met waterval, stapstenen en vijver
+  // =====================================================================
+  const SA = STREAMS[0];
+  {
+    const p0 = SA.pts[0], p1 = SA.pts[1];
+    const yaw = Math.atan2(p1.x - p0.x, p1.z - p0.z);
+    const wx = p0.x - Math.sin(yaw) * 1.4, wz = p0.z - Math.cos(yaw) * 1.4, wy = G(p0.x, p0.z);
+    // rotswand achter de waterval
+    for (let k = 0; k < 7; k++) addRock(wx - Math.sin(yaw) * 2 + Math.cos(yaw) * (k - 3) * 1.3, wz - Math.cos(yaw) * 2 - Math.sin(yaw) * (k - 3) * 1.3, R(1.6, 2.6), R(3, 5), R(1.4, 2.2), { y: wy + (k % 2) * 2.2 - 0.5, color: '#2a2860' });
+    addRock(wx + Math.cos(yaw) * 2.4, wz - Math.sin(yaw) * 2.4, 1.8, 5.5, 1.8, { y: wy - 0.5 });
+    addRock(wx - Math.cos(yaw) * 2.4, wz + Math.sin(yaw) * 2.4, 1.8, 5, 1.8, { y: wy - 0.5 });
+    addFall(wx, wz, wy + 7.2, p0.s - 0.05, 2.6, yaw, 0.5);
+    // stapstenen waar het pad de beek kruist
+    const stones = [];
+    for (let z = -35; z > -49; z -= 0.25) {
+      const x = pathX(z) + 0.3 * Math.sin(z * 1.3);
+      const r = streamDist(SA, x, z);
+      if (r.d < SA.width * 0.5 + 0.4 && (!stones.length || stones[stones.length - 1].z - z > 1.55)) stones.push({ x, z, s: r.s });
+    }
+    for (const st of stones) {
+      const top = st.s + 0.4;
+      addStatic(GEO.cyl, { p: [st.x, top - 0.4, st.z], s: [0.72, 0.8, 0.66], r: [0, R(0, 3), 0], ...rockColor('#4a4690', '#5a8ad0', '#5fd8ff') }, 'vcflat');
+      box(st.x - 0.6, top - 1.2, st.z - 0.55, st.x + 0.6, top, st.z + 0.55);
+      st.top = top;
+    }
+    SA.stones = stones;
+    // vijver met lelieblaadjes en lotus
+    const pd = PONDS[0];
+    for (let k = 0; k < 9; k++) {
+      const a = R(0, TAU), rr = R(0.6, pd.r - 0.6), x = pd.x + Math.cos(a) * rr, z = pd.z + Math.sin(a) * rr;
+      addStatic(GEO.cyl, { p: [x, pd.s + 0.06, z], s: [R(0.5, 0.9), 0.04, R(0.5, 0.9)], c: '#2fa06a', e: '#0f4a3a', ei: 0.4 });
+      if (rng() < 0.5) addStatic(GEO.cone, { p: [x + 0.15, pd.s + 0.25, z], s: [0.22, 0.35, 0.22], c: '#ffb8f0', e: '#ff6ad5', ei: 0.8 }, 'vcflat');
+    }
+    // mossige rotsen aan de oevers
+    for (let k = 0; k < 14; k++) { const b = pick(bankPts.slice(0, 70)); addRock(b.x, b.z, R(0.4, 1), R(0.3, 0.8), R(0.4, 1), { color: '#2c3a78' }); }
+    // riet met gloeiende pluimen
+    for (let k = 0; k < 70; k++) {
+      const b = pick(bankPts); const y = groundH(b.x, b.z); if (y == null) continue;
+      const h = R(0.8, 2.2);
+      addStatic(GEO.cylLo, { p: [b.x, y + h / 2, b.z], s: [0.03, h, 0.03], r: [R(-0.2, 0.2), 0, R(-0.2, 0.2)], c: '#3a6a8a' });
+      addStatic(GEO.cylLo, { p: [b.x, y + h + 0.12, b.z], s: [0.07, 0.3, 0.07], c: '#2a1a2a', e: pick(['#ff8a2a', '#ff6ad5', '#fff3a0']), ei: 0.5 });
+    }
+  }
+
+  // =====================================================================
+  //  (3) STAMMEN EN WORTELBOGEN (y 0 → 2), beek B ernaast met cascades
+  // =====================================================================
+  const BARK = new THREE.Color('#3a2850'), MOSS = new THREE.Color('#2f5a9a'), BGLOW = new THREE.Color('#7a5aff');
+  const barkCol = { cf: (x, y, z, o) => o.copy(BARK).lerp(MOSS, sstep(0.1, 0.9, y)),
+    ef: (x, y, z, o) => { if (Math.sin(x * 5 + z * 3) * Math.sin(z * 4.7) > 0.7) o.copy(BGLOW).multiplyScalar(0.55); else o.setRGB(0, 0, 0); } };
+  function addLog(z, radius = 0.55) {
+    const len = (halfW(z) + 3) * 2, cx = pathX(z), y = G(cx, z);
+    let topY;
+    const r = envProp('Log', { length: len, radius }, cx, z, { rotY: 0, y: y - 0.06 });
+    if (r) topY = y - 0.06 + (r.ud.height ?? radius * 1.9) * r.scale - 0.06;
+    else { addStatic(GEO.cyl, { p: [cx, y + radius - 0.05, z], s: [radius, len, radius], r: [0, 0, Math.PI / 2], ...barkCol }); topY = y + radius * 2 - 0.05; }
+    box(cx - len / 2, y - 1, z - radius * 0.85, cx + len / 2, topY, z + radius * 0.85);
+    return topY;
+  }
+  function addRootHurdle(z) {
+    const hw = halfW(z) + 2.5, cx = pathX(z), pts = [];
+    for (let i = 0; i <= 12; i++) {
+      const x = cx - hw + (i / 12) * hw * 2, zz = z + Math.sin(i * 1.3) * 0.35;
+      pts.push(new THREE.Vector3(x, Math.max(G(x, zz), baseY(zz)) + 0.42 + 0.06 * Math.sin(i * 2.1), zz));
+    }
+    const curve = new THREE.CatmullRomCurve3(pts);
+    addStatic(new THREE.TubeGeometry(curve, 40, 0.42, 7, false), { ...barkCol });
+    for (let i = 0; i < 12; i++) {
+      const a = pts[i], b = pts[i + 1];
+      box(Math.min(a.x, b.x), Math.min(a.y, b.y) - 1.4, Math.min(a.z, b.z) - 0.38, Math.max(a.x, b.x), Math.max(a.y, b.y) + 0.36, Math.max(a.z, b.z) + 0.38);
+    }
+    // gloeiende zwammetjes op de wortel
+    for (let k = 0; k < 6; k++) { const p = curve.getPoint(R(0.1, 0.9)); addStatic(GEO.sphereLo, { p: [p.x, p.y + 0.36, p.z], s: [0.22, 0.07, 0.18], c: '#000000', e: pick(['#5fd8ff', '#ff6ad5', '#c86aff']), ei: 0.9 }); }
+  }
+  function addRootArch(z, span = 6.5, height = 5.8) {
+    const cx = pathX(z), y0 = G(cx, z);
+    const mk = (o, hgt, wob) => new THREE.CatmullRomCurve3([
+      new THREE.Vector3(cx - span - 0.8, y0 - 0.6, z + wob), new THREE.Vector3(cx - span, y0 + hgt * 0.45, z - wob),
+      new THREE.Vector3(cx - span * 0.5, y0 + hgt * 0.92, z + wob * 0.5), new THREE.Vector3(cx + o, y0 + hgt, z),
+      new THREE.Vector3(cx + span * 0.5, y0 + hgt * 0.9, z - wob), new THREE.Vector3(cx + span, y0 + hgt * 0.4, z + wob),
+      new THREE.Vector3(cx + span + 0.8, y0 - 0.6, z - wob)]);
+    addStatic(new THREE.TubeGeometry(mk(0, height, 0.4), 48, 0.62, 8, false), barkCol);
+    addStatic(new THREE.TubeGeometry(mk(0.6, height * 0.88, -0.5), 48, 0.3, 6, false), barkCol);
+    cyl(cx - span - 0.3, z, 0.9, y0 - 2, y0 + height * 0.5);
+    cyl(cx + span + 0.3, z, 0.9, y0 - 2, y0 + height * 0.5);
+    // hangende ranken met gloeiende knopjes
+    for (let k = 0; k < 10; k++) {
+      const t = R(0.2, 0.8), px = cx - span + t * span * 2, py = y0 + height * (1 - Math.pow(2 * t - 1, 2)) * 0.95;
+      const len = R(0.8, 2.4);
+      addStatic(GEO.cylLo, { p: [px, py - len / 2, z + R(-0.3, 0.3)], s: [0.025, len, 0.025], c: '#4a6a9a' });
+      addStatic(GEO.sphereLo, { p: [px, py - len, z], s: 0.12, c: '#000000', e: pick(['#c86aff', '#ff6ad5', '#5fd8ff']), ei: 1.4 });
+    }
+  }
+  const logTops = {};
+  logTops[-66] = addLog(-66, 0.55);
+  addRootHurdle(-72);
+  addRootArch(-76.5);
+  logTops[-82] = addLog(-82, 0.6);
+  addRootHurdle(-89);
+  addRootArch(-93);
+  logTops[-97] = addLog(-97, 0.5);
+  // rotsstapel met beloning (links van het pad): twee treden van ~1.2 m
+  const pileZ = -85.5, pileX = pathX(pileZ) - 6.0, pileG = G(pileX, pileZ);
+  addRock(pileX + 1.3, pileZ + 0.4, 1.1, 1.0, 1.1, { y: pileG - 0.1, collide: false, color: '#352f70' });
+  box(pileX + 0.5, pileG - 1, pileZ - 0.4, pileX + 2.1, pileG + 1.15, pileZ + 1.2);
+  addRock(pileX - 0.5, pileZ - 0.6, 1.0, 2.0, 1.0, { y: pileG - 0.1, collide: false, color: '#2f2a68' });
+  const pileTop = pileG + 2.3;
+  box(pileX - 1.2, pileG - 1, pileZ - 1.3, pileX + 0.2, pileTop, pileZ + 0.1);
+  // cascades in beek B (kleine valletjes over mossige rotsen)
+  {
+    const S = STREAMS[1];
+    for (const i of [2, 4, 6]) {
+      const a = S.pts[i], b = S.pts[i + 1];
+      const x = (a.x + b.x) / 2, z = (a.z + b.z) / 2, yaw = Math.atan2(b.x - a.x, b.z - a.z);
+      const s = streamDist(S, x, z).s;
+      addFall(x, z, s + 0.5, s - 0.02, S.width * 0.9, yaw, 0.4);
+      for (const sd of [-1, 1]) addRock(x + Math.cos(yaw) * sd * (S.width * 0.65), z - Math.sin(yaw) * sd * (S.width * 0.65), 0.8, 0.8, 0.8, { y: s - 0.3, color: '#2f3f80' });
+      addStatic(GEO.cyl, { p: [x - Math.sin(yaw) * 0.25, s + 0.2, z - Math.cos(yaw) * 0.25], s: [S.width * 0.5, 0.6, 0.35], r: [0, yaw + Math.PI / 2, 0], order: 'YXZ', ...rockColor('#2a4a8a', '#3a8aa0', '#5fd8ff') }, 'vcflat');
+    }
+  }
+
+  // =====================================================================
+  //  (4) PADDENSTOELTRAP: hoeden 3,4,5,6,7 → richel 8
+  // =====================================================================
+  const capProfile = (r) => [new THREE.Vector2(0, 0.46), new THREE.Vector2(r * 0.55, 0.44), new THREE.Vector2(r * 0.82, 0.36),
+    new THREE.Vector2(r * 0.98, 0.18), new THREE.Vector2(r, 0.04), new THREE.Vector2(r * 0.7, -0.02), new THREE.Vector2(0.2, 0)].reverse();
+  const capTops = [];
+  function addCap(x, z, top, r, col) {
+    const gy = G(x, z), stemH = top - 0.42 - gy;
+    const C1 = new THREE.Color(col), Cw = new THREE.Color('#ffffff'), ST = new THREE.Color('#d8ccff'), ST2 = new THREE.Color('#8a7ad0'), SE = new THREE.Color('#5a4aa0');
+    addStatic(GEO.cyl, { p: [x, gy + stemH / 2, z], s: [0.42, stemH + 0.2, 0.42], r: [0, 0, R(-0.04, 0.04)],
+      cf: (px, py, pz, o) => o.copy(ST).lerp(ST2, py + 0.5), ef: (px, py, pz, o) => o.copy(SE).multiplyScalar(0.25 + 0.3 * Math.max(0, Math.sin(py * 12))) });
+    const spot = (px, py, pz) => Math.sin(px * 3.1 + 1) * Math.sin(pz * 3.3) > 0.55 && py > 0.25;
+    addStatic(new THREE.LatheGeometry(capProfile(r), 18), { p: [x, top - 0.46, z],
+      cf: (px, py, pz, o) => o.copy(spot(px, py, pz) ? Cw : C1),
+      ef: (px, py, pz, o) => { const s = spot(px, py, pz); o.copy(s ? Cw : C1).multiplyScalar(s ? 0.5 : (py < 0.05 ? 0.9 : 0.32)); } });
+    for (let k = 0; k < 7; k++) { // witte stippen
+      const a = k * 2.4 + R(0, 0.5), rr = k === 0 ? 0 : r * R(0.3, 0.72), py = top - 0.46 + 0.46 - 0.12 * (rr / r) ** 2 * 3;
+      addStatic(GEO.sphereLo, { p: [x + Math.cos(a) * rr, Math.min(top + 0.01, py), z + Math.sin(a) * rr], s: [r * 0.13, 0.05, r * 0.13], c: '#ffffff', e: '#ffffff', ei: 0.45 });
+    }
+    box(x - r * 0.72, top - 0.55, z - r * 0.72, x + r * 0.72, top, z + r * 0.72);
+    cyl(x, z, 0.45, gy - 1, top - 0.55);
+    capTops.push({ x, z, top, r });
+    for (let k = 0; k < 4; k++) { const a = R(0, TAU); addStatic(GEO.sphereLo, { p: [x + Math.cos(a) * 0.65, gy + 0.12, z + Math.sin(a) * 0.65], s: [0.3, 0.2, 0.3], c: col, e: col, ei: 0.5 }); }
+  }
+  const STAIR = [[2.6, -109, 3.0, 1.55, '#ff4ad0'], [-1.6, -112.6, 4.0, 1.5, '#b04aff'], [2.2, -116.2, 5.0, 1.5, '#ff8a2a'],
+    [-2.0, -119.8, 6.0, 1.5, '#5fd8ff'], [0.9, -123.4, 7.0, 1.5, '#ff3a4a']];
+  for (const [ox, z, top, r, col] of STAIR) addCap(pathX(z) + ox, z, top, r, col);
+  // extra hoge hoed op de richel (verstopt bolletje)
+  const bonusCap = [pathX(-131) - 5.2, -131, 9.25];
+  addCap(bonusCap[0], bonusCap[1], bonusCap[2], 1.35, '#ffe14a');
+  // rotswand van de trede
+  function cliffFace(zc, y0, y1, colTop = '#4a5ab0') {
+    for (let x = -24; x <= 24; x += R(2.2, 3.2)) {
+      const zz = zc + R(-0.2, 0.3), cx = pathX(zc) + x, hh = y1 - y0;
+      addStatic(pick(ROCKS), { p: [cx, y0 + hh * 0.42, zz + 0.3], s: [R(1.4, 2.2), hh * 0.6, R(0.9, 1.3)], r: [0, R(0, TAU), 0], ...rockColor('#2c2662', colTop) }, 'vcflat');
+    }
+  }
+  cliffFace(-126.5, 2, 8);
+  // waterval van beek B uit de rotswand
+  addFall(STREAMS[1].pts[0].x, -126.2, 8.4, STREAMS[1].pts[0].s - 0.03, 2.4, 0, 0.35);
+
+  // =====================================================================
+  //  (4b) RICHEL y=8 met beek C → waterval de kloof in
+  // =====================================================================
+  {
+    const S = STREAMS[2], pl = S.pts[S.pts.length - 2], p0 = S.pts[0];
+    addFall(pl.x + 0.1, CH0 - 0.2, 7.9, -16, 3.2, Math.PI, 0.9);
+    addFall(p0.x - 1.4, p0.z + 0.6, 13.0, 7.85, 2.2, 0.9, 0.5);  // bron uit de heuvel
+    for (let k = 0; k < 5; k++) addRock(p0.x - 2.8 + R(-1, 1), p0.z + R(-2, 2), R(1.4, 2.2), R(2.5, 4), 1.6, { y: 7.5, color: '#2a2860' });
+  }
+
+  // =====================================================================
+  //  (5) DE KLOOF — drijvende bladplatforms, mist en licht van beneden
+  // =====================================================================
+  const platforms = [];
+  {
+    const VEIN = new THREE.Color('#c8ffef'), LEAF = new THREE.Color('#2fb07a'), UNDER = new THREE.Color('#1f6a8a'), VG = new THREE.Color('#3ff0d0');
+    const parts = [];
+    parts.push(prep(new THREE.CylinderGeometry(1.75, 1.45, 0.26, 16, 1), {
+      p: [0, -0.13, 0],
+      cf: (x, y, z, o) => { const a = Math.atan2(z, x), r = Math.hypot(x, z); const vein = Math.abs(Math.sin(a * 4)) < 0.12 || r < 0.15; o.copy(vein ? VEIN : LEAF); if (y < -0.05) o.lerp(UNDER, 0.7); },
+      ef: (x, y, z, o) => { const a = Math.atan2(z, x), r = Math.hypot(x, z); o.setRGB(0, 0, 0); if (Math.abs(Math.sin(a * 4)) < 0.12) o.copy(VG).multiplyScalar(0.9); if (r > 1.62 && y > -0.02) o.copy(VG).multiplyScalar(0.6); },
+    }));
+    parts.push(prep(GEO.cone, { p: [0, -0.12, 2.0], s: [0.6, 0.9, 0.18], r: [Math.PI / 2, 0, 0], c: '#2fb07a', e: '#1fa07a', ei: 0.2 }));
+    parts.push(prep(GEO.cylLo, { p: [0, -0.9, 0], s: [0.07, 1.6, 0.07], r: [0.3, 0, 0.2], c: '#2f7a5a' }));
+    for (let k = 0; k < 4; k++) parts.push(prep(GEO.sphereLo, { p: [Math.cos(k * 1.7) * 1.1, 0.06, Math.sin(k * 1.7) * 1.1], s: 0.1, c: '#000000', e: '#bffcff', ei: 1.4 }));
+    const leafGeo = mergeAll(parts);
+    const defs = [
+      { z: -145.6, ox: 0, ax: 3.0, ay: 0, per: 5.2, ph: 0 },
+      { z: -150.4, ox: -0.5, ax: 0, ay: 1.0, per: 4.2, ph: 1.2 },
+      { z: -155.2, ox: 0.5, ax: 3.4, ay: 0, per: 6.0, ph: Math.PI },
+      { z: -160.0, ox: 0, ax: 0, ay: 0, per: 1, ph: 0, rot: true },
+      { z: -164.8, ox: -0.4, ax: 0, ay: 1.0, per: 4.6, ph: 2.4 },
+    ];
+    for (const d of defs) {
+      const mesh = new THREE.Mesh(leafGeo, MAT.vc);
+      mesh.castShadow = true; mesh.receiveShadow = true;
+      const base = new THREE.Vector3(pathX(d.z) + d.ox, 8.0, d.z);
+      mesh.position.copy(base); root.add(mesh);
+      const col = box(base.x - 1.6, 7.6, base.z - 1.6, base.x + 1.6, 8.0, base.z + 1.6);
+      col.vel = new THREE.Vector3();
+      platforms.push({ mesh, base, col, d, prev: base.clone() });
+    }
+    // mistlagen in de diepte
+    const mistTex = canvasTex(256, 256, (g, w, h) => {
+      g.clearRect(0, 0, w, h);
+      for (let k = 0; k < 60; k++) { const x = Math.random() * w, y = Math.random() * h, r = 20 + Math.random() * 60;
+        const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,0.22)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = gr; for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) g.fillRect(x - r + dx, y - r + dy, r * 2, r * 2); }
+    });
+    const mg = [];
+    for (const y of [-6, -10, -16]) {
+      const g = new THREE.PlaneGeometry(60, 30); g.rotateX(-Math.PI / 2); g.translate(pathX(-155), y, -155);
+      const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2 + y, uv.getY(i) + y * 0.3);
+      mg.push(g);
+    }
+    const chasmMist = new THREE.Mesh(mergeGeometries(mg), new THREE.MeshBasicMaterial({ map: mistTex, color: 0xb08aff, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    chasmMist.name = 'kloofmist'; root.add(chasmMist);
+    updaters.push((dt) => { mistTex.offset.x += dt * 0.01; mistTex.offset.y += dt * 0.006; });
+    const L = new THREE.PointLight(0x9a6aff, 60, 45, 1.3); L.position.set(pathX(-155), -4, -155); root.add(L);
+    lights.push({ l: L, base: 60, f: 0.7 });
+    // reuzenbloemen en kristallen uit de diepte, ranken langs de wanden
+    for (let k = 0; k < 7; k++) {
+      const z = R(-146, -164), x = pathX(z) + R(-8, 8);
+      envProp('Flower', { size: R(6, 10), color: pick(flowerCols) }, x, z, { y: -26 });
+    }
+    for (const zc of [CH0, CH1]) {
+      const toward = zc === CH0 ? -1 : 1;
+      for (let x = -12; x <= 12; x += R(2, 3.5)) {
+        const cx = pathX(zc) + x;
+        if (rng() < 0.6) envProp('Crystal', { size: R(1, 2.5), color: pick([0x5fd8ff, 0xb04aff, 0xff6ad5]) }, cx, zc + toward * 0.6, { y: R(-12, 5), tilt: 1.2 });
+        const len = R(3, 12), py = 8 - len / 2;
+        addStatic(GEO.cylLo, { p: [cx, py, zc + toward * 0.35], s: [0.05, len, 0.05], c: '#3a7a8a', e: '#1a4a5a', ei: 0.5 });
+        addStatic(GEO.sphereLo, { p: [cx, 8 - len, zc + toward * 0.35], s: 0.16, c: '#000000', e: pick(['#3ff0d0', '#ff6ad5', '#c86aff']), ei: 1.5 });
+      }
+      for (let x = -11; x <= 11; x += 2.6) addStatic(pick(ROCKS), { p: [pathX(zc) + x, R(-14, 3), zc + toward * 0.9], s: [2, R(4, 8), 1.2], r: [0, R(0, 3), 0], ...rockColor('#22184a', '#3a2a7a', '#5fd8ff') }, 'vcflat');
+    }
+  }
+
+  // =====================================================================
+  //  (6) SPRINGBLOEMEN tegen de rotstreden op
+  // =====================================================================
+  const pads = [];
+  {
+    const PK = new THREE.Color('#ff6ad5'), PL = new THREE.Color('#ffd0f4');
+    const parts = [];
+    for (let k = 0; k < 7; k++) {
+      const a = (k / 7) * TAU;
+      parts.push(prep(GEO.sphere, { p: [Math.cos(a) * 0.95, 0.32, Math.sin(a) * 0.95], s: [0.55, 0.16, 1.0], r: [0, -a + Math.PI / 2, 0], order: 'YXZ',
+        cf: (x, y, z, o) => o.copy(PK).lerp(PL, sstep(0.2, 1, Math.abs(z))), e: '#ff4ad0', ei: 0.35 }));
+    }
+    parts.push(prep(GEO.cyl, { p: [0, 0.42, 0], s: [0.8, 0.26, 0.8], c: '#ffe14a', e: '#ffb03a', ei: 0.9 }));
+    for (let k = 0; k < 10; k++) { const a = k * 2.4, r = 0.25 + (k % 3) * 0.17; parts.push(prep(GEO.sphereLo, { p: [Math.cos(a) * r, 0.58, Math.sin(a) * r], s: 0.08, c: '#000000', e: '#fff3a0', ei: 1.6 })); }
+    parts.push(prep(GEO.cylLo, { p: [0, -0.4, 0], s: [0.35, 1.0, 0.35], c: '#2f8a6a' }));
+    for (let k = 0; k < 3; k++) parts.push(prep(GEO.sphere, { p: [Math.cos(k * 2.1) * 1.2, -0.1, Math.sin(k * 2.1) * 1.2], s: [0.7, 0.08, 0.35], r: [0, -k * 2.1, 0], c: '#2fa06a', e: '#1f7a5a', ei: 0.25 }));
+    const padGeo = mergeAll(parts);
+    const PADS = [[-2.0, -172.4], [2.5, -179.3], [-1.6, -186.3]];
+    for (const [ox, z] of PADS) {
+      const x = pathX(z) + ox, gy = G(x, z), top = gy + 0.62;
+      const mesh = new THREE.Mesh(padGeo, MAT.vc); mesh.position.set(x, gy, z); mesh.castShadow = true; root.add(mesh);
+      const col = box(x - 1.15, gy - 0.5, z - 1.15, x + 1.15, top, z + 1.15, { bounce: 14 });
+      pads.push({ mesh, x, z, top, col, squash: 0 });
+      addSpiralDecal(new THREE.Vector3(x, gy + 0.05, z), 3.6, 0, -Math.PI / 2);
+    }
+    cliffFace(-175, 8, 11.5, '#3a8a7a'); cliffFace(-182, 11.5, 15, '#3a8a7a'); cliffFace(-189, 15, 18.5, '#3a8a7a');
+    // cascade over de treden (rechts)
+    for (const [zc, y0, y1] of [[-175, 8, 11.5], [-182, 11.5, 15], [-189, 15, 18.5]]) {
+      const x = pathX(zc) + 6.8; addFall(x, zc + 1.0, y1 + 0.1, y0 - 0.02, 2.0, 0, 0.5);
+      addRock(x - 1.6, zc + 1.5, 0.8, 0.8, 0.8, { y: y0 - 0.2, color: '#2a4a8a' }); addRock(x + 1.6, zc + 1.5, 0.9, 0.7, 0.8, { y: y0 - 0.2, color: '#2a4a8a' });
+    }
+    // klimranken met bloemetjes op de wanden
+    for (const zc of [-175, -182, -189, -126.5]) {
+      for (let k = 0; k < 10; k++) {
+        const x = pathX(zc) + R(-9, 9), top = baseY(zc - 1), len = R(1.5, 4);
+        addStatic(GEO.cylLo, { p: [x, top - len / 2, zc + 1.1], s: [0.04, len, 0.04], c: '#2f8a6a', e: '#1f5a4a', ei: 0.3 });
+        addStatic(GEO.sphereLo, { p: [x, top - len, zc + 1.15], s: 0.14, c: '#000000', e: pick(['#ff6ad5', '#fff3a0', '#c86aff']), ei: 1.5 });
+      }
+    }
+  }
+
+  // =====================================================================
+  //  (7) KRISTALGROT  (z -196 … -235)
+  // =====================================================================
+  let barrierTop2 = 19.6;
+  {
+    for (let z = -200; z >= -232; z -= 6.4) {
+      const cx = pathX(z), y = 18.5, span = 7.2, hgt = 7.5;
+      const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(cx - span - 1, y - 1, z), new THREE.Vector3(cx - span, y + hgt * 0.6, z + 0.3),
+        new THREE.Vector3(cx - 3, y + hgt, z - 0.2), new THREE.Vector3(cx + 3, y + hgt * 1.02, z + 0.2), new THREE.Vector3(cx + span, y + hgt * 0.6, z - 0.3), new THREE.Vector3(cx + span + 1, y - 1, z)]);
+      addStatic(new THREE.TubeGeometry(curve, 30, 1.3, 7, false), { ...rockColor('#241a52', '#3a2a7a', '#b04aff') }, 'vcflat');
+      for (let k = 0; k < 4; k++) {
+        const p = curve.getPoint(R(0.25, 0.75));
+        envProp('Crystal', { size: R(0.8, 1.6), color: pick([0xb04aff, 0x5fd8ff, 0xff6ad5]) }, p.x, p.z, { y: p.y - 1.4, tilt: 0.5 });
+      }
+      for (let k = 0; k < 6; k++) {
+        const p = curve.getPoint(R(0.3, 0.7)), len = R(0.5, 1.6);
+        addStatic(GEO.cone, { p: [p.x, p.y - 1.2 - len / 2, p.z + R(-0.5, 0.5)], s: [0.18, len, 0.18], r: [Math.PI, 0, 0], c: '#c8a8ff', e: pick(['#b04aff', '#5fd8ff', '#ff6ad5']), ei: 0.9 }, 'vcflat');
+      }
+    }
+    // kristalbarrières (overspringen)
+    const barrier = (z, h) => {
+      const cx = pathX(z), hw = halfW(z) + 1.5, y = 18.5;
+      for (let x = -hw; x <= hw; x += 0.55) {
+        const hh = h * R(0.75, 1);
+        addStatic(GEO.cone, { p: [cx + x, y + hh / 2 - 0.05, z + R(-0.25, 0.25)], s: [0.32, hh, 0.32], r: [R(-0.25, 0.25), R(0, 3), R(-0.25, 0.25)], c: '#d8c0ff', e: pick(['#b04aff', '#5fd8ff', '#ff6ad5']), ei: 0.8 }, 'vcflat');
+      }
+      box(cx - hw, y - 1, z - 0.45, cx + hw, y + h - 0.1, z + 0.45);
+      return y + h - 0.1;
+    };
+    barrier(-209.5, 1.15);
+    barrierTop2 = barrier(-223.5, 1.25);
+    // kristalpilaren (slalom)
+    for (const [ox, z, c] of [[-2.2, -215.5, 0x5fd8ff], [2.4, -218.5, 0xff6ad5], [-1.0, -229, 0xb04aff]]) {
+      const x = pathX(z) + ox;
+      const r = envProp('Crystal', { size: 3.2, color: c }, x, z, { y: 18.5 });
+      if (!r) addStatic(GEO.cone, { p: [x, 20, z], s: [0.9, 3.5, 0.9], c: '#c8a8ff', e: '#b04aff' }, 'vcflat');
+      cyl(x, z, 0.9, 17, 22.5);
+    }
+    const L = new THREE.PointLight(0xb05aff, 40, 34, 1.4); L.position.set(pathX(-217), 23, -217); root.add(L);
+    lights.push({ l: L, base: 40, f: 1.3 });
+    for (const [ox, z] of [[-5.6, -206], [5.6, -213], [-5.6, -221], [5.6, -228]]) {
+      const x = pathX(z) + ox; addSpiralDecal(new THREE.Vector3(x, 20.6, z), 2.2, ox < 0 ? Math.PI / 2 : -Math.PI / 2);
+    }
+  }
+
+  // =====================================================================
+  //  (8) REUZENBOOM met nest + SPIRAALPOORT (doel)
+  // =====================================================================
+  const treePos = new THREE.Vector3(pathX(-274), 18.5, -274);
+  const portalPos = new THREE.Vector3(pathX(-259), G(pathX(-259), -259), -259);
+  const portalR = 4.6;
+  let portal = null;
+  {
+    const t = envProp('Tree', { height: 36, trunkRadius: 3.4, canopyColor: 0x6a3fd0 }, treePos.x, treePos.z, { y: treePos.y - 0.3, rotY: 0.4 });
+    if (!t) {
+      addStatic(GEO.cyl, { p: [treePos.x, treePos.y + 15, treePos.z], s: [3, 30, 3], ...barkCol });
+      addStatic(GEO.sphere, { p: [treePos.x, treePos.y + 32, treePos.z], s: [14, 7, 14], c: '#4a2fa0', e: '#2a1a6a', ei: 0.4 }, 'vcflat');
+    }
+    cyl(treePos.x, treePos.z, 3.6, 0, 80);
+    // tak met nest
+    const nestP = new THREE.Vector3(treePos.x + 2.5, treePos.y + 19, treePos.z + 6.2);
+    {
+      const a = new THREE.Vector3(treePos.x, nestP.y - 2.5, treePos.z), b = nestP.clone().add(new THREE.Vector3(0, -0.8, 0));
+      const mid = a.clone().add(b).multiplyScalar(0.5), dir = b.clone().sub(a), len = dir.length();
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+      const m = new THREE.Matrix4().compose(mid, q, new THREE.Vector3(0.7, len, 0.7));
+      addStatic(GEO.cyl, { m, ...barkCol });
+    }
+    const nestG = new THREE.TorusGeometry(3.0, 1.15, 8, 26); nestG.rotateX(Math.PI / 2);
+    const TW1 = new THREE.Color('#6a4a3a'), TW2 = new THREE.Color('#8a6a4a'), TWG = new THREE.Color('#ffb03a');
+    addStatic(nestG, { p: nestP, s: [1, 0.75, 1], cf: (x, y, z, o) => o.copy(Math.sin(Math.atan2(z, x) * 30 + y * 9) > 0 ? TW1 : TW2),
+      ef: (x, y, z, o) => { if (Math.sin(x * 7 + z * 5) > 0.9) o.copy(TWG).multiplyScalar(0.3); else o.setRGB(0, 0, 0); } });
+    addStatic(GEO.cyl, { p: [nestP.x, nestP.y - 0.5, nestP.z], s: [2.6, 0.5, 2.6], c: '#4a3428' });
+    for (const [dx, dz, c] of [[-0.8, 0.3, '#bfe8ff'], [0.7, -0.4, '#ffd0f4'], [0.1, 0.9, '#fff3a0']]) addStatic(GEO.sphere, { p: [nestP.x + dx, nestP.y + 0.3, nestP.z + dz], s: [0.7, 0.9, 0.7], c, e: c, ei: 0.45 });
+    // grote kleurige veren (van de reuzenvogel) in het nest en langs de route
+    const featherG = new THREE.PlaneGeometry(0.9, 4.5, 1, 6);
+    { const p = featherG.attributes.position; for (let i = 0; i < p.count; i++) { const v = (p.getY(i) + 2.25) / 4.5; p.setX(i, p.getX(i) * Math.sin(Math.min(1, v * 1.2) * Math.PI * 0.95 + 0.1)); p.setZ(i, v * v * 0.8); } featherG.translate(0, 2.25, 0); }
+    const FC = [['#ff4a8a', '#ffe14a'], ['#3ad8ff', '#7a4cff'], ['#ff8a2a', '#ff3a4a'], ['#3dff6a', '#3ad8ff'], ['#c86aff', '#ff6ad5'], ['#ffe14a', '#ff8a2a']];
+    const featherCol = (c1, c2) => { const A = new THREE.Color(c1), B2 = new THREE.Color(c2);
+      return { cf: (x, y, z, o) => o.copy(A).lerp(B2, y / 4.5), ef: (x, y, z, o) => o.copy(B2).multiplyScalar(0.35 * Math.max(0, y) / 4.5) }; };
+    for (let k = 0; k < 6; k++) {
+      const a = -0.9 + k * 0.4;
+      addStatic(featherG, { p: [nestP.x + Math.sin(a) * 2.6, nestP.y + 0.2, nestP.z + Math.cos(a) * 2.6], r: [0.5, a, 0], order: 'YXZ', ...featherCol(FC[k][0], FC[k][1]) }, 'vcds');
+    }
+    for (const [ox, z, ci] of [[3, -20, 0], [-4, -61, 1], [5, -101, 2], [-3, -137, 3], [3, -192, 4], [-2.5, -238, 5], [4, -246, 0]]) {
+      const x = pathX(z) + ox;
+      addStatic(featherG, { p: [x, G(x, z) + 0.06, z], r: [-Math.PI / 2 + 0.06, R(0, TAU), 0], order: 'YXZ', s: 0.55, ...featherCol(FC[ci][0], FC[ci][1]) }, 'vcds');
+    }
+
+    // --- spiraalpoort ---
+    if (has('createSpiralPortal')) {
+      portal = safe('createSpiralPortal', () => env.createSpiralPortal({ radius: portalR, color: 0xc9a8ff }));
+      if (portal?.group) { portal.group.position.copy(portalPos).add(new THREE.Vector3(0, 0.6, 0)); root.add(portal.group); }
+      else portal = null;
+    }
+    if (!portal) {
+      const grp = new THREE.Group(); grp.position.copy(portalPos).add(new THREE.Vector3(0, portalR + 0.6, 0));
+      const disc = new THREE.Mesh(new THREE.PlaneGeometry(portalR * 2.3, portalR * 2.3), spiralMaterial(0xf6eeff, 0x9a6aff, 1.0, 2));
+      grp.add(disc);
+      const disc2 = new THREE.Mesh(new THREE.PlaneGeometry(portalR * 3.2, portalR * 3.2), spiralMaterial(0xff9ae8, 0x5a3aff, 0.35, 3));
+      disc2.position.z = -0.3; grp.add(disc2);
+      root.add(grp);
+      portal = { group: grp, update(dt, t) { disc.rotation.z = -t * 0.25; disc2.rotation.z = t * 0.12; } };
+    }
+    // stenen ring-boog om de poort met gloeiende runen
+    {
+      const RG = new THREE.Color('#c8a8ff'), RD = new THREE.Color('#1a0f40');
+      const ring = new THREE.TorusGeometry(portalR * 1.1, 0.45, 8, 44, Math.PI * 1.25); ring.rotateZ(-Math.PI * 0.125);
+      addStatic(ring, { p: [portalPos.x, portalPos.y + portalR + 0.6, portalPos.z - 0.2], ...rockColor('#3a2a7a', '#5a4ab0'),
+        ef: (x, y, z, o) => { if (Math.sin(Math.atan2(y, x) * 14) > 0.7 && z > 0.2) o.copy(RG).multiplyScalar(0.9); else o.copy(RD); } }, 'vcflat');
+    }
+    // draaiende vonkjes rond de poort (GPU)
+    {
+      const N = 320, pos = new Float32Array(N * 3), ph = new Float32Array(N), col = new Float32Array(N * 3);
+      const cs = ['#ffffff', '#e0c8ff', '#ff9ae8', '#9fe8ff', '#c86aff'].map((h) => new THREE.Color(h));
+      for (let i = 0; i < N; i++) { pos[i * 3] = R(0.2, 1.45) * portalR; pos[i * 3 + 1] = R(0, TAU); pos[i * 3 + 2] = R(-0.8, 0.8); ph[i] = R(0.3, 1.4); const c = pick(cs); col.set([c.r, c.g, c.b], i * 3); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aSp', new THREE.BufferAttribute(ph, 1)); g.setAttribute('aCol', new THREE.BufferAttribute(col, 3));
+      const mat = new THREE.ShaderMaterial({
+        uniforms: { uTime: time, uC: { value: new THREE.Vector3(portalPos.x, portalPos.y + portalR + 0.6, portalPos.z) } },
+        vertexShader: `attribute float aSp; attribute vec3 aCol; uniform float uTime; uniform vec3 uC; varying vec3 vCol; varying float vA;
+          void main(){ float r = position.x * (0.92 + 0.08 * sin(uTime * 2.0 + aSp * 9.0)); float a = position.y + uTime * aSp * (1.6 - r * 0.12);
+            vec3 p = uC + vec3(cos(a) * r, sin(a) * r, position.z + sin(uTime * 1.3 + aSp * 7.0) * 0.3);
+            vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = clamp(110.0 / -mv.z, 1.5, 22.0);
+            vCol = aCol; vA = 0.5 + 0.5 * sin(uTime * 4.0 + aSp * 20.0); }`,
+        fragmentShader: `varying vec3 vCol; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, d); gl_FragColor = vec4(vCol * a * a * (0.4 + vA), 1.0); }`,
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      });
+      const pts = new THREE.Points(g, mat); pts.frustumCulled = false; pts.name = 'poortvonken'; root.add(pts);
+    }
+    for (const sd of [-1, 1]) {
+      const x = portalPos.x + sd * (portalR + 0.9);
+      addStatic(pick(ROCKS), { p: [x, portalPos.y + 0.6, portalPos.z], s: [1.1, 1.6, 1.1], ...rockColor('#3a2a7a', '#5a4ab0') }, 'vcflat');
+      cyl(x, portalPos.z, 1.0, portalPos.y - 1, portalPos.y + 1.8);
+    }
+    addSpiralDecal(new THREE.Vector3(portalPos.x, portalPos.y + 0.07, portalPos.z + 3.2), 7, 0, -Math.PI / 2);
+    // enorme paddenstoelen rond de eindplek
+    for (const [ox, z, h, cr, col] of [[-11, -244, 10, 4.5, 0xff4ad0], [11.5, -262, 12, 5, 0xb04aff], [-12, -268, 8, 3.6, 0xff8a2a]]) {
+      const x = pathX(z) + ox; const r = envProp('Mushroom', { height: h, capRadius: cr, color: col, glow: 0.9 }, x, z);
+      if (r) cyl(x, z, Math.max(0.5, cr * 0.18), G(x, z) - 1, G(x, z) + h * 0.8);
+    }
+    // waterval van beek D uit de linker heuvel + stapstenen
+    const S = STREAMS[3], p0 = S.pts[0], p1 = S.pts[1], yaw = Math.atan2(p1.x - p0.x, p1.z - p0.z);
+    const wx = p0.x - Math.sin(yaw) * 1.3, wz = p0.z - Math.cos(yaw) * 1.3;
+    addFall(wx, wz, p0.s + 6.5, p0.s - 0.04, 2.4, yaw, 0.6);
+    for (let k = 0; k < 6; k++) addRock(wx - Math.sin(yaw) * 2 + Math.cos(yaw) * (k - 2.5) * 1.3, wz - Math.cos(yaw) * 2 - Math.sin(yaw) * (k - 2.5) * 1.3, R(1.4, 2.4), R(2.5, 4.5), 1.8, { y: p0.s - 0.4 + (k % 2) * 1.5, color: '#2a2860' });
+    const stonesD = [];
+    for (let z = -243; z > -258; z -= 0.25) {
+      const x = pathX(z) + 0.4, r = streamDist(S, x, z);
+      if (r.d < S.width * 0.5 + 0.3 && (!stonesD.length || stonesD[stonesD.length - 1].z - z > 1.55)) stonesD.push({ x, z, s: r.s });
+    }
+    for (const st of stonesD) {
+      const top = st.s + 0.4;
+      addStatic(GEO.cyl, { p: [st.x, top - 0.4, st.z], s: [0.7, 0.8, 0.65], ...rockColor('#4a4690', '#5a8ad0', '#5fd8ff') }, 'vcflat');
+      box(st.x - 0.6, top - 1.2, st.z - 0.55, st.x + 0.6, top, st.z + 0.55);
+    }
+  }
+  const goal = { position: portalPos.clone(), radius: 2.6 };
+
+  // =====================================================================
+  //  Spiraalmotieven-mesh, watervallen-mesh, lichtschachten, mist, zwevende deeltjes
+  // =====================================================================
+  if (spiralGeos.length) {
+    const m = new THREE.Mesh(mergeGeometries(spiralGeos), spiralMaterial(0xf0e0ff, 0x8a5aff, 0.8, 3));
+    m.name = 'spiraaltjes'; root.add(m);
+  }
+  if (fallGeos.length) {
+    const m = new THREE.Mesh(mergeGeometries(fallGeos), fallMat); m.name = 'watervallen'; m.renderOrder = 3; root.add(m);
+    updaters.push((dt) => { fallTex.offset.y += dt * 1.1; });
+  }
+  updaters.push((dt) => { waterTex.offset.x += dt * 0.02; waterTex.offset.y -= dt * 0.012; });
+
+  // lichtschachten (blauw-violette godsstralen)
+  const shaftSpots = [[0, 2], [-2, -32], [3, -72], [-1, -112], [2, -135], [0, -180], [-2, -246], [2, -265]];
+  const shaftHandles = [];
+  if (has('createLightShafts')) {
+    for (const [ox, z] of shaftSpots) {
+      const h = safe('createLightShafts', () => env.createLightShafts({ count: 4, area: 14, height: 34, color: pick([0x8a9aff, 0x9a7aff, 0x7ab8ff]) }));
+      if (h?.group) { const x = pathX(z) + ox; h.group.position.set(x, G(x, z) - 1, z); root.add(h.group); shaftHandles.push(h); }
+    }
+  }
+  if (!shaftHandles.length) {
+    const tex = canvasTex(64, 256, (g, w, h) => {
+      const gx = g.createLinearGradient(0, 0, w, 0); gx.addColorStop(0, 'rgba(255,255,255,0)'); gx.addColorStop(0.5, 'rgba(255,255,255,1)'); gx.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gx; g.fillRect(0, 0, w, h);
+      g.globalCompositeOperation = 'destination-in';
+      const gy = g.createLinearGradient(0, 0, 0, h); gy.addColorStop(0, 'rgba(0,0,0,0.0)'); gy.addColorStop(0.25, 'rgba(0,0,0,0.9)'); gy.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gy; g.fillRect(0, 0, w, h);
+    }, false);
+    const geos = [];
+    for (const [ox, z] of shaftSpots) {
+      for (let k = 0; k < 4; k++) {
+        const x = pathX(z) + ox + R(-6, 6), zz = z + R(-6, 6), y = G(x, zz), w = R(1.5, 3.5), h = R(22, 34);
+        for (const yaw of [0, Math.PI / 2]) {
+          const g = new THREE.PlaneGeometry(w, h); g.translate(0, h / 2 - 1, 0); g.rotateZ(R(-0.18, 0.18)); g.rotateY(yaw + R(-0.3, 0.3)); g.translate(x, y, zz); geos.push(g);
+        }
+      }
+    }
+    const mat = new THREE.MeshBasicMaterial({ map: tex, color: 0x7a7aff, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
+    const m = new THREE.Mesh(mergeGeometries(geos), mat); m.name = 'lichtschachten'; root.add(m);
+    updaters.push((dt, t) => { mat.opacity = 0.13 + 0.04 * Math.sin(t * 0.7); });
+  }
+
+  // lage mist
+  const mistHandles = [];
+  const mistSpots = [[0, -6, 30, 30], [0, -40, 30, 30], [0, -82, 24, 34], [0, -134, 20, 14], [0, -214, 12, 34], [0, -258, 30, 40]];
+  if (has('createMist')) {
+    for (const [ox, z, w, d] of mistSpots) {
+      const h = safe('createMist', () => env.createMist({ width: w, depth: d, color: 0x9a8aff }));
+      if (h?.group) { const x = pathX(z) + ox; h.group.position.set(x, G(x, z) + 0.1, z); root.add(h.group); mistHandles.push(h); }
+    }
+  }
+  if (!mistHandles.length) {
+    const tex = canvasTex(256, 256, (g, w, h) => {
+      for (let k = 0; k < 50; k++) { const x = Math.random() * w, y = Math.random() * h, r = 25 + Math.random() * 55;
+        const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,0.25)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = gr; for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) g.fillRect(x - r + dx, y - r + dy, r * 2, r * 2); }
+    });
+    const geos = [];
+    for (const [ox, z, w, d] of mistSpots) {
+      for (const dy of [0.35, 1.1]) {
+        const x = pathX(z) + ox, g = new THREE.PlaneGeometry(w, d); g.rotateX(-Math.PI / 2); g.translate(x, G(x, z) + dy, z);
+        const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / 18 + dy, uv.getY(i) * d / 18);
+        geos.push(g);
+      }
+    }
+    const mat = new THREE.MeshBasicMaterial({ map: tex, color: 0x8a7aff, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending });
+    const m = new THREE.Mesh(mergeGeometries(geos), mat); m.name = 'grondmist'; root.add(m);
+    updaters.push((dt) => { tex.offset.x += dt * 0.012; tex.offset.y += dt * 0.004; });
+  }
+
+  // zwevende lichtdeeltjes (paars/roze/wit/goud) — volledig op de GPU geanimeerd
+  {
+    const N = 2600, pos = new Float32Array(N * 3), col = new Float32Array(N * 3), ph = new Float32Array(N), sz = new Float32Array(N);
+    const cols = ['#c86aff', '#ff6ad5', '#ffffff', '#b8a8ff', '#fff3a0', '#ffb8f0', '#7a9aff', '#ffd84a'].map((h) => new THREE.Color(h));
+    for (let i = 0; i < N; i++) {
+      const z = R(Z_BOT + 8, Z_TOP - 6), x = pathX(z) + R(-1, 1) * (halfW(z) + 4);
+      const g = inChasm(x, z) ? R(-14, 8) : G(x, z);
+      pos[i * 3] = x; pos[i * 3 + 1] = g + Math.pow(rng(), 1.6) * 9 + 0.2; pos[i * 3 + 2] = z;
+      const c = pick(cols); col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; ph[i] = R(0, 100); sz[i] = R(0.05, 0.2);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aCol', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('aPh', new THREE.BufferAttribute(ph, 1)); g.setAttribute('aSize', new THREE.BufferAttribute(sz, 1));
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { uTime: time },
+      vertexShader: `attribute vec3 aCol; attribute float aPh; attribute float aSize; uniform float uTime; varying vec3 vCol; varying float vA;
+        void main(){ vec3 p = position; p.x += sin(uTime*0.35 + aPh)*0.8; p.y += sin(uTime*0.5 + aPh*1.7)*0.6; p.z += cos(uTime*0.3 + aPh*1.3)*0.8;
+          vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv;
+          gl_PointSize = clamp(aSize * 420.0 / -mv.z, 1.0, 28.0); vCol = aCol; vA = 0.45 + 0.55 * pow(0.5 + 0.5*sin(uTime*1.8 + aPh*3.0), 2.0); }`,
+      fragmentShader: `varying vec3 vCol; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, d); a *= a; gl_FragColor = vec4(vCol * a * vA * 1.4, 1.0); }`,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    const pts = new THREE.Points(g, mat); pts.frustumCulled = false; pts.name = 'zweefdeeltjes'; root.add(pts);
+  }
+
+  // vuurvliegjes (env) langs de hele route — goud en roze
+  const fireflies = [];
+  if (has('createFireflies')) {
+    for (const [ox, z, r, n, dy, h] of [[0, 0, 16, 160, 0, 6], [0, -38, 16, 150, 0, 5], [2, -80, 13, 140, 0, 6], [0, -116, 11, 110, 0, 9],
+      [0, -155, 13, 140, -8, 16], [0, -182, 10, 110, 8, 12], [0, -216, 8, 100, 0, 6], [0, -258, 16, 200, 0, 9]]) {
+      const x = pathX(z) + ox, y = (z < CH0 && z > CH1 ? 8 : G(x, z)) + dy;
+      const f = safe('createFireflies', () => env.createFireflies(scene, { count: n, center: new THREE.Vector3(x, y, z), radius: r, height: h, size: 0.2,
+        colors: [0xfff3a0, 0xffd84a, 0xff6ad5, 0xffb8f0, 0xc8ff7a] }));
+      if (f) fireflies.push(f);
+    }
+  }
+  // waterdruppels bij watervallen
+  const drops = has('createWaterDrops') ? safe('createWaterDrops', () => env.createWaterDrops(scene, { max: 360 })) : null;
+
+  // kikkers bij het water
+  if (has('createFrog')) {
+    const SB = STREAMS[1], SD = STREAMS[3];
+    const bank = (S, i, t, sd, off = 0.9) => { const a = S.pts[i], b = S.pts[i + 1]; const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz);
+      const nx = (-dz / L) * sd, nzz = (dx / L) * sd;
+      return [a.x + dx * t + nx * (S.width * 0.5 + off), a.z + dz * t + nzz * (S.width * 0.5 + off), Math.atan2(-nx, -nzz)]; };
+    const spots = [bank(SA, 1, 0.5, 1), bank(SA, 2, 0.3, -1), bank(SA, 5, 0.6, -1), bank(SB, 3, 0.5, -1), bank(SB, 6, 0.4, 1), bank(SD, 2, 0.5, 1), bank(SD, 4, 0.4, -1)];
+    const pd = PONDS[0];
+    spots.push([pd.x + 1.2, pd.z - 0.8, 0.6, pd.s + 0.1], [pd.x - 1.5, pd.z + 1.4, 2.5, pd.s + 0.1]);
+    for (const [x, z] of [[pd.x + 1.2, pd.z - 0.8], [pd.x - 1.5, pd.z + 1.4]]) addStatic(GEO.cyl, { p: [x, pd.s + 0.06, z], s: [0.75, 0.04, 0.75], c: '#2fa06a', e: '#1f6a4a', ei: 0.3 });
+    const fcols = [0x3fbf5a, 0x3fd8c8, 0x7a6aff, 0xff6ad5, 0x5fbf3a, 0x3fbf5a, 0xffb03a, 0x3fd8c8, 0xb04aff];
+    spots.forEach(([x, z, yaw, y], i) => {
+      const gy = y ?? G(x, z);
+      const f = safe('createFrog', () => env.createFrog(scene, { position: new THREE.Vector3(x, gy, z), rotationY: yaw, color: fcols[i % fcols.length], size: 1.3 }));
+      if (f) frogs.push(f);
+    });
+  }
+
+  // =====================================================================
+  //  Gloedjes (sprites uit env-props) → één billboard-mesh
+  // =====================================================================
+  if (halos.length) {
+    const n = halos.length, pos = new Float32Array(n * 12), cor = new Float32Array(n * 8), col = new Float32Array(n * 12), idx = [];
+    const corners = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]];
+    halos.forEach((h, i) => {
+      for (let k = 0; k < 4; k++) {
+        pos.set([h.p.x, h.p.y, h.p.z], (i * 4 + k) * 3);
+        cor.set([corners[k][0] * h.s, corners[k][1] * h.s], (i * 4 + k) * 2);
+        col.set([h.c.r, h.c.g, h.c.b], (i * 4 + k) * 3);
+      }
+      const b = i * 4; idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aCorner', new THREE.BufferAttribute(cor, 2)); g.setAttribute('aCol', new THREE.BufferAttribute(col, 3));
+    g.setIndex(idx); g.computeBoundingSphere();
+    const tex = (has('makeGlowTexture') && safe('glowtex', () => env.makeGlowTexture('#ffffff', 'rgba(255,255,255,0)'))) || glowDotTex();
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { map: { value: tex }, uTime: time },
+      vertexShader: `attribute vec2 aCorner; attribute vec3 aCol; varying vec2 vUv; varying vec3 vCol; uniform float uTime;
+        void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); float pul = 1.0 + 0.08 * sin(uTime * 1.5 + position.x * 0.7 + position.z * 0.3);
+          mv.xy += aCorner * pul; gl_Position = projectionMatrix * mv; vUv = aCorner / max(0.001, length(aCorner) * 1.41421) + 0.5; vCol = aCol; }`,
+      fragmentShader: `uniform sampler2D map; varying vec2 vUv; varying vec3 vCol; void main(){ vec4 t = texture2D(map, vUv); gl_FragColor = vec4(vCol * t.rgb * t.a, 1.0); }`,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    const m = new THREE.Mesh(g, mat); m.name = 'gloedjes'; m.frustumCulled = false; m.renderOrder = 4; root.add(m);
+  }
+
+  // =====================================================================
+  //  Statische pool → meshes
+  // =====================================================================
+  let staticMeshes = 0;
+  for (const [key, e] of pool) {
+    let g = null;
+    try { g = mergeAll(e.geos); } catch (err) { console.warn('[world] merge', key, err); }
+    if (!g) { // reserve: los toevoegen
+      for (const gg of e.geos) { const m = new THREE.Mesh(gg, e.mat); m.matrixAutoUpdate = false; root.add(m); staticMeshes++; }
+      continue;
+    }
+    const m = new THREE.Mesh(g, e.mat); m.matrixAutoUpdate = false; m.receiveShadow = !key.startsWith('sp|');
+    m.name = 'static:' + key.slice(0, 40); root.add(m); staticMeshes++;
+    lod.push({ o: m, zMin: g.boundingBox.min.z, zMax: g.boundingBox.max.z, dist: 125 });
+    if (e.geos.length > 1) for (const gg of e.geos) gg.dispose();
+  }
+  root.updateMatrixWorld(true);
+
+  // =====================================================================
+  //  NPC's, monsters, bolletjes, checkpoints
+  // =====================================================================
+  const yawTo = (from, to) => Math.atan2(to.x - from.x, to.z - from.z);
+  const mkNpc = (ox, z, name, hoodie, scarf, hair, lines) => {
+    const position = P(ox, z);
+    return { position, yaw: yawTo(position, P(0, z + 3)), name, hoodie, scarf, hair, lines };
+  };
+  const npcs = [
+    mkNpc(5, -9, 'Opa Mos', 0x8a5a3a, 0x7a4cff, 0xdddddd, [
+      'Ach jongen toch! Die reuzenvogel vloog met Pip richting de Reuzenboom, helemaal aan het eind van het Fluisterwoud.',
+      'Tik twee keer op springen, dan maak je een salto. Monstertjes worden daar heel duizelig van!',
+      'Volg gewoon het gloeiende paadje. Het liegt nooit. Nou ja... bijna nooit.',
+    ]),
+    mkNpc(-4.5, -30, 'Lies Lantaarn', 0xff6ad5, 0x5fd8ff, 0x3a2a1a, [
+      'Door het water lopen mag hoor! Je wordt alleen een beetje nat. En een beetje traag.',
+      'Hoor je die kikkers? Ze kwaken altijd vals als er monsters in de buurt zijn.',
+      'Op de stapstenen ligt iets dat glimt. Pak het, dan krijg je een extra leventje!',
+    ]),
+    mkNpc(-5, -61.5, 'Bram Boomstam', 0xd6452b, 0x3a5fd6, 0x111111, [
+      'Hier liggen omgevallen boomstammen en dikke wortels. Gewoon overheen springen, niet overheen klimmen!',
+      'Die rollende stekelbal kun je NIET plattrappen. Echt niet. Ik heb het geprobeerd... au.',
+      'Onder de grote wortelbogen kun je gewoon doorlopen. Ze bijten niet. Denk ik.',
+    ]),
+    mkNpc(-5.5, -103.5, 'Fien Zwam', 0x3a5fd6, 0xff6ad5, 0xff9a3a, [
+      'Hé Snuf! Met die rode stippenhoed lijk je wel familie van deze reuzenpaddenstoelen. Zeg maar dag tegen je neefjes!',
+      'Daarboven is een richel. Spring van hoed naar hoed. Is er een net te hoog? Tik in de lucht nóg een keer voor een salto!',
+      'Die vogel had veren in álle kleuren van de regenboog. Er liggen er nog een paar op het pad!',
+    ]),
+    mkNpc(5.5, -133.5, 'Kobus Krul', 0x9a2a8a, 0x5fd8ff, 0xc8ff7a, [
+      'Over de kloof drijven reuzenbladeren. Wacht tot er een dichtbij is en spring dan!',
+      'Niet naar beneden kijken. Daar woont alleen mist. Hele chagrijnige mist.',
+      'Val je toch? Geen paniek, je begint weer bij het laatste lichtpuntje.',
+    ]),
+    mkNpc(-5.5, -170.5, 'Noor Nachtvlinder', 0xe0dcff, 0xff4a6a, 0x2a1a5a, [
+      'Zie je die roze bloemen? Spring erop en je schiet omhoog als een kurk uit een fles!',
+      'Boing! Boing! Boing! Zo kom je de rotsen op. Drie keer, dan ben je boven.',
+      'Kom je net niet hoog genoeg? Doe bovenin snel een salto!',
+    ]),
+    mkNpc(3.5, -198.5, 'Gijs Glim', 0xff8a1a, 0x7a4cff, 0xff6a2a, [
+      'In de Kristalgrot wonen spuugplanten. Ze spugen gloeizaadjes. Blijf bewegen!',
+      'Vleermuizen duiken op je af. Een salto en weg zijn ze!',
+      'Ik zou met je meegaan, maar ik ben bang in het donker. En daar is het héél donker.',
+    ]),
+    mkNpc(-6.5, -241, 'Tante Toet', 0x5a2fd6, 0xffb03a, 0xb0b0c8, [
+      'De reuzenvogel vloog dwars door de grote spiraalpoort, met Pip in zijn klauwen!',
+      'Kijk, daarboven in de Reuzenboom zit zijn nest. Loop door de poort, paddenstoeltje. Wees dapper!',
+      'En onthoud: monsters houden niet van springers. Bovenop springen werkt het best!',
+    ]),
+  ];
+
+  const M = (type, ox, z, dy = 0, patrol) => {
+    const m = { type, position: P(ox, z, dy) };
+    if (patrol) m.patrol = patrol.map(([px, pz, pdy = dy]) => P(px, pz, pdy));
+    return m;
+  };
+  const monsterSpawns = [
+    // beek
+    M('blob', 4, -51, 0, [[4, -51], [-3, -55]]),
+    M('blob', -6, -22),
+    // stammen en wortels
+    M('blob', 2, -69.5),
+    M('spikeroll', -6, -79.5, 0, [[-6.5, -79.5], [5, -79.5]]),
+    M('shroomy', 0, -86),
+    M('bat', 3, -91, 2.6, [[-4, -91, 2.6], [5, -91, 2.6]]),
+    // paddenstoeltrap
+    M('blob', -4, -106),
+    M('spitter', -6.5, -114.5),
+    // richel en kloof
+    M('shroomy', 3, -138),
+    M('bat', 0, -152, 3.0, [[-5, -152, 3.0], [5, -152, 3.0]]),
+    // na de kloof / treden
+    M('blob', 4, -171),
+    M('spikeroll', -4, -193.5, 0, [[-6, -193.5], [6, -193.5]]),
+    M('shroomy', 2, -191.5),
+    // kristalgrot
+    M('blob', 1, -205),
+    M('spitter', -3.8, -212.5),
+    M('bat', 0, -219, 2.4, [[0, -214, 2.4], [0, -226, 2.4]]),
+    M('spitter', 3.8, -226.5),
+    M('spikeroll', -3.5, -231, 0, [[-3.5, -231], [3.5, -231]]),
+    // eindplek
+    M('shroomy', -5, -247),
+    M('shroomy', 6, -250),
+    M('bat', 0, -253, 3.2, [[-6, -253, 3.2], [6, -253, 3.2]]),
+    M('blob', 7, -240),
+    M('spitter', -9, -256),
+  ];
+
+  const O = (x, z, y) => ({ position: new THREE.Vector3(x, y ?? G(x, z), z) });
+  const stA = SA.stones?.[Math.floor((SA.stones.length - 1) / 2)];
+  const plD = platforms[3]?.base;
+  const orbs = [
+    O(pathX(10) - 7, 10),
+    stA ? O(stA.x, stA.z, stA.top) : O(pathX(-42), -42),        // op een stapsteen
+    O(PONDS[0].x - 1.5, PONDS[0].z + 1.4, PONDS[0].s + 0.1),   // op een lelieblad
+    O(pathX(-76.5), -76.5),                                     // onder de wortelboog
+    O(pathX(-82) - 3, -82, logTops[-82]),                       // op een stam
+    O(pileX - 0.5, pileZ - 0.6, pileTop),                       // op de rotsstapel
+    O(pathX(-116.2) + 2.2, -116.2, 5.0),                        // op hoed 3
+    O(bonusCap[0], bonusCap[1], bonusCap[2]),                   // verstopte hoge hoed
+    plD ? O(plD.x, plD.z, 8.0) : O(pathX(-160), -160, 8),       // midden boven de kloof
+    O(pathX(-178) - 6.5, -178),                                 // hoek van trede 1
+    O(pathX(-193) + 6.5, -193),                                 // bovenaan de treden
+    O(pathX(-223.5), -223.5, barrierTop2),                      // op de kristalbarrière
+    O(pathX(-219) - 4.3, -219),                                 // grotnis
+    O(pathX(-264) - 9, -264),                                   // bij de wortels van de reuzenboom
+    O(pathX(-244) + 9.5, -241),
+  ];
+  const checkpoints = [
+    { position: P(0, -58), radius: 3 },
+    { position: P(1, -130.5), radius: 3 },
+    { position: P(0, -170.5), radius: 3 },
+    { position: P(0, -197), radius: 3 },
+  ];
+
+  // route-punten voor de begaanbaarheidstest (de testpagina leest level.debug)
+  const route = [];
+  route.push({ n: 'spawn', p: spawn.clone() });
+  route.push({ n: 'voor beek', p: P(0, -33) });
+  for (const st of SA.stones || []) route.push({ n: 'stapsteen', p: new THREE.Vector3(st.x, st.top, st.z) });
+  route.push({ n: 'na beek', p: P(0, -50) });
+  for (const z of [-66, -72, -82, -89, -97]) { route.push({ n: 'voor hindernis ' + z, p: P(0, z + 1.6) }); route.push({ n: 'na hindernis ' + z, p: P(0, z - 1.6) }); }
+  route.push({ n: 'voet trap', p: P(2.6, -106) });
+  for (const c of capTops.slice(0, 5)) route.push({ n: 'hoed ' + c.top, p: new THREE.Vector3(c.x, c.top, c.z) });
+  route.push({ n: 'richel', p: P(0.9, -127.6) });
+  route.push({ n: 'kloofrand', p: P(0, -141.7) });
+  for (const pl of platforms) route.push({ n: 'blad', p: pl.base.clone(), moving: pl.d.ax > 0 || pl.d.ay > 0 });
+  route.push({ n: 'overkant', p: P(-0.4, -168.4) });
+  pads.forEach((pd, i) => { route.push({ n: 'bloem ' + (i + 1), p: new THREE.Vector3(pd.x, pd.top, pd.z), bounce: true }); route.push({ n: 'trede ' + (i + 1), p: P(pd.x - pathX(pd.z), pd.z - 3.6) }); });
+  route.push({ n: 'grot in', p: P(0, -205) });
+  route.push({ n: 'voor barrière 1', p: P(0, -208) }); route.push({ n: 'na barrière 1', p: P(0, -211) });
+  route.push({ n: 'voor barrière 2', p: P(0, -222) }); route.push({ n: 'na barrière 2', p: P(0, -225) });
+  route.push({ n: 'eindplek', p: P(0, -238) });
+  route.push({ n: 'doel', p: goal.position.clone() });
+
+  // =====================================================================
+  //  update()
+  // =====================================================================
+  const tmp = new THREE.Vector3();
+  let tAcc = 0;
+  function update(dt, t, playerPos) {
+    if (!(dt > 0)) dt = 0; if (dt > 0.1) dt = 0.1;
+    if (playerPos) for (const L of lod) { const d = Math.max(0, L.zMin - playerPos.z, playerPos.z - L.zMax); L.o.visible = d < L.dist; }
+    tAcc = t ?? (tAcc + dt); time.value = tAcc;
+    // bewegende bladeren (collider min/max + vel)
+    for (const pl of platforms) {
+      const d = pl.d, w = TAU / d.per;
+      pl.prev.copy(pl.mesh.position);
+      pl.mesh.position.set(pl.base.x + Math.sin(tAcc * w + d.ph) * d.ax, pl.base.y + Math.sin(tAcc * w + d.ph) * d.ay, pl.base.z);
+      if (d.rot) pl.mesh.rotation.y = tAcc * 0.25;
+      else pl.mesh.rotation.z = Math.sin(tAcc * 1.3 + d.ph) * 0.03;
+      const p = pl.mesh.position;
+      pl.col.min.set(p.x - 1.6, p.y - 0.4, p.z - 1.6); pl.col.max.set(p.x + 1.6, p.y, p.z + 1.6);
+      if (dt > 0) pl.col.vel.copy(p).sub(pl.prev).divideScalar(dt); else pl.col.vel.set(0, 0, 0);
+    }
+    // springbloemen: indeuken als Snuf erop landt
+    for (const pd of pads) {
+      if (playerPos && Math.hypot(playerPos.x - pd.x, playerPos.z - pd.z) < 1.4 && Math.abs(playerPos.y - pd.top) < 0.35) pd.squash = 1;
+      pd.squash = Math.max(0, pd.squash - dt * 3);
+      const s = pd.squash, wob = Math.sin(tAcc * 18) * s;
+      pd.mesh.scale.set(1 + 0.15 * s, 1 - 0.3 * s + 0.08 * wob, 1 + 0.15 * s);
+      pd.mesh.rotation.y = tAcc * 0.3;
+    }
+    for (const L of lights) L.l.intensity = L.base * (0.85 + 0.1 * Math.sin(tAcc * L.f) + 0.05 * Math.sin(tAcc * L.f * 2.7 + 1));
+    // waterval-druppels
+    if (drops) {
+      for (const fb of fallBases) {
+        fb.t -= dt;
+        if (fb.t <= 0) {
+          fb.t = 0.12 + Math.random() * 0.1;
+          if (playerPos && fb.pos.distanceToSquared(playerPos) > 55 * 55) continue;
+          tmp.set(fb.pos.x + (Math.random() - 0.5) * fb.w, fb.pos.y, fb.pos.z + (Math.random() - 0.5) * 0.6);
+          try { drops.splash(tmp, 3, 0.6); } catch { /* decoratief */ }
+        }
+      }
+      try { drops.update(dt); } catch { /* decoratief */ }
+    }
+    for (const s of streams) if (s.update) try { s.update(dt, tAcc); } catch { /* decoratief */ }
+    for (const f of frogs) try { f.update(dt, tAcc, playerPos); } catch { /* decoratief */ }
+    for (const f of fireflies) try { f.update(dt, tAcc); } catch { /* decoratief */ }
+    for (const h of shaftHandles) try { h.update?.(dt, tAcc); } catch { /* decoratief */ }
+    for (const h of mistHandles) try { h.update?.(dt, tAcc); } catch { /* decoratief */ }
+    if (portal) try { portal.update?.(dt, tAcc); } catch { /* decoratief */ }
+    for (const o of animatedProps) o.traverse((c) => { if (typeof c.userData?.update === 'function') try { c.userData.update(dt, tAcc); } catch { /* */ } });
+    for (const u of updaters) u(dt, tAcc, playerPos);
+  }
+  update(0.016, 0, spawn);
+
+  console.info('[world] Fluisterwoud gebouwd:', { envProps: stats.envProps, bakedMeshes: stats.baked, halos: stats.halos, extras: stats.extras, staticMeshes, colliders: colliders.length });
+
+  return {
+    name: 'Het Fluisterwoud',
+    introSpot, spawn, spawnYaw: Math.PI,
+    groundHeight,
+    colliders, npcs, monsterSpawns, orbs, checkpoints, goal,
+    streams, frogs, fireflies,
+    portal,
+    update,
+    killY: -15,
+    lightTarget: spawn.clone(),
+    debug: { route, pathX, halfW, capTops, platforms, pads, STREAMS, root },
+  };
+}
