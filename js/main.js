@@ -89,7 +89,7 @@ function nextToast() {
 }
 function clearToasts() { toastQ = []; clearTimeout(toastT); toastBusy = false; $('toast').classList.remove('on'); }
 let hintT = 0;
-function hint(text, ms = 4000) { if (game?.player?.talkingTo || state !== 'play') return; const h = $('hint'); h.textContent = text; h.style.opacity = 1; clearTimeout(hintT); hintT = setTimeout(() => (h.style.opacity = 0), ms); }
+function hint(text, ms = 4000) { if (game?.player?.talkingTo || state !== 'play' || game?.sniff?.anim >= 0 || game?.trip > 0) return; const h = $('hint'); h.textContent = text; h.style.opacity = 1; clearTimeout(hintT); hintT = setTimeout(() => (h.style.opacity = 0), ms); }
 function clearHint() { clearTimeout(hintT); $('hint').style.opacity = 0; }
 // Kort zwart beeld (bij terugzetten na een val)
 function fadeFlash(color = '#05031a', ms = 550) { const f = $('fade'); f.style.background = color; f.style.transition = 'none'; f.style.opacity = 1; void f.offsetWidth; f.style.transition = `opacity ${ms}ms ease-out`; f.style.opacity = 0; }
@@ -621,6 +621,18 @@ function interiorAt(pos) {
 const _dir = new THREE.Vector3();
 function placeCamera(dt, snap) {
   const p = game.player, c = game.camera;
+  const sn = game.sniff;
+  if (sn && sn.anim >= 0 && sn.stand) {
+    // snuif-scène: close-up van opzij, laag bij het tafeltje
+    const T = sn.anim, push = Math.min(1, T / 1.8);
+    const want = tmpV2.copy(sn.stand).addScaledVector(sn.side, 1.55 - push * 0.45).add(tmpV.set(0, 0.95 - push * 0.2, 0));
+    want.x += (sn.spot.x - sn.stand.x) * 0.3; want.z += (sn.spot.z - sn.stand.z) * 0.3;
+    cam.pos.lerp(want, 1 - Math.exp(-dt * 6));
+    cam.look.lerp(tmpV.set((sn.stand.x + sn.spot.x) / 2, 0.75, (sn.stand.z + sn.spot.z) / 2), 1 - Math.exp(-dt * 8));
+    c.position.copy(cam.pos);
+    if (game.shake > 0) { c.position.x += (Math.random() - 0.5) * game.shake * 0.4; c.position.y += (Math.random() - 0.5) * game.shake * 0.4; }
+    c.lookAt(cam.look); return;
+  }
   // focus-hoogte: op de grond volgen, in de lucht pas als Snuf boven/onder een band komt (rustig bij springen)
   const want = p.grounded || p.talkingTo || state !== 'play' ? p.pos.y : clamp(cam.focusY, p.pos.y - 1.5, p.pos.y);
   cam.focusY = snap ? p.pos.y : damp(cam.focusY, want, p.grounded ? 7 : 5, dt);
@@ -759,7 +771,7 @@ function ceiling(L, p) {
 // ---------- Speler-update ----------
 function updatePlayer(dt) {
   const g = game, p = g.player, L = g.level;
-  const talking = !!p.talkingTo;
+  const talking = (g.sniff && g.sniff.anim >= 0) || !!p.talkingTo;
   // invoer → wereldrichting t.o.v. camera
   let ix = input.x + ((keys.KeyD || keys.ArrowRight) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft) ? 1 : 0);
   let iz = input.z + ((keys.KeyS || keys.ArrowDown) ? 1 : 0) - ((keys.KeyW || keys.ArrowUp) ? 1 : 0);
@@ -770,7 +782,7 @@ function updatePlayer(dt) {
   p.fwd = il > 0.2 ? clamp(-iz / il, 0, 1) * il : 0;
   const fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw), rx = Math.cos(cam.yaw), rz = -Math.sin(cam.yaw);
   const mx = rx * ix + fx * -iz, mz = rz * ix + fz * -iz;
-  const sp = P.speed * (p.inWater ? 0.8 : 1) * (g.trip > 0 ? 2.3 : 1);
+  const sp = P.speed * (p.inWater ? 0.8 : 1) * (g.trip > 0 ? 2.3 : g.down > 0 ? 0.5 : 1);
   const acc = p.grounded ? P.accelG : P.accelA;
   const k = 1 - Math.exp(-acc * dt / 6);
   if (p.knock > 0) p.knock -= dt;
@@ -783,7 +795,7 @@ function updatePlayer(dt) {
   input.jump = false;
   p.jumpBuf -= dt;
   if (p.jumpBuf > 0) {
-    if (p.coyote > 0) { p.vel.y = P.jumpV * (g.trip > 0 ? 1.15 : 1); p.grounded = false; p.coyote = 0; p.jumps = 1; p.jumpBuf = 0; audio.sfx('jump'); g.sparkles?.burst?.(tmpV.set(p.pos.x, p.pos.y + 0.1, p.pos.z), 8, [0xffd84a, 0xffffff]); }
+    if (p.coyote > 0) { p.vel.y = P.jumpV * (g.trip > 0 ? 1.15 : g.down > 0 ? 0.8 : 1); p.grounded = false; p.coyote = 0; p.jumps = 1; p.jumpBuf = 0; audio.sfx('jump'); g.sparkles?.burst?.(tmpV.set(p.pos.x, p.pos.y + 0.1, p.pos.z), 8, [0xffd84a, 0xffffff]); }
     else if (p.jumps < 2 && p.flip < 0) { p.vel.y = P.flipV; p.jumps = 2; p.flip = 0; p.jumpBuf = 0; audio.sfx('flip'); g.sparkles?.burst?.(tmpV.set(p.pos.x, p.pos.y + 0.6, p.pos.z), 22, [0xc9a8ff, 0xff6ad5, 0x5fd8ff]); }
   }
   if (p.flip >= 0) { p.flip += dt / 0.55; if (p.flip >= 1) p.flip = -1; if (Math.random() < 0.6) g.sparkles?.trail?.(tmpV.set(p.pos.x, p.pos.y + 0.6, p.pos.z)); }
@@ -1027,7 +1039,7 @@ function updatePortals(dt) {
 // ---------- Het snuif-tafeltje (18+) ----------
 // In huisje H5 staat een laag tafeltje met een lijntje wit poeder. Snuf snuift het op ('SNUIF!')
 // en belandt in een magische trip: kleuren draaien, alles glinstert en hij rent en springt veel sneller.
-const TRIP_TIME = 25, SNIFF_RESPAWN = 45;
+const TRIP_TIME = 40, DOWN_TIME = 20, SNIFF_RESPAWN = 45, SCENE_TIME = 4.2;
 function setupSniff(g) {
   const ints = g.level.interiors || [];
   const box = ints.find(b => b.id === 'H5') || ints[ints.length - 1];
@@ -1076,17 +1088,41 @@ function updateSniff(dt, t) {
     input.sniff = false;
     s.anim = 0; s.ready = false; sb.hidden = true;
     p.yaw = Math.atan2(s.spot.x - p.pos.x, s.spot.z - p.pos.z); p.vel.set(0, 0, 0);
-    audio.sfx('sniff'); showSay('Snuf', 'Snuf… SNUIIIF!', false);
+    // Snuf netjes voor het tafeltje zetten
+    const dx = p.pos.x - s.spot.x, dz = p.pos.z - s.spot.z, dl = Math.hypot(dx, dz) || 1;
+    s.stand = new THREE.Vector3(s.spot.x + dx / dl * 0.62, p.pos.y, s.spot.z + dz / dl * 0.62);
+    s.side = new THREE.Vector3(-dz / dl, 0, dx / dl);
+    p.ch.root.rotation.order = 'YXZ';
+    try { s.noteProp = s.noteProp || s.grp.children[s.grp.children.length - 1]; p.ch.attach?.('handR', s.noteClone ||= s.noteProp.clone()); s.noteProp.visible = false; } catch {}
+    $('ctl').classList.add('scene'); letterbox(true); clearHint(); hideSay();
   }
   input.sniff = false;
   if (s.anim >= 0) {
     s.anim += dt;
-    const k = Math.min(1, s.anim / 0.8);
-    s.line.scale.x = Math.max(0.001, 1 - k); s.line.position.x = -0.17 * k;   // lijntje verdwijnt van rechts naar links
-    if (Math.random() < 0.6) g.sparkles?.burst?.(tmpV.set(s.spot.x, 0.45, s.spot.z), 2, [0xffffff, 0xff9ae6]);
-    if (s.anim > 1.0) { s.anim = -1; startTrip(); }
+    const T = s.anim;
+    p.pos.lerp(s.stand, Math.min(1, dt * 8)); p.vel.set(0, 0, 0);
+    p.yaw = Math.atan2(s.spot.x - p.pos.x, s.spot.z - p.pos.z);
+    // voorover buigen → snuiven → hoofd naar achteren → trillen
+    const lean = T < 0.6 ? T / 0.6 * 0.55 : T < 2.0 ? 0.55 + Math.sin(T * 30) * 0.015 : T < 2.25 ? 0.55 - (T - 2.0) / 0.25 * 0.85 : -0.3 * Math.max(0, 1 - (T - 2.25) / 1.2);
+    s.lean = lean;
+    if (T > 0.7 && !s.snd) { s.snd = true; audio.sfx('sniff'); }
+    const k = Math.min(1, Math.max(0, (T - 0.7) / 1.2));
+    s.line.scale.x = Math.max(0.001, 1 - k); s.line.position.x = -0.17 * k;
+    if (T > 0.7 && T < 1.9 && Math.random() < 0.8) g.sparkles?.burst?.(tmpV.set(s.spot.x - 0.17 * k, 0.44, s.spot.z), 2, [0xffffff, 0xff9ae6]);
+    if (T > 2.0 && !s.jerk) {
+      s.jerk = true; g.shake = 0.5; flashWhite();
+      showSay('Snuf', 'WOAAAAH! IK STA HELEMAAL STRAK!', false);
+      g.sparkles?.burst?.(tmpV.copy(p.pos).setY(p.pos.y + 1.1), 70, [0xffffff, 0xff5ad8, 0xffd84a, 0x5fffd0]);
+    }
+    if (T > 2.25) { p.ch.root.position.x += (Math.random() - 0.5) * 0.06; p.ch.root.position.z += (Math.random() - 0.5) * 0.06; }
+    if (T > SCENE_TIME) {
+      s.anim = -1; s.snd = s.jerk = false; s.lean = 0;
+      try { p.ch.detach?.('handR'); s.noteProp.visible = true; } catch {}
+      $('ctl').classList.remove('scene'); letterbox(false);
+      startTrip();
+    }
   }
-  if (!s.ready && s.anim < 0) { s.respawn += dt; if (s.respawn > SNIFF_RESPAWN && g.trip <= 0) { s.respawn = 0; s.ready = true; s.line.scale.x = 1; s.line.position.x = 0; } }
+  if (!s.ready && s.anim < 0) { s.respawn += dt; if (s.respawn > SNIFF_RESPAWN && g.trip <= 0 && !(g.down > 0)) { s.respawn = 0; s.ready = true; s.line.scale.x = 1; s.line.position.x = 0; } }
   if (g.trip > 0) {
     g.trip -= dt;
     // regenboog-spoor achter Snuf
@@ -1094,30 +1130,57 @@ function updateSniff(dt, t) {
     const hue = (t * 0.25) % 1;
     g.scene.fog?.color.setHSL(hue, 0.6, 0.16);
     g.heroLight.color.setHSL((hue + 0.5) % 1, 0.9, 0.7); g.heroLight.intensity = 10;
-    $('tripChip').textContent = 'TRIP ✦ ' + Math.ceil(g.trip) + 's';
+    $('tripChip').textContent = 'STRAK ✦ ' + Math.ceil(g.trip) + 's';
+    // strak staan: Snuf trilt en schokt, de wereld bonkt mee
+    p.ch.root.position.x += (Math.random() - 0.5) * 0.05; p.ch.root.position.z += (Math.random() - 0.5) * 0.05;
+    p.ch.root.rotation.z = Math.sin(t * 38) * 0.05;
+    if (Math.random() < dt * 1.5) g.shake = Math.max(g.shake, 0.12);
     if (g.trip <= 0) endTrip();
   }
+  if (g.down > 0) {
+    g.down -= dt;
+    // downer: hangend, traag, alles grauw
+    p.ch.root.rotation.order = 'YXZ'; p.ch.root.rotation.x = 0.22 + Math.sin(t * 0.8) * 0.04; p.ch.root.rotation.z = Math.sin(t * 0.6) * 0.04;
+    $('tripChip').textContent = 'DOWNER… ' + Math.ceil(g.down) + 's';
+    if (Math.random() < dt * 0.12) say('Snuf', ['Ugh… alles is zo grijs.', 'Mijn neus doet pijn…', 'Ik wil gewoon even liggen.', 'Waarom deed ik dat nou…'][Math.random() * 4 | 0], 2600);
+    if (g.down <= 0) endDown();
+  }
+  if (s.anim >= 0) { p.ch.root.rotation.order = 'YXZ'; p.ch.root.rotation.x = s.lean || 0; }
+  else if (!(g.down > 0) && p.ch.root.rotation.x) { p.ch.root.rotation.x = 0; p.ch.root.rotation.z = 0; }
 }
 function startTrip() {
   const g = game; g.trip = TRIP_TIME; g._fogSaved ??= g.scene.fog?.color.clone();
-  audio.sfx('trip'); hideSay(); clearHint();
+  audio.sfx('trip'); audio.setTrip?.('trip'); hideSay(); clearHint();
   $('c').classList.remove('tripFade'); $('c').classList.add('trip');
   $('tripChip').hidden = false;
-  toast('Wooooow… alles is MAGIE!', 1800);
+  toast('STRAK! Alles is MAGIE!', 1800);
   g.sparkles?.burst?.(tmpV.copy(g.player.pos).setY(g.player.pos.y + 1), 90, [0xff5ad8, 0xffd84a, 0x5fffd0, 0x7a8cff, 0xffffff]);
-  setTimeout(() => { if (game === g && g.trip > 0) say('Snuf', 'Mijn neus… ik ruik KLEUREN! En mijn laarzen gaan vanzelf!', 3200); }, 1600);
+  setTimeout(() => { if (game === g && g.trip > 0) say('Snuf', 'Mijn neus… ik ruik KLEUREN! Mijn laarzen gaan vanzelf! IK KAN ALLES!', 3400); }, 1200);
 }
 function endTrip() {
   const g = game; g.trip = 0; audio.sfx('tripEnd');
-  stopTripVisuals();
+  stopTripVisuals(true);
   if (g._fogSaved) g.scene.fog?.color.copy(g._fogSaved);
-  g.heroLight.color.set(0xffd6ff); g.heroLight.intensity = 6;
-  toast('Pfoe… dat was me wat.', 1500);
+  g.heroLight.color.set(0x8890b0); g.heroLight.intensity = 3;
+  // en dan… de downer
+  g.down = DOWN_TIME; audio.setTrip?.('down');
+  $('c').classList.add('down'); $('tripChip').hidden = false; $('tripChip').classList.add('down');
+  toast('Oei… de downer.', 1800);
+  setTimeout(() => { if (game === g && g.down > 0) say('Snuf', 'Ugh… mijn laarzen zijn van lood.', 2800); }, 1500);
 }
-function stopTripVisuals() {
+function endDown() {
+  const g = game; g.down = 0; audio.setTrip?.('none');
+  $('c').classList.remove('down'); $('tripChip').hidden = true; $('tripChip').classList.remove('down');
+  g.heroLight.color.set(0xffd6ff); g.heroLight.intensity = 6;
+  g.player.ch.root.rotation.x = 0; g.player.ch.root.rotation.z = 0;
+  toast('Pfoe… weer de oude Snuf.', 1500);
+}
+function flashWhite() { const h = $('hurt'); h.style.boxShadow = 'inset 0 0 0 100vmax #ffffffcc'; h.style.opacity = 1; setTimeout(() => { h.style.opacity = 0; setTimeout(() => h.style.boxShadow = '', 300); }, 160); }
+function stopTripVisuals(keepChip) {
   const c = $('c');
+  if (!keepChip) { c.classList.remove('down'); $('tripChip').classList.remove('down'); if (game) game.down = 0; audio.setTrip?.('none'); }
   if (c.classList.contains('trip')) { c.classList.remove('trip'); c.classList.add('tripFade'); setTimeout(() => c.classList.remove('tripFade'), 2100); }
-  $('tripChip').hidden = true;
+  if (!keepChip) $('tripChip').hidden = true;
   if (game?.camera) resize();
 }
 function tripCamera(dt, t) {

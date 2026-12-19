@@ -65,6 +65,9 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 #c.trip{animation:tripHue 3.2s linear infinite}
 @keyframes tripHue{0%{filter:hue-rotate(0deg) saturate(1.7) contrast(1.05)}50%{filter:hue-rotate(180deg) saturate(2.1) contrast(1.1)}100%{filter:hue-rotate(360deg) saturate(1.7) contrast(1.05)}}
 #c.tripFade{transition:filter 2s;filter:none}
+#c.down{transition:filter 2.5s;filter:grayscale(.75) brightness(.72) contrast(.9) blur(.6px)}
+#tripChip.down{background:#555a6a;animation:none;color:#dfe2ea;border-color:#8890a6}
+#ctl.scene{opacity:0;pointer-events:none}
 #tripChip{position:fixed;top:calc(52px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:11;pointer-events:none;font-weight:800;font-size:16px;padding:2px 14px;border-radius:999px;background:linear-gradient(90deg,#ff5ad8,#ffd84a,#5fffd0,#7a8cff,#ff5ad8);background-size:200% 100%;animation:tripBar 1.2s linear infinite;color:#1d1240;border:2px solid #fff}
 @keyframes tripBar{to{background-position:200% 0}}
 @keyframes bob{to{transform:translateY(-5px)}}
@@ -162,7 +165,7 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module" src="js/main.js"></script>
-<div id="appver" style="position:fixed;left:8px;bottom:4px;font-size:11px;opacity:.55;color:#fff;pointer-events:none;z-index:70">versie 10</div>
+<div id="appver" style="position:fixed;left:8px;bottom:4px;font-size:11px;opacity:.55;color:#fff;pointer-events:none;z-index:70">versie 11</div>
 <script>if("serviceWorker" in navigator){let r=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!r){r=true;location.reload();}});addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(g=>g.update()).catch(()=>{}));}</script>
 </body>
 </html>

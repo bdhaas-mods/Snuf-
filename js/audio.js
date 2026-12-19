@@ -8,6 +8,7 @@
 
 let ctx = null;
 let master = null, comp = null, reverbIn = null;
+let fx = null;   // trip-/downer-effecten tussen master en compressor
 let noiseBuf = null;
 let hasPan = false;
 let buses = null;               // { sfx, music, amb, water } elk { dry, wet, set() }
@@ -133,7 +134,27 @@ function init() {
 
   master = ctx.createGain();
   master.gain.value = _muted ? 0 : 0.9;
-  master.connect(comp);
+  // droog pad met een lowpass (downer = dof) + nat 'trip'-pad: wiebelende vertraging (flanger/chorus),
+  // zwiepende resonantie, tremolo en ruimtelijke echo's. Normaal staat het natte pad op 0.
+  const dryLP = ctx.createBiquadFilter(); dryLP.type = 'lowpass'; dryLP.frequency.value = 20000; dryLP.Q.value = 0.5;
+  const dry = ctx.createGain(); dry.gain.value = 1;
+  master.connect(dryLP); dryLP.connect(dry); dry.connect(comp);
+  const wob = ctx.createDelay(0.1); wob.delayTime.value = 0.014;
+  const wobLfo = ctx.createOscillator(); wobLfo.frequency.value = 0.42; const wobDepth = ctx.createGain(); wobDepth.gain.value = 0.011;
+  wobLfo.connect(wobDepth); wobDepth.connect(wob.delayTime); wobLfo.start();
+  const wobFb = ctx.createGain(); wobFb.gain.value = 0.62; wob.connect(wobFb); wobFb.connect(wob);
+  const sweep = ctx.createBiquadFilter(); sweep.type = 'peaking'; sweep.frequency.value = 900; sweep.Q.value = 4; sweep.gain.value = 14;
+  const swLfo = ctx.createOscillator(); swLfo.frequency.value = 0.18; const swDepth = ctx.createGain(); swDepth.gain.value = 700;
+  swLfo.connect(swDepth); swDepth.connect(sweep.frequency); swLfo.start();
+  const trem = ctx.createGain(); trem.gain.value = 0.75;
+  const trLfo = ctx.createOscillator(); trLfo.frequency.value = 5.5; const trDepth = ctx.createGain(); trDepth.gain.value = 0.25;
+  trLfo.connect(trDepth); trDepth.connect(trem.gain); trLfo.start();
+  const echo = ctx.createDelay(1.0); echo.delayTime.value = 0.27; const echoFb = ctx.createGain(); echoFb.gain.value = 0.4;
+  echo.connect(echoFb); echoFb.connect(echo);
+  const wet = ctx.createGain(); wet.gain.value = 0;
+  master.connect(wob); wob.connect(sweep); sweep.connect(trem); trem.connect(wet); trem.connect(echo); echo.connect(wet);
+  wet.connect(comp);
+  fx = { dryLP, dry, wet, wobDepth, trDepth };
 
   // gedeelde stereo-ruisbuffer (4 s)
   const len = (ctx.sampleRate * 4) | 0;
@@ -953,6 +974,16 @@ export const audio = {
     buses.water.set(sc.water, tau);
     if (prev !== name) { mus.step = 0; mus.chord = 0; }
     applyWater(tau);
+  }),
+
+  // 'none' | 'trip' (alles klinkt wiebelig, zwiepend en galmend) | 'down' (dof, mat en traag)
+  setTrip: safe(function (mode) {
+    if (!ctx || !fx) return;
+    const t = now();
+    const set = (p, v, tau) => { p.cancelScheduledValues(t); p.setValueAtTime(p.value, t); p.setTargetAtTime(v, t, tau); };
+    if (mode === 'trip') { set(fx.wet.gain, 0.7, 0.6); set(fx.dry.gain, 0.5, 0.6); set(fx.dryLP.frequency, 20000, 0.3); set(fx.wobDepth.gain, 0.011, 0.5); }
+    else if (mode === 'down') { set(fx.wet.gain, 0.12, 1.2); set(fx.dry.gain, 0.85, 1.2); set(fx.dryLP.frequency, 650, 1.5); set(fx.wobDepth.gain, 0.004, 1); }
+    else { set(fx.wet.gain, 0, 1.0); set(fx.dry.gain, 1, 1.0); set(fx.dryLP.frequency, 20000, 1.2); }
   }),
 
   setWaterfall: safe(function (level) {
