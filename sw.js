@@ -1,9 +1,9 @@
 // Snuf-app: haalt eerst de nieuwste versie op (updates komen vanzelf binnen),
 // en valt terug op de bewaarde bestanden als er geen internet is.
-const CACHE = 'snuf-v8';
+const CACHE = 'snuf-v9';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png',
   './js/main.js', './js/audio.js', './js/env.js', './js/character.js', './js/world.js', './js/monsters.js',
-  './js/cutscene.js', './js/menu.js', './js/model.js', './js/bird_model.js', './audio/stream.mp3', './audio/waterfall.mp3'];
+  './js/cutscene.js', './js/menu.js', './js/model.js', './js/bird_model.js', './js/village.js', './audio/stream.mp3', './audio/waterfall.mp3'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

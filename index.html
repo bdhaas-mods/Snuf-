@@ -41,11 +41,22 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 #hearts .e{color:#ffffff40}
 #orbs{color:var(--teal)}
 #lvl{font-size:14px;opacity:.9}
-#hud .btn{pointer-events:auto;margin-left:auto;background:#fff;border:3px solid var(--ink);border-radius:999px;min-height:40px;padding:0 14px;font-size:15px}
+#hud .btn{pointer-events:auto;margin-left:auto;background:#fff;border:3px solid var(--ink);border-radius:999px;min-height:44px;min-width:44px;padding:0 14px;font-size:15px;flex-shrink:0}
+/* voortgangsbalk route */
+#prog{position:relative;flex:1;max-width:340px;height:22px;margin:0 6px 0 8px;pointer-events:none;--p:0%;--b:0%}
+#prog .tr,#prog .fl{position:absolute;left:0;top:8px;height:6px;border-radius:9px}
+#prog .tr{right:0;background:#120c35b0;box-shadow:0 0 0 2px #ffffff30}
+#prog .fl{width:var(--b);background:linear-gradient(90deg,var(--teal),var(--pink));box-shadow:0 0 8px var(--teal)}
+#prog .me{position:absolute;top:3px;left:var(--p);width:16px;height:16px;margin-left:-8px;border-radius:50%;background:#fff;border:3px solid var(--pur);box-shadow:0 0 8px #fff;transition:left .25s linear}
+#prog .cp{position:absolute;top:5px;width:4px;height:12px;margin-left:-2px;border-radius:2px;background:#ffffff70}
+#prog .cp.on{background:var(--gold);box-shadow:0 0 6px var(--gold)}
+#prog .gl{position:absolute;right:-7px;top:0;font-size:18px;line-height:1;color:var(--gold);text-shadow:0 0 6px var(--gold)}
+#fade{position:fixed;inset:0;background:#05031a;opacity:0;pointer-events:none;z-index:26}
+#ctl.talking #jumpB{opacity:.35}
 /* touch controls */
 #ctl{position:fixed;inset:0;pointer-events:none;z-index:9}
 #stick{position:fixed;width:124px;height:124px;margin:-62px 0 0 -62px;border-radius:50%;border:3px solid #ffffff70;background:#ffffff1c;display:none}
-#knob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:#fff;border:4px solid var(--pur);box-shadow:0 0 18px var(--pur)}
+#knob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;will-change:transform;border-radius:50%;background:#fff;border:4px solid var(--pur);box-shadow:0 0 18px var(--pur)}
 .pad{position:fixed;pointer-events:auto;border-radius:50%;border:4px solid var(--ink);box-shadow:0 6px 0 var(--ink),0 0 24px #ffd84a66;padding:0;display:grid;place-items:center;font-size:15px;line-height:1}
 .pad:active,.pad.on{transform:translateY(4px);box-shadow:0 2px 0 var(--ink)}
 #jumpB{right:calc(20px + env(safe-area-inset-right));bottom:calc(28px + env(safe-area-inset-bottom));width:98px;height:98px;background:var(--gold);font-size:17px}
@@ -63,7 +74,7 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 #skip{position:fixed;top:calc(12px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));z-index:40;background:#ffffffdd;border:3px solid var(--ink);border-radius:999px;min-height:44px;padding:0 16px}
 /* labels */
 #tags{position:fixed;inset:0;pointer-events:none;z-index:8}
-.tag{position:fixed;transform:translate(-50%,-100%);font-weight:800;font-size:14px;color:#fff;text-shadow:0 2px 4px #000,0 0 2px #000;white-space:nowrap;text-align:center}
+.tag{position:fixed;left:0;top:0;transform:translate(-50%,-100%);will-change:transform;font-weight:800;font-size:14px;color:#fff;text-shadow:0 2px 4px #000,0 0 2px #000;white-space:nowrap;text-align:center}
 .tag i{display:block;font-style:normal;font-size:22px;color:var(--gold);animation:bob .6s infinite alternate}
 /* toast */
 #toast{position:fixed;left:0;right:0;top:22%;text-align:center;font-weight:800;font-size:clamp(28px,8vw,46px);color:#fff;text-shadow:0 4px 0 var(--ink),0 0 24px var(--pur);pointer-events:none;opacity:0;transition:opacity .4s,transform .4s;transform:scale(.8);z-index:20}
@@ -82,11 +93,12 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 .big.alt{background:#fff}
 .big:active{transform:translateY(3px);box-shadow:0 2px 0 var(--ink)}
 </style>
-<div id="hud" hidden><span class="chip" id="hearts"></span><span class="chip" id="orbs">✦ 0</span><span class="chip" id="lvl">Het Fluisterwoud</span><button class="btn" id="pauseB">Pauze</button></div>
+<div id="hud" hidden><span class="chip" id="hearts"></span><span class="chip" id="orbs">✦ 0</span><span class="chip" id="lvl">Het Fluisterwoud</span><div id="prog" aria-label="Voortgang"><span class="tr"></span><span class="fl"></span><span class="me"></span><span class="gl">★</span></div><button class="btn" id="pauseB" aria-label="Pauze">❚❚<span class="lbl"> Pauze</span></button></div>
 <div id="tags"></div>
 <div id="ctl" hidden><div id="stick"><div id="knob"></div></div><button class="pad" id="talkB" hidden>PRAAT</button><button class="pad" id="jumpB" aria-label="Springen">SPRING</button></div>
 <div id="hint"></div>
 <div id="hurt"></div>
+<div id="fade"></div>
 <div id="toast"></div>
 <div class="lb" id="lbT"></div><div class="lb" id="lbB"></div>
 <div id="say" hidden><b id="sayN"></b><p id="sayT"></p><small id="sayM"></small></div>
@@ -119,8 +131,10 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 }
 @media (max-height:340px){
   #hud{top:calc(4px + env(safe-area-inset-top))}
+  #prog{height:18px}#prog .tr,#prog .fl{top:6px;height:5px}#prog .me{top:2px;width:14px;height:14px;margin-left:-7px}#prog .cp{top:3px;height:11px}#prog .gl{font-size:14px}
+  #toast{top:24%;font-size:30px}
   .chip{font-size:13px;padding:0 8px;border-width:1px}#hearts{font-size:14px}#lvl{display:none}
-  #hud .btn{min-height:34px;font-size:13px;padding:0 10px}
+  #hud .btn{min-height:44px;font-size:13px;padding:0 12px}#hud .btn .lbl{display:none}
   #jumpB{width:70px;height:70px;font-size:13px;bottom:calc(10px + env(safe-area-inset-bottom))}
   #talkB{width:56px;height:56px;font-size:12px;right:calc(94px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom))}
   #stick{transform:scale(.8)}
@@ -138,7 +152,7 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module" src="js/main.js"></script>
-<div id="appver" style="position:fixed;left:8px;bottom:4px;font-size:11px;opacity:.55;color:#fff;pointer-events:none;z-index:70">versie 8</div>
+<div id="appver" style="position:fixed;left:8px;bottom:4px;font-size:11px;opacity:.55;color:#fff;pointer-events:none;z-index:70">versie 9</div>
 <script>if("serviceWorker" in navigator){let r=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!r){r=true;location.reload();}});addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(g=>g.update()).catch(()=>{}));}</script>
 </body>
 </html>

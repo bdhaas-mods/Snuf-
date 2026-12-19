@@ -32,6 +32,79 @@ function toon(color, glow = 0.22, extra = {}) {
 }
 function basic(color, extra = {}) { return new THREE.MeshBasicMaterial({ color, ...extra }); }
 
+// ---------------------------------------------------------------------------
+// Static-part merging (performance): parts that never move relative to each other
+// are baked once per monster type into ONE geometry with per-vertex colour + emissive,
+// drawn with one shared vertex-colour material → far fewer draw calls per monster.
+//   toon(c, glow)  → colour c, emissive c*glow   (same lighting model: MeshStandard, roughness .55)
+//   basic(c)       → colour 0, emissive c         (unlit look)
+//   flatShading    → face normals baked into the geometry
+// ---------------------------------------------------------------------------
+function vcMat(side = THREE.FrontSide) {
+  return M('vc' + side, () => {
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.0, side });
+    m.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec3 aEmis;\nvarying vec3 vEmis;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvEmis = aEmis;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vEmis;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vEmis;');
+    };
+    m.customProgramCacheKey = () => 'monVC' + side;
+    return m;
+  });
+}
+const _mInv = new THREE.Matrix4(), _mRel = new THREE.Matrix4(), _cA = new THREE.Color(), _cE = new THREE.Color();
+/**
+ * Replace `meshes` (descendants of `parent`) by one merged mesh under `parent`.
+ * The merged geometry is cached under `key` (identical for every monster of a type).
+ */
+function mergeParts(parent, key, meshes, { side = THREE.FrontSide, shadow = false } = {}) {
+  parent.updateMatrixWorld(true);
+  const geo = G(key, () => {
+    _mInv.copy(parent.matrixWorld).invert();
+    const parts = [];
+    for (const o of meshes) {
+      const mat = o.material;
+      let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+      _mRel.multiplyMatrices(_mInv, o.matrixWorld);
+      g.applyMatrix4(_mRel);
+      if (mat.flatShading || !g.attributes.normal) g.computeVertexNormals();   // non-indexed → face normals
+      const n = g.attributes.position.count, ca = new Float32Array(n * 3), ea = new Float32Array(n * 3);
+      if (mat.isMeshBasicMaterial) { _cA.setRGB(0, 0, 0); _cE.copy(mat.color); }
+      else { _cA.copy(mat.color); if (mat.emissive) _cE.copy(mat.emissive).multiplyScalar(mat.emissiveIntensity ?? 1); else _cE.setRGB(0, 0, 0); }
+      for (let i = 0; i < n; i++) { ca.set([_cA.r, _cA.g, _cA.b], i * 3); ea.set([_cE.r, _cE.g, _cE.b], i * 3); }
+      g.setAttribute('color', new THREE.BufferAttribute(ca, 3));
+      g.setAttribute('aEmis', new THREE.BufferAttribute(ea, 3));
+      parts.push(g);
+    }
+    const out = mergeGeometries(parts, false);
+    parts.forEach((p) => p.dispose());
+    out.computeBoundingSphere();
+    return out;
+  });
+  for (const o of meshes) o.parent && o.parent.remove(o);
+  const mesh = new THREE.Mesh(geo, vcMat(side));
+  mesh.castShadow = shadow;
+  parent.add(mesh);
+  return mesh;
+}
+
+// Beyond this distance from the player a monster is hidden and its update skipped
+// (fog makes it ~invisible there anyway; saves ~10 draw calls per monster).
+const CULL_DIST = 72;
+function farCulled(m, ctx) {
+  const pp = ctx && ctx.playerPos;
+  if (!pp || !m.alive) { m.root.visible = true; return false; }
+  const dx = pp.x - m.pos.x, dz = pp.z - m.pos.z, d2 = dx * dx + dz * dz;
+  const lim = m.root.visible ? CULL_DIST + 4 : CULL_DIST;   // small hysteresis
+  const far = d2 > lim * lim;
+  m.root.visible = !far;
+  return far;
+}
+
 // Temp objects (no per-frame allocations)
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
@@ -59,6 +132,14 @@ function safeGround(ctx, x, z) {
   if (!ctx || typeof ctx.groundHeight !== 'function') return 0;
   const h = ctx.groundHeight(x, z);
   return (h === null || h === undefined || Number.isNaN(h)) ? null : h;
+}
+// Player above a pit, or standing on something well above the terrain (e.g. moving leaf platforms):
+// swooping/charging monsters must not start an attack then (knocking Snuf off feels unfair).
+function playerUnsafe(ctx) {
+  const pp = ctx && ctx.playerPos;
+  if (!pp || !ctx || typeof ctx.groundHeight !== 'function') return false;
+  const g = ctx.groundHeight(pp.x, pp.z);
+  return g === null || g === undefined || Number.isNaN(g) || pp.y > g + 1.5;
 }
 function sfx(ctx, name) { if (ctx && typeof ctx.sfx === 'function') { try { ctx.sfx(name); } catch (e) { /* ignore */ } } }
 function burst(ctx, pos, n, colors) {
@@ -94,17 +175,23 @@ function makeEye(parent, x, y, z, r, angry = false) {
   const eye = new THREE.Group();
   eye.position.set(x, y, z);
   eye.scale.setScalar(r);
-  const white = new THREE.Mesh(G('eye', () => new THREE.SphereGeometry(1, 14, 10)),
+  const white = new THREE.Mesh(G('eye', () => new THREE.SphereGeometry(1, 12, 9)),
     M('eyeWhite', () => toon(0xffffff, 0.45, { roughness: 0.25 })));
   eye.add(white);
-  const pupil = new THREE.Mesh(G('pupil', () => new THREE.SphereGeometry(1, 10, 8)),
-    M(angry ? 'pupilAngry' : 'pupil', () => basic(angry ? 0x2a0010 : 0x120818)));
+  // pupil + highlight baked into one mesh (highlight rides along with the pupil)
+  const pupil = new THREE.Mesh(G(angry ? 'pupilHL_a' : 'pupilHL', () => {
+    const tmp = new THREE.Group();
+    const p = new THREE.Mesh(new THREE.SphereGeometry(1, 9, 7), basic(angry ? 0x2a0010 : 0x120818));
+    const hl = new THREE.Mesh(new THREE.SphereGeometry(1, 6, 4), basic(0xffffff));
+    hl.scale.setScalar(0.3); hl.position.set(0.35, 0.4, 0.8);
+    tmp.add(p, hl);
+    const merged = mergeParts(tmp, '__tmp_pupil_' + angry, [p, hl]);
+    _geo.delete('__tmp_pupil_' + angry);
+    return merged.geometry;
+  }), vcMat());
   pupil.scale.set(0.5, 0.5, 0.35);
   pupil.position.z = 0.72;
   eye.add(pupil);
-  const hl = new THREE.Mesh(G('pupil', () => new THREE.SphereGeometry(1, 10, 8)), M('eyeHL', () => basic(0xffffff)));
-  hl.scale.setScalar(0.3); hl.position.set(0.35, 0.4, 0.8);
-  pupil.add(hl);
   parent.add(eye);
   return { eye, pupil, r, x: 0, y: 0, vx: 0, vy: 0 };
 }
@@ -244,7 +331,7 @@ function enableShadows(mesh) { mesh.castShadow = true; }
 function createBlob(scene, spawn) {
   const m = baseMonster(scene, 'blob', spawn);
   m.radius = 0.5; m.height = 0.85; m.stompable = true;
-  const jelly = new THREE.Mesh(G('blobBody', () => new THREE.SphereGeometry(0.5, 18, 14)),
+  const jelly = new THREE.Mesh(G('blobBody', () => new THREE.SphereGeometry(0.5, 16, 12)),
     M('blobBody', () => new THREE.MeshStandardMaterial({
       color: 0x4fe0ff, emissive: 0x1fa0d0, emissiveIntensity: 0.55, roughness: 0.15,
       transparent: true, opacity: 0.72 })));
@@ -255,10 +342,10 @@ function createBlob(scene, spawn) {
   const coreHalo = new THREE.Mesh(G('blobCore'), M('blobHalo', () => basic(0xff9ae6, { transparent: true, opacity: 0.35, depthWrite: false })));
   coreHalo.scale.setScalar(1.7); core.add(coreHalo);
   // antenna sprout with glowing bulb
-  const stalk = new THREE.Mesh(G('blobStalk', () => new THREE.CylinderGeometry(0.015, 0.025, 0.22, 5)), M('blobStalk', () => toon(0x3ff0d0, 0.4)));
-  stalk.position.set(0.05, 0.86, 0); stalk.rotation.z = -0.3;
+  const stalk = new THREE.Group(); stalk.position.set(0.05, 0.86, 0); stalk.rotation.z = -0.3;
+  const stalkM = new THREE.Mesh(G('blobStalk', () => new THREE.CylinderGeometry(0.015, 0.025, 0.22, 5, 1, true)), M('blobStalk', () => toon(0x3ff0d0, 0.4)));
   const bulb = new THREE.Mesh(G('blobBulb', () => new THREE.SphereGeometry(0.055, 8, 6)), M('blobBulb', () => basic(0xfff3a0)));
-  bulb.position.set(0.0, 0.12, 0); stalk.add(bulb);
+  bulb.position.set(0.0, 0.12, 0); stalk.add(stalkM, bulb);
   // mouth: open grin
   const mouth = new THREE.Mesh(G('blobMouth', () => new THREE.TorusGeometry(0.11, 0.025, 6, 12, PI)), M('dark', () => basic(0x1a0628)));
   mouth.position.set(0, 0.36, 0.44); mouth.rotation.z = PI; mouth.rotation.x = -0.25;
@@ -266,6 +353,8 @@ function createBlob(scene, spawn) {
   tongue.position.set(0.03, 0.3, 0.43); tongue.scale.set(1, 0.6, 0.6);
   m.body.add(jelly, core, stalk, mouth, tongue);
   m.eyes.push(makeEye(m.body, -0.16, 0.58, 0.36, 0.12), makeEye(m.body, 0.17, 0.6, 0.35, 0.14));
+  mergeParts(stalk, 'blobStalkM', [stalkM, bulb]);
+  mergeParts(m.body, 'blobFaceM', [mouth, tongue]);
   enableShadows(jelly);
   m.core = core; m.stalk = stalk;
 
@@ -351,7 +440,7 @@ function spikeGeometry() {
   for (let i = 0; i < N; i++) {
     const y = 1 - (i + 0.5) / N * 2, r = Math.sqrt(1 - y * y), phi = i * 2.39996;
     n.set(Math.cos(phi) * r, y, Math.sin(phi) * r);
-    const c = new THREE.ConeGeometry(0.07, 0.2, 5);
+    const c = new THREE.ConeGeometry(0.07, 0.2, 5, 1, true);   // base is hidden inside the shell
     c.translate(0, R + 0.07, 0);
     q.setFromUnitVectors(up, n);
     c.applyQuaternion(q);
@@ -376,6 +465,7 @@ function createSpikeroll(scene, spawn, patrol) {
   m.ownMats = [spikeMat];
   const spikes = new THREE.Mesh(G('spkSpikes', spikeGeometry), spikeMat);
   roller.add(shell, bands, band2, band3, spikes);
+  const shellM = mergeParts(roller, 'spkRollerM', [shell, bands, band2, band3], { shadow: true });
   // face that does NOT roll (pokes out front)
   const face = new THREE.Group(); face.position.set(0, 0.5, 0.5); m.body.add(face);
   const snout = new THREE.Mesh(G('spkSnout', () => new THREE.SphereGeometry(0.16, 12, 8)), M('spkSnout', () => toon(0xffc9a0, 0.3)));
@@ -391,13 +481,13 @@ function createSpikeroll(scene, spawn, patrol) {
   const browL = new THREE.Mesh(browG, M('dark')); browL.position.set(-0.12, 0.22, 0.12); browL.rotation.z = -0.4;
   const browR = new THREE.Mesh(browG, M('dark')); browR.position.set(0.12, 0.22, 0.12); browR.rotation.z = 0.4;
   face.add(browL, browR);
+  mergeParts(face, 'spkFaceM', [snout, nose, mouth, browL, browR]);
   // little feet that patter underneath
   const footG = G('spkFoot', () => new THREE.SphereGeometry(0.08, 8, 6));
   const footM = M('spkFoot', () => toon(0x7a2a7a, 0.3));
   m.feet = [];
   for (let i = 0; i < 2; i++) { const f = new THREE.Mesh(footG, footM); f.scale.set(1, 0.6, 1.3); f.position.set(i ? 0.2 : -0.2, 0.05, 0.05); m.body.add(f); m.feet.push(f); }
-  enableShadows(shell);
-  m.roller = roller; m.face = face; m.spikeMat = spikeMat;
+  m.roller = roller; m.shellMesh = shellM; m.face = face; m.spikeMat = spikeMat;
 
   // patrol endpoints
   m.a = new THREE.Vector3(); m.b = new THREE.Vector3();
@@ -523,7 +613,11 @@ function createBat(scene, spawn) {
   const footG = G('batFoot', () => new THREE.SphereGeometry(0.045, 6, 4));
   for (const sx of [-1, 1]) { const f = new THREE.Mesh(footG, M('batBelly')); f.position.set(0.08 * sx, -0.3, 0); core.add(f); }
   m.eyes.push(makeEye(core, -0.11, 0.08, 0.24, 0.1), makeEye(core, 0.11, 0.08, 0.24, 0.1));
-  enableShadows(torso);
+  // everything rigid on the body → one mesh; each wing (+ bone) → one mesh
+  const rigid = [];
+  core.traverse((o) => { if (o.isMesh && !m.wings.includes(o.parent) && !m.eyes.some((e) => e.eye === o.parent || e.pupil === o)) rigid.push(o); });
+  mergeParts(core, 'batBodyM', rigid, { shadow: true });
+  m.wings.forEach((pv) => mergeParts(pv, 'batWingM', pv.children.filter((o) => o.isMesh), { side: THREE.DoubleSide }));
   m.core = core;
 
   m.hover = 2.5; m.ang = Math.random() * TAU; m.circleR = 2.6;
@@ -554,14 +648,14 @@ function createBat(scene, spawn) {
       m.ang += dt * 0.9;
       circlePoint(_v1, ctx);
       m.pos.lerp(_v1, 1 - Math.exp(-3 * dt));
-      if (pp && ctx.playerAlive !== false && m.cd <= 0 && m.pos.distanceTo(pp) < 8.5 && distXZ(m.spawn.x, m.spawn.z, pp.x, pp.z) < 8 + m.circleR) {
+      if (pp && ctx.playerAlive !== false && m.cd <= 0 && !playerUnsafe(ctx) && m.pos.distanceTo(pp) < 8.5 && distXZ(m.spawn.x, m.spawn.z, pp.x, pp.z) < 8 + m.circleR) {
         m.state = 'windup'; m.st = 0; jiggleEyes(m, 15);
       }
     } else if (m.state === 'windup') {   // telegraph: rise, shiver, fast flaps, look at player
       flap = 22;
       m.pos.y += dt * 0.9;
       m.pos.x += Math.sin(m.st * 60) * 0.01;
-      if (m.st > 0.55 && pp) {
+      if (m.st > 0.55 && pp && !playerUnsafe(ctx)) {
         m.state = 'dive'; m.st = 0;
         m.from.copy(m.pos);
         _v2.set(pp.x - m.pos.x, 0, pp.z - m.pos.z); const L = _v2.length() || 1; _v2.multiplyScalar(1 / L);
@@ -627,9 +721,9 @@ function createShroomy(scene, spawn) {
   const upper = new THREE.Group(); upper.position.y = 0.22; m.body.add(upper); // everything above legs
   const stem = new THREE.Mesh(G('shStem', () => new THREE.CylinderGeometry(0.22, 0.27, 0.62, 12)), M('shStem', () => toon(0xffe2c0, 0.4)));
   stem.position.y = 0.31;
-  const cap = new THREE.Mesh(G('shCap', () => new THREE.SphereGeometry(0.55, 18, 9, 0, TAU, 0, PI / 2).scale(1, 0.72, 1)), M('shCap', () => toon(0xff3d6e, 0.3)));
+  const cap = new THREE.Mesh(G('shCap', () => new THREE.SphereGeometry(0.55, 16, 8, 0, TAU, 0, PI / 2).scale(1, 0.72, 1)), M('shCap', () => toon(0xff3d6e, 0.3)));
   cap.position.y = 0.58;
-  const under = new THREE.Mesh(G('shUnder', () => new THREE.CircleGeometry(0.55, 18).rotateX(PI / 2)), M('shUnder', () => toon(0xffc0a0, 0.3, { side: THREE.DoubleSide })));
+  const under = new THREE.Mesh(G('shUnder', () => new THREE.CircleGeometry(0.55, 16).rotateX(PI / 2)), M('shUnder', () => toon(0xffc0a0, 0.3, { side: THREE.DoubleSide })));
   under.position.y = 0.58;
   const spots = new THREE.Mesh(G('shSpots', spotsGeometry), M('shSpots', () => basic(0xfff7c0)));
   spots.position.y = 0.58;
@@ -652,17 +746,21 @@ function createShroomy(scene, spawn) {
   m.legs = [];
   for (const sx of [-1, 1]) {
     const hip = new THREE.Group(); hip.position.set(0.12 * sx, 0.24, 0);
-    hip.add(new THREE.Mesh(legG, legM));
+    const leg = new THREE.Mesh(legG, legM); hip.add(leg);
     const foot = new THREE.Mesh(footG, footM); foot.position.set(0, -0.2, 0.03); hip.add(foot);
     m.body.add(hip); m.legs.push(hip);
+    mergeParts(hip, 'shLegM', [leg, foot]);
   }
   // dizzy stars
   const stars = new THREE.Group(); stars.position.y = 1.3; stars.visible = false;
   const starG = G('star', () => new THREE.OctahedronGeometry(0.06, 0));
   for (let i = 0; i < 3; i++) { const s = new THREE.Mesh(starG, M('star', () => basic(0xfff3a0))); s.position.set(Math.cos(i * TAU / 3) * 0.3, 0, Math.sin(i * TAU / 3) * 0.3); stars.add(s); }
   m.body.add(stars);
+  mergeParts(stars, 'shStarsM', stars.children.slice());
   m.alert = makeAlertSprite(); m.alert.position.y = 1.6; m.root.add(m.alert);
-  enableShadows(cap);
+  // cap (+ underside + spots) → one mesh; stem + mouth → one mesh (brows/eyes stay animated)
+  mergeParts(capGroup, 'shCapM', [cap, under, spots], { shadow: true });
+  mergeParts(upper, 'shStemM', [stem, mouth]);
   m.upper = upper; m.capGroup = capGroup; m.stars = stars;
 
   m.state = 'wander'; m.st = 0; m.wanderT = 0; m.dirYaw = Math.random() * TAU; m.walkPh = 0;
@@ -691,7 +789,7 @@ function createShroomy(scene, spawn) {
         }
         speed = m.pauseWalk ? 0 : 0.9;
         m.root.rotation.y = lerpAngle(m.root.rotation.y, m.dirYaw, 1 - Math.exp(-4 * dt));
-        if (pp && ctx.playerAlive !== false && dP < 9 && Math.abs(pp.y - m.pos.y) < 3 && m.st > 0.8) {
+        if (pp && ctx.playerAlive !== false && dP < 9 && Math.abs(pp.y - m.pos.y) < 3 && m.st > 0.8 && !playerUnsafe(ctx)) {
           m.state = 'notice'; m.st = 0; m.alert.visible = true; jiggleEyes(m, 20); sfx(ctx, 'click');
         }
         break;
@@ -704,7 +802,8 @@ function createShroomy(scene, spawn) {
         m.body.position.y = Math.max(0, Math.sin(Math.min(1, m.st / 0.25) * PI)) * 0.25;
         m.legs[1].rotation.x = Math.sin(m.st * 25) * 0.5 * (k > 0.4 ? 1 : 0);
         lean = -0.15;
-        if (m.st > 0.75) {
+        if (m.st > 0.75 && playerUnsafe(ctx)) { m.alert.visible = false; m.state = 'wander'; m.st = 0; m.wanderT = 0; }   // wait instead
+        else if (m.st > 0.75) {
           m.alert.visible = false; m.state = 'charge'; m.st = 0; m.chargeDist = 0; m.hitDuringCharge = false;
           const y = m.root.rotation.y; m.chargeDir.set(Math.sin(y), 0, Math.cos(y));
           sfx(ctx, 'whoosh');
@@ -788,21 +887,22 @@ function createSpitter(scene, spawn) {
   }), M('spLeaf', () => toon(0x2fbf7a, 0.3, { flatShading: true })));
   m.body.add(leaves);
   // stem: 3 segments chained for a bendy sway
-  const segG = G('spSeg', () => new THREE.CylinderGeometry(0.07, 0.09, 0.36, 7).translate(0, 0.18, 0));
+  const segG = G('spSeg', () => new THREE.CylinderGeometry(0.07, 0.09, 0.36, 7, 1, true).translate(0, 0.18, 0));
   const segM = M('spSeg', () => toon(0x3fd08a, 0.3));
   let parent = m.body; m.segs = [];
   for (let i = 0; i < 3; i++) {
     const s = new THREE.Group(); s.position.y = i === 0 ? 0.05 : 0.34;
-    s.add(new THREE.Mesh(segG, segM));
-    if (i === 1) { // little side leaf
+    const segMesh = new THREE.Mesh(segG, segM); s.add(segMesh);
+    if (i === 1) { // little side leaf (merged with its segment)
       const lf = new THREE.Mesh(G('spSideLeaf', () => new THREE.SphereGeometry(0.15, 7, 5).scale(1, 0.12, 0.5).translate(0.15, 0, 0)), M('spLeaf'));
       lf.position.y = 0.2; lf.rotation.z = 0.5; s.add(lf);
+      mergeParts(s, 'spSegLeafM', [segMesh, lf]);
     }
     parent.add(s); parent = s; m.segs.push(s);
   }
   // head
   const head = new THREE.Group(); head.position.y = 0.36; parent.add(head);
-  const headMesh = new THREE.Mesh(G('spHead', () => new THREE.SphereGeometry(0.3, 16, 12)), M('spHead', () => toon(0xc84dff, 0.3)));
+  const headMesh = new THREE.Mesh(G('spHead', () => new THREE.SphereGeometry(0.3, 14, 10)), M('spHead', () => toon(0xc84dff, 0.3)));
   headMesh.scale.set(1, 0.9, 1.05); headMesh.position.y = 0.18;
   const spotsM = new THREE.Mesh(G('spDots', () => {
     const parts = [];
@@ -845,7 +945,9 @@ function createSpitter(scene, spawn) {
     head.add(st);
   }
   m.eyes.push(makeEye(head, -0.19, 0.56, 0.06, 0.09), makeEye(head, 0.19, 0.56, 0.06, 0.09));
-  enableShadows(headMesh);
+  // head, dots, lips, teeth, petals, eye stalks → one mesh (throat keeps its animated material)
+  const headParts = head.children.filter((o) => o.isMesh && o !== throat);
+  mergeParts(head, 'spHeadM', headParts, { shadow: true });
   m.head = head; m.throatMat = throatMat;
 
   // projectile pool (world space)
@@ -972,7 +1074,11 @@ export function createMonster(scene, type, spawn, patrol) {
   }
   m.root.rotation.y = Math.random() * TAU;
   const baseUpdate = m.update;
-  // guard against missing ctx fields
-  m.update = function (dt, t, ctx) { baseUpdate(Math.min(dt, 0.1), t, ctx || {}); };
+  // guard against missing ctx fields; far-away monsters are hidden and not simulated
+  m.update = function (dt, t, ctx) {
+    ctx = ctx || {};
+    if (!m.removed && farCulled(m, ctx)) { m.lastCtx = ctx; return; }
+    baseUpdate(Math.min(dt, 0.1), t, ctx);
+  };
   return m;
 }

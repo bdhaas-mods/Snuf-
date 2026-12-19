@@ -39,6 +39,17 @@ function limbGeo(a, b, r0, r1, seg = 6, hseg = 1, open = false) {
 function blobGeo(r, sx, sy, sz, x, y, z, w = 8, h = 6) {
   return new THREE.SphereGeometry(r, w, h).scale(sx, sy, sz).translate(x, y, z);
 }
+/** plat lintje van a naar b (breedte w), voorkant naar beneden */
+function gillStrip(a, b, w) {
+  const d = new THREE.Vector3().subVectors(b, a), side = new THREE.Vector3(-d.z, 0, d.x).normalize().multiplyScalar(w / 2);
+  const p = [a.x - side.x, a.y, a.z - side.z, a.x + side.x, a.y, a.z + side.z, b.x + side.x, b.y, b.z + side.z, b.x - side.x, b.y, b.z - side.z];
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  // winding zodat de normaal naar -Y wijst
+  const n = new THREE.Vector3().crossVectors(new THREE.Vector3(p[3] - p[0], p[4] - p[1], p[5] - p[2]), new THREE.Vector3(p[6] - p[0], p[7] - p[1], p[8] - p[2]));
+  g.setIndex(n.y < 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]); g.computeVertexNormals(); return g;
+}
+/** klein gloeiend bolletje: octaëder (8 driehoeken) — op speelafstand niet te onderscheiden van een bol */
+function dotGeo(r) { return new THREE.OctahedronGeometry(r, 0); }
 /** geometrie draaien zodat lokale +Y naar `normal` wijst, dan verplaatsen */
 function orientTo(g, normal, pos) {
   g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(_Y, normal.clone().normalize()));
@@ -115,15 +126,19 @@ class PropBuilder {
 // ---------------------------------------------------------------------------
 // Textures
 // ---------------------------------------------------------------------------
-export function makeGlowTexture(inner = '#fff', outer = 'rgba(0,0,0,0)') {
+// reach (optioneel, standaard 1): <1 = dezelfde gloed maar strakker in de textuur gepakt; de gebruiker tekent
+// het vlak/punt dan reach× zo groot → identiek beeld, alleen de vrijwel onzichtbare buitenste rand (<2% helderheid)
+// valt weg en er worden (1-reach²) minder pixels geblend.
+export function makeGlowTexture(inner = '#fff', outer = 'rgba(0,0,0,0)', reach = 1) {
   const S = 64, c = document.createElement('canvas'); c.width = c.height = S;
   const g = c.getContext('2d');
-  let gr = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  const RG = S / 2 / reach;
+  let gr = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, RG);
   gr.addColorStop(0, inner); gr.addColorStop(0.15, inner); gr.addColorStop(1, outer);
   g.fillStyle = gr; g.fillRect(0, 0, S, S);
   // zachte alpha-falloff over elk kleurpaar heen
   g.globalCompositeOperation = 'destination-in';
-  gr = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  gr = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, RG);
   gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.25, 'rgba(0,0,0,0.55)');
   gr.addColorStop(0.55, 'rgba(0,0,0,0.15)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
   g.fillStyle = gr; g.fillRect(0, 0, S, S);
@@ -131,6 +146,10 @@ export function makeGlowTexture(inner = '#fff', outer = 'rgba(0,0,0,0)') {
 }
 let _glowTex = null;
 function glowTex() { return _glowTex || (_glowTex = makeGlowTexture()); }
+// strakke variant voor eigen deeltjes/vlakken: teken GLOW_REACH× zo groot → zelfde beeld, ~36% minder overdraw
+const GLOW_REACH = 0.8;
+let _glowTexT = null;
+function glowTexTight() { return _glowTexT || (_glowTexT = makeGlowTexture('#fff', 'rgba(0,0,0,0)', GLOW_REACH)); }
 
 const _spriteMats = new Map();
 function glowSprite(color, scale, opacity = 0.5) {
@@ -153,7 +172,7 @@ void main(){
   vColor = color; vAlpha = aAlpha;
   vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * mvPosition;
-  gl_PointSize = min(128.0, aSize * uSizeMul * uScale / max(0.05, -mvPosition.z));
+  gl_PointSize = min(128.0 * ${GLOW_REACH.toFixed(3)}, aSize * uSizeMul * uScale / max(0.05, -mvPosition.z));
   #include <fog_vertex>
 }`;
 const PT_FRAG = `
@@ -189,6 +208,12 @@ function attachScale(obj, mat) {
   };
 }
 
+/** upload-bereik toevoegen; nog niet geüpload (niet gerenderd)? dan het bestaande bereik uitbreiden */
+function addRange(attr, R, start, count) {
+  if (attr.updateRanges.length === 0) { R.start = start; R.count = count; attr.updateRanges.push(R); }
+  else { const end = Math.max(R.start + R.count, start + count); R.start = Math.min(R.start, start); R.count = end - R.start; }
+  attr.needsUpdate = true;
+}
 /** gepoolde deeltjes (ringbuffer) */
 class ParticlePool {
   constructor(scene, max, { gravity = 0, drag = 0, mode = 'shrink', blending = THREE.AdditiveBlending, tex } = {}) {
@@ -203,9 +228,13 @@ class ParticlePool {
     g.setAttribute('aSize', new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aAlpha', new THREE.BufferAttribute(this.alpha, 1).setUsage(THREE.DynamicDrawUsage));
     this.mat = pointsMaterial(PT_VERT, {}, blending);
-    this.mat.uniforms.map.value = tex || glowTex();
+    this.mat.uniforms.map.value = tex || glowTexTight();
+    if (!tex) this.mat.uniforms.uSizeMul.value = GLOW_REACH;
     this.points = new THREE.Points(g, this.mat); this.points.frustumCulled = false; this.points.renderOrder = 5;
     attachScale(this.points, this.mat); scene.add(this.points); this.dirty = true;
+    // alleen het gewijzigde stuk van de buffers uploaden (vooraf gemaakte range-objecten: geen allocaties per frame)
+    this.rng = { p: { start: 0, count: 0 }, s: { start: 0, count: 0 }, a: { start: 0, count: 0 }, c: { start: 0, count: 0 } };
+    this.cLo = max; this.cHi = -1;
   }
   spawn(x, y, z, vx, vy, vz, life, size, color, alpha = 1) {
     const i = this.next; this.next = (this.next + 1) % this.max;
@@ -216,13 +245,16 @@ class ParticlePool {
     this.life[i] = life; this.maxLife[i] = life; this.size0[i] = size; this.a0[i] = alpha;
     this.col[i3] = color.r; this.col[i3 + 1] = color.g; this.col[i3 + 2] = color.b;
     this.size[i] = size; this.alpha[i] = alpha; this.dirty = true;
+    if (i < this.cLo) this.cLo = i; if (i > this.cHi) this.cHi = i;
+    this.points.visible = true;
   }
   update(dt) {
     if (this.alive <= 0 && !this.dirty) return;
     dt = Math.min(dt, 0.05);
-    const dr = Math.max(0, 1 - this.drag * dt); let alive = 0;
+    const dr = Math.max(0, 1 - this.drag * dt); let alive = 0, lo = this.max, hi = -1;
     for (let i = 0; i < this.max; i++) {
       if (this.life[i] <= 0) continue;
+      if (i < lo) lo = i; hi = i;                       // levend of net gestorven → uploaden
       this.life[i] -= dt;
       if (this.life[i] <= 0) { this.alpha[i] = 0; this.size[i] = 0; continue; }
       alive++;
@@ -235,9 +267,17 @@ class ParticlePool {
       else { this.size[i] = this.size0[i] * (0.3 + 0.7 * k); this.alpha[i] = this.a0[i] * Math.min(1, k * 2.5) * (0.75 + 0.25 * Math.sin(i * 7.3 + this.life[i] * 40)); }
     }
     this.alive = alive;
-    const a = this.points.geometry.attributes;
-    a.position.needsUpdate = a.aSize.needsUpdate = a.aAlpha.needsUpdate = a.color.needsUpdate = true;
+    const a = this.points.geometry.attributes, R = this.rng;
+    if (hi >= lo) {
+      const n = hi - lo + 1;
+      addRange(a.position, R.p, lo * 3, n * 3); addRange(a.aSize, R.s, lo, n); addRange(a.aAlpha, R.a, lo, n);
+    }
+    if (this.cHi >= this.cLo) {   // kleuren veranderen alleen bij spawn
+      addRange(a.color, R.c, this.cLo * 3, (this.cHi - this.cLo + 1) * 3);
+      this.cLo = this.max; this.cHi = -1;
+    }
     this.dirty = alive > 0;
+    this.points.visible = alive > 0;   // lege pool: geen draw call (wachtende uploads gaan mee bij de volgende spawn)
   }
 }
 
@@ -261,7 +301,7 @@ void main(){
   vColor = color; vAlpha = blink;
   vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mvPosition;
-  gl_PointSize = min(96.0, uSizeMul * aRand.w * (0.55 + 0.6 * blink) * uScale / max(0.05, -mvPosition.z));
+  gl_PointSize = min(96.0 * ${GLOW_REACH.toFixed(3)}, uSizeMul * aRand.w * (0.55 + 0.6 * blink) * uScale / max(0.05, -mvPosition.z));
   #include <fog_vertex>
 }`;
 
@@ -282,7 +322,7 @@ export function createFireflies(scene, { count = 200, center = new THREE.Vector3
   g.setAttribute('color', new THREE.BufferAttribute(cl, 3));
   g.boundingSphere = new THREE.Sphere(center.clone().setY(center.y + height / 2), radius + height + 3);
   const mat = pointsMaterial(FF_VERT);
-  mat.uniforms.map.value = glowTex(); mat.uniforms.uSizeMul.value = size * 2.2;
+  mat.uniforms.map.value = glowTexTight(); mat.uniforms.uSizeMul.value = size * 2.2 * GLOW_REACH;
   const points = new THREE.Points(g, mat); points.renderOrder = 6;
   attachScale(points, mat); scene.add(points);
   return { points, update(dt, t) { mat.uniforms.uTime.value = t; } };
@@ -508,8 +548,8 @@ export function createStream(scene, { points, width = 3, depth = 0.25, speed = 1
   // --- poel + gloed onder elke waterval ---
   if (fallInfo.length) {
     const pg = [];
-    for (const f of fallInfo) pg.push(new THREE.CircleGeometry(width * 0.95, 20).rotateX(-Math.PI / 2).translate(f.bottom.x, f.bottom.y + 0.06, f.bottom.z));
-    const pool = new THREE.Mesh(mergeGeometries(pg), new THREE.MeshBasicMaterial({ map: glowTex(), color: 0x9ff0ff,
+    for (const f of fallInfo) pg.push(new THREE.CircleGeometry(width * 0.95 * GLOW_REACH, 20).rotateX(-Math.PI / 2).translate(f.bottom.x, f.bottom.y + 0.06, f.bottom.z));
+    const pool = new THREE.Mesh(mergeGeometries(pg), new THREE.MeshBasicMaterial({ map: glowTexTight(), color: 0x9ff0ff,
       transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
     pool.renderOrder = 3; group.add(pool);
   }
@@ -532,9 +572,13 @@ export function createStream(scene, { points, width = 3, depth = 0.25, speed = 1
   bg.setAttribute('color', new THREE.BufferAttribute(bCol, 3));
   bg.setAttribute('aSize', new THREE.BufferAttribute(bSize, 1));
   bg.setAttribute('aAlpha', new THREE.BufferAttribute(bAlpha, 1).setUsage(THREE.DynamicDrawUsage));
-  const bMat = pointsMaterial(); bMat.uniforms.map.value = glowTex();
-  const bubbles = new THREE.Points(bg, bMat); bubbles.frustumCulled = false; bubbles.renderOrder = 4;
+  const bMat = pointsMaterial(); bMat.uniforms.map.value = glowTexTight(); bMat.uniforms.uSizeMul.value = GLOW_REACH;
+  const bubbles = new THREE.Points(bg, bMat); bubbles.renderOrder = 4;
+  // vaste bol om de hele beek → frustum culling werkt; onBeforeRender vertelt update() of de beek in beeld was
+  bg.boundingSphere = geo.boundingSphere.clone(); bg.boundingSphere.radius += width + 1;
   attachScale(bubbles, bMat); group.add(bubbles);
+  let seenFrame = 0, updFrame = 0;
+  { const ob = bubbles.onBeforeRender; bubbles.onBeforeRender = function (r, s, c, g, m, gr) { seenFrame = updFrame; ob.call(this, r, s, c, g, m, gr); }; }
 
   // --- nevel + druppels bij watervallen ---
   const mist = fallInfo.length ? new ParticlePool(group, 160, { gravity: 0.35, drag: 1.2, mode: 'grow', blending: THREE.AdditiveBlending }) : null;
@@ -578,7 +622,9 @@ export function createStream(scene, { points, width = 3, depth = 0.25, speed = 1
     },
     update(dt, t) {
       mat.uniforms.uTime.value = t;
-      for (let i = 0; i < NB; i++) {
+      updFrame++;
+      const onScreen = updFrame - seenFrame <= 2;   // de laatste 2 frames getekend?
+      if (onScreen) for (let i = 0; i < NB; i++) {
         const b = bub[i]; const rd = runData[b.r];
         b.d += speed * b.sp * dt; if (b.d > rd.len - 0.2) { b.d = Math.random() * 1.5; b.lat = (Math.random() - 0.5) * 0.8; }
         const fi = b.d / rd.ds; const i0 = Math.min(rd.n - 1, Math.floor(fi)); const k = fi - i0;
@@ -589,9 +635,9 @@ export function createStream(scene, { points, width = 3, depth = 0.25, speed = 1
         const edge = Math.min(1, b.d / 1.2, (rd.len - b.d) / 1.2);
         bAlpha[i] = edge * (0.35 + 0.65 * Math.max(0, Math.sin(t * 3 + b.ph * 3)));
       }
-      bg.attributes.position.needsUpdate = true; bg.attributes.aAlpha.needsUpdate = true;
+      if (onScreen) { bg.attributes.position.needsUpdate = true; bg.attributes.aAlpha.needsUpdate = true; }
       if (mist) {
-        mistAcc += dt * 22;
+        mistAcc += onScreen ? dt * 22 : 0;
         while (mistAcc >= 1) {
           mistAcc -= 1;
           for (const f of fallInfo) {
@@ -623,13 +669,13 @@ export function createFrog(scene, { position = new THREE.Vector3(), rotationY = 
   b.add(blobGeo(0.2, 1.1, 0.78, 1.25, 0, 0.17, -0.02, 12, 8), (p, n, c) => { c.copy(n.y < -0.2 ? belly : C).lerp(dark, Math.max(0, -p.z) * 1.5); return 0.05; });
   b.add(blobGeo(0.19, 1.15, 0.72, 0.95, 0, 0.27, 0.13, 12, 8), (p, n, c) => { c.copy(n.y < -0.1 && p.z > 0.12 ? belly : C); return 0.06; });
   // mond (glimlach)
-  b.add(new THREE.TorusGeometry(0.11, 0.009, 4, 10, Math.PI).rotateZ(Math.PI).translate(0, 0.25, 0.3), 0x2a0f2a, 0);
+  b.add(new THREE.TorusGeometry(0.11, 0.009, 3, 8, Math.PI).rotateZ(Math.PI).translate(0, 0.25, 0.3), 0x2a0f2a, 0);
   // wangen
   for (const s of [-1, 1]) b.add(blobGeo(0.035, 1, 0.6, 0.4, s * 0.13, 0.24, 0.27, 6, 4), 0xff7ac8, 0.6);
   // gloeiende rugstippen
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * 6.28 + 0.4, r = 0.07 + (i % 2) * 0.05;
-    b.add(blobGeo(0.028, 1, 0.4, 1, Math.cos(a) * r, 0.3 - r * 0.25, -0.05 + Math.sin(a) * r * 0.8, 6, 4), 0x9fe8ff, 1.2);
+    b.add(blobGeo(0.028, 1, 0.4, 1, Math.cos(a) * r, 0.3 - r * 0.25, -0.05 + Math.sin(a) * r * 0.8, 5, 3), 0x9fe8ff, 1.2);
   }
   // achterpoten + voeten
   for (const s of [-1, 1]) {
@@ -642,15 +688,15 @@ export function createFrog(scene, { position = new THREE.Vector3(), rotationY = 
   // ogen
   const eb = new PropBuilder();
   for (const s of [-1, 1]) {
-    eb.add(new THREE.SphereGeometry(0.075, 10, 8).translate(s * 0.1, 0, 0), C, 0.05);
-    eb.add(new THREE.SphereGeometry(0.06, 10, 8).translate(s * 0.105, 0.012, 0.03), 0xf4fff0, 0.35);
-    eb.add(new THREE.SphereGeometry(0.038, 8, 6).translate(s * 0.108, 0.015, 0.062), 0xd8ff5a, 1.4);
-    eb.add(new THREE.SphereGeometry(0.02, 6, 4).scale(0.6, 1, 0.6).translate(s * 0.108, 0.015, 0.095), 0x0a0618, 0);
+    eb.add(new THREE.SphereGeometry(0.075, 9, 7).translate(s * 0.1, 0, 0), C, 0.05);
+    eb.add(new THREE.SphereGeometry(0.06, 9, 7).translate(s * 0.105, 0.012, 0.03), 0xf4fff0, 0.35);
+    eb.add(new THREE.SphereGeometry(0.038, 7, 5).translate(s * 0.108, 0.015, 0.062), 0xd8ff5a, 1.4);
+    eb.add(new THREE.SphereGeometry(0.02, 5, 3).scale(0.6, 1, 0.6).translate(s * 0.108, 0.015, 0.095), 0x0a0618, 0);
   }
   const eyes = eb.build(); eyes.position.set(0, 0.36, 0.11); body.add(eyes);
   // keelzak
   const sacMat = new THREE.MeshStandardMaterial({ color: 0xffa0e0, emissive: 0xff5ad0, emissiveIntensity: 0.4, roughness: 0.3, transparent: true, opacity: 0.9 });
-  const sac = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 8), sacMat);
+  const sac = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 7), sacMat);
   sac.position.set(0, 0.18, 0.25); sac.scale.setScalar(0.2); body.add(sac);
   scene.add(group);
 
@@ -668,6 +714,12 @@ export function createFrog(scene, { position = new THREE.Vector3(), rotationY = 
   const frog = {
     group, onCroak: null, croaking: false,
     update(dt, t, nearPos) {
+      // ver weg (buiten de mist): verbergen en niet animeren
+      if (nearPos) {
+        const fx = nearPos.x - group.position.x, fz = nearPos.z - group.position.z, lim = group.visible ? 64 : 60;
+        group.visible = fx * fx + fz * fz < lim * lim;
+        if (!group.visible) return;
+      }
       // blink
       blinkT -= dt; if (blinkT < 0) { eyes.scale.y = 0.15; if (blinkT < -0.12) { blinkT = 2 + Math.random() * 3.5; eyes.scale.y = 1; } }
       // croak
@@ -745,13 +797,13 @@ export function createMushroom({ height = 3, capRadius, color, glow = 0.8, spots
   const stemC = col(0xe6dcff), stemG = col(0xb8a8ff);
   b.add(stem, (p, n, c) => { const k = p.y / stemTop; c.copy(stemC).lerp(stemG, 1 - k); return 0.1 + 0.25 * glow * k; });
   // ring/rokje rond steel
-  const skirt = new THREE.TorusGeometry(sr * 1.0, sr * 0.22, 5, 12).rotateX(Math.PI / 2).scale(1, 0.6, 1);
+  const skirt = new THREE.TorusGeometry(sr * 1.0, sr * 0.22, 4, 11).rotateX(Math.PI / 2).scale(1, 0.6, 1);
   skirt.translate(bend * 0.49, stemTop * 0.7, 0);
   b.add(skirt, gillC, 0.5 * glow);
   // hoed (bovenkant)
   const top = [];
-  for (let i = 0; i <= 8; i++) {
-    const th = (i / 8) * Math.PI / 2; // rand → top
+  for (let i = 0; i <= 7; i++) {
+    const th = (i / 7) * Math.PI / 2; // rand → top
     top.push(new THREE.Vector2(R * Math.cos(th) * (i === 0 ? 1 : 1.0), capH * Math.sin(th) + (i === 0 ? -R * 0.06 : 0)));
   }
   const capTop = new THREE.LatheGeometry(top, 14);
@@ -762,9 +814,10 @@ export function createMushroom({ height = 3, capRadius, color, glow = 0.8, spots
   under.translate(bend, stemTop, 0);
   b.add(under, gillC, 1.1 * glow);
   // gill-lijnen
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2;
-    const g = limbGeo(new THREE.Vector3(Math.cos(a) * sr * 0.9, -0.01, Math.sin(a) * sr * 0.9), new THREE.Vector3(Math.cos(a) * R * 0.93, -R * 0.075, Math.sin(a) * R * 0.93), R * 0.012, R * 0.012, 3, 1, true);
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2;
+    // platte strook met de voorkant naar beneden (alleen van onderen zichtbaar, net als de lamellen zelf)
+    const g = gillStrip(new THREE.Vector3(Math.cos(a) * sr * 0.9, -0.01 - R * 0.01, Math.sin(a) * sr * 0.9), new THREE.Vector3(Math.cos(a) * R * 0.93, -R * 0.085, Math.sin(a) * R * 0.93), R * 0.024);
     g.translate(bend, stemTop + capH * 0.05, 0);
     b.add(g, C.clone().lerp(col(0xffffff), 0.2), 0.7 * glow);
   }
@@ -777,16 +830,19 @@ export function createMushroom({ height = 3, capRadius, color, glow = 0.8, spots
       const pnt = new THREE.Vector3(bend + R * nx, stemTop + capH * ny, R * nz);
       const nrm = new THREE.Vector3(nx / R, ny / capH, nz / R).normalize();
       const rs = R * (0.07 + rnd() * 0.08);
-      b.add(orientTo(new THREE.SphereGeometry(rs, 8, 4).scale(1, 0.3, 1), nrm, pnt), 0xfff8ff, 1.1 * glow + 0.2);
+      // alleen het koepeltje boven de hoed is zichtbaar: halve bol, iets verzonken zodat de rand onder het hoedoppervlak valt
+      const sink = rs * rs / R * 1.3;
+      const dome = new THREE.SphereGeometry(rs, 7, 2, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, (rs * 0.3 + sink) / rs, 1).translate(0, -sink, 0);
+      b.add(orientTo(dome, nrm, pnt), 0xfff8ff, 1.1 * glow + 0.2);
     }
   }
   // baby-paddenstoeltjes
   if (babies) for (let k = 0; k < 2 + ((rnd() * 2) | 0); k++) {
     const a = rnd() * Math.PI * 2, d = sr * 1.8 + rnd() * R * 0.5, h = H * (0.08 + rnd() * 0.08), r = h * 0.55;
     const x = Math.cos(a) * d, z = Math.sin(a) * d;
-    b.add(new THREE.CylinderGeometry(r * 0.22, r * 0.3, h, 6).translate(x, h / 2, z), stemC, 0.3 * glow);
-    b.add(new THREE.SphereGeometry(r, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.7, 1).translate(x, h, z), light, 0.6 * glow);
-    b.add(new THREE.CircleGeometry(r, 8).rotateX(Math.PI / 2).translate(x, h + 0.001, z), gillC, 1.0 * glow);
+    b.add(new THREE.CylinderGeometry(r * 0.22, r * 0.3, h, 6, 1, true).translate(x, h / 2, z), stemC, 0.3 * glow);
+    b.add(new THREE.SphereGeometry(r, 7, 2, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.7, 1).translate(x, h, z), light, 0.6 * glow);
+    b.add(new THREE.CircleGeometry(r, 7).rotateX(Math.PI / 2).translate(x, h + 0.001, z), gillC, 1.0 * glow);
   }
   const g = new THREE.Group(); g.name = 'mushroom';
   g.add(b.build());
@@ -820,7 +876,7 @@ export function createFlower({ size = 3, color = 0xff6ad5, seed, tilt = 0.25, ce
   const pts = [];
   for (let i = 0; i <= 5; i++) { const u = i / 5; pts.push(new THREE.Vector3(bx * u * u, size * u, bz * u * u)); }
   const sr = size * 0.025;
-  for (let i = 0; i < 5; i++) b.add(limbGeo(pts[i], pts[i + 1], sr * (1.3 - i * 0.12), sr * (1.3 - (i + 1) * 0.12), 6), stemC, 0.12);
+  for (let i = 0; i < 5; i++) b.add(limbGeo(pts[i], pts[i + 1], sr * (1.3 - i * 0.12), sr * (1.3 - (i + 1) * 0.12), 6, 1, true), stemC, 0.12);
   // bladeren aan steel
   for (let k = 0; k < 2; k++) {
     const m = new THREE.Matrix4().compose(new THREE.Vector3(bx * 0.1, size * (0.22 + k * 0.2), bz * 0.1),
@@ -845,12 +901,12 @@ export function createFlower({ size = 3, color = 0xff6ad5, seed, tilt = 0.25, ce
   ring(5, pl * 0.6, pl * 0.45, 0.9, col(0xffffff), inner, 1.2, 0.7, rnd());
   // hart + meeldraden
   const cm = new THREE.Matrix4().compose(head, hq, new THREE.Vector3(1, 1, 1));
-  b.add(new THREE.SphereGeometry(pl * 0.2, 10, 6).scale(1, 0.6, 1), centerColor, 1.6, { matrix: cm });
+  b.add(new THREE.SphereGeometry(pl * 0.2, 8, 4).scale(1, 0.6, 1), centerColor, 1.6, { matrix: cm });
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2, r = pl * 0.18;
     const tip = new THREE.Vector3(Math.cos(a) * r * 1.4, pl * 0.35, Math.sin(a) * r * 1.4);
     b.add(limbGeo(new THREE.Vector3(Math.cos(a) * r * 0.5, 0.0, Math.sin(a) * r * 0.5), tip, pl * 0.015, pl * 0.012, 3, 1, true), centerColor, 0.8, { matrix: cm });
-    b.add(new THREE.SphereGeometry(pl * 0.045, 6, 4).translate(tip.x, tip.y, tip.z), 0xffffff, 2.0, { matrix: cm });
+    b.add(dotGeo(pl * 0.05).translate(tip.x, tip.y, tip.z), 0xffffff, 2.0, { matrix: cm });
   }
   const g = new THREE.Group(); g.name = 'flower';
   g.add(b.build(true));
@@ -889,8 +945,8 @@ export function createFern({ size = 1.6, color = 0x2a1f7a, seed, glowColor = 0xc
     b.add(lg, (q, n, c) => { const u = Math.min(1, Math.hypot(q.x, q.z) / len); const u4 = u * u * u * u; c.copy(C).lerp(tipC, Math.min(1, u4 * 1.5)); return 0.04 + u4 * 1.2; });
   }
   // fiddlehead in het midden
-  b.add(new THREE.TorusGeometry(size * 0.06, size * 0.018, 5, 10, Math.PI * 1.6).rotateY(Math.PI / 2).translate(0, size * 0.32, 0), tipC, 0.9);
-  b.add(limbGeo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, size * 0.27, 0), size * 0.02, size * 0.016, 4), C, 0.15);
+  b.add(new THREE.TorusGeometry(size * 0.06, size * 0.018, 4, 8, Math.PI * 1.6).rotateY(Math.PI / 2).translate(0, size * 0.32, 0), tipC, 0.9);
+  b.add(limbGeo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, size * 0.27, 0), size * 0.02, size * 0.016, 4, 1, true), C, 0.15);
   const g = new THREE.Group(); g.name = 'fern'; g.add(b.build(true));
   g.userData = { size };
   return g;
@@ -916,7 +972,7 @@ export function createBush({ size = 1.5, color = 0x3aff7a, seed } = {}) {
   const berry = [0xff6ad5, 0xfff3a0, 0xc9a8ff];
   for (let i = 0; i < 6; i++) {
     const a = rnd() * 6.28, r = size * (0.2 + rnd() * 0.3);
-    b.add(new THREE.IcosahedronGeometry(size * 0.035, 0).translate(Math.cos(a) * r, size * (0.35 + rnd() * 0.35), Math.sin(a) * r), berry[i % 3], 1.8);
+    b.add(dotGeo(size * 0.038).translate(Math.cos(a) * r, size * (0.35 + rnd() * 0.35), Math.sin(a) * r), berry[i % 3], 1.8);
   }
   const g = new THREE.Group(); g.name = 'bush'; g.add(b.build(true));
   g.userData = { size };
@@ -948,9 +1004,10 @@ export function createTree({ height = 16, trunkRadius = 1.2, canopyColor = 0x4a2
     const a0 = new THREE.Vector3(Math.cos(a) * r * 0.6, r * 1.8, Math.sin(a) * r * 0.6);
     const a1 = new THREE.Vector3(Math.cos(a) * r * 1.5, r * 0.6, Math.sin(a) * r * 1.5);
     const a2 = new THREE.Vector3(Math.cos(a) * r * (2.4 + rnd()), -0.15, Math.sin(a) * r * (2.4 + rnd()));
-    b.add(limbGeo(a0, a1, r * 0.45, r * 0.32, 6), bark, 0.02);
-    b.add(limbGeo(a1, a2, r * 0.32, r * 0.08, 6), bark, 0.02);
-    b.add(new THREE.SphereGeometry(r * 0.32, 6, 4).translate(a1.x, a1.y, a1.z), bark, 0.02);
+    // open buizen: de uiteinden zitten in de stam / het knoopbolletje / de grond
+    b.add(limbGeo(a0, a1, r * 0.45, r * 0.32, 6, 1, true), bark, 0.02);
+    b.add(limbGeo(a1, a2, r * 0.32, r * 0.08, 6, 1, true), bark, 0.02);
+    b.add(new THREE.SphereGeometry(r * 0.32, 6, 3).scale(1.15, 1.08, 1.15).translate(a1.x, a1.y, a1.z), bark, 0.02);
   }
   // takken + kruin
   const top = new THREE.Vector3(bx * 0.3, H * 0.82, bz * 0.3);
@@ -962,20 +1019,21 @@ export function createTree({ height = 16, trunkRadius = 1.2, canopyColor = 0x4a2
     const c = new THREE.Vector3(top.x + Math.cos(a) * d, H * (0.78 + rnd() * 0.18) + (i === 0 ? H * 0.06 : 0), top.z + Math.sin(a) * d);
     const br = r * (1.8 + rnd() * 1.3);
     blobs.push({ c, r: br });
-    if (i > 0) b.add(limbGeo(new THREE.Vector3(top.x * 0.8, H * (0.62 + rnd() * 0.12), top.z * 0.8), c, r * 0.32, r * 0.14, 5), bark, 0.02);
-    const ico = new THREE.IcosahedronGeometry(br, 2); ico.deleteAttribute('uv'); ico.deleteAttribute('normal');
+    if (i > 0) b.add(limbGeo(new THREE.Vector3(top.x * 0.8, H * (0.62 + rnd() * 0.12), top.z * 0.8), c, r * 0.32, r * 0.14, 5, 1, true), bark, 0.02);
+    // detail 1 (80 vlakken) i.p.v. 2 (180): de kruinen hangen hoog boven de camera en zijn gejitterd + zacht belicht
+    const ico = new THREE.IcosahedronGeometry(br, 1); ico.deleteAttribute('uv'); ico.deleteAttribute('normal');
     const geo = jitter(mergeVertices(ico).scale(1.15, 0.75, 1.15).translate(c.x, c.y, c.z), br * 0.3);
     const shade = CC.clone().offsetHSL((rnd() - 0.5) * 0.08, 0, (rnd() - 0.5) * 0.08);
     const topC = shade.clone().lerp(col(0xd0b8ff), 0.35), botC = shade.clone().multiplyScalar(0.35);
     b.add(geo, (p, n, cc) => { cc.copy(botC).lerp(topC, n.y * 0.5 + 0.5); const sp = hash3(Math.round(p.x * 3), Math.round(p.y * 3), Math.round(p.z * 3));
       return 0.1 + Math.max(0, n.y) * 0.12 + (sp > 0.9 ? 0.5 : 0); });
   }
-  b.add(limbGeo(new THREE.Vector3(top.x, H * 0.8, top.z), new THREE.Vector3(top.x, H * 0.92, top.z), r * 0.5, r * 0.3, 6), bark, 0.02);
+  b.add(limbGeo(new THREE.Vector3(top.x, H * 0.8, top.z), new THREE.Vector3(top.x, H * 0.92, top.z), r * 0.5, r * 0.3, 6, 1, true), bark, 0.02);
   // gloeiende knoppen in de kruin (paars/roze)
   for (const bl of blobs) for (let k = 0; k < 9; k++) {
     const u = rnd() * 2 - 1, th = rnd() * 6.28, q = Math.sqrt(1 - u * u);
     const n = new THREE.Vector3(q * Math.cos(th), Math.abs(u) * 0.6 - 0.2, q * Math.sin(th)).normalize();
-    b.add(new THREE.IcosahedronGeometry(r * (0.1 + rnd() * 0.08), 0).translate(bl.c.x + n.x * bl.r * 1.1, bl.c.y + n.y * bl.r * 0.8, bl.c.z + n.z * bl.r * 1.1),
+    b.add(new THREE.TetrahedronGeometry(r * (0.13 + rnd() * 0.1), 0).translate(bl.c.x + n.x * bl.r * 1.1, bl.c.y + n.y * bl.r * 0.8, bl.c.z + n.z * bl.r * 1.1),
       [0xe07aff, 0xff6ad5, 0xc9a8ff, 0x8fa8ff][k % 4], 2.0);
   }
   // mos + plaatzwammen op de stam
@@ -983,7 +1041,7 @@ export function createTree({ height = 16, trunkRadius = 1.2, canopyColor = 0x4a2
     const a = rnd() * 6.28, y = r * 1.5 + rnd() * H * 0.5, k = y / H; const rr = r * (1 - 0.45 * k) * 0.98;
     const pnt = new THREE.Vector3(Math.cos(a) * rr + bx * Math.sin(k * Math.PI), y, Math.sin(a) * rr + bz * Math.sin(k * Math.PI));
     const nrm = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
-    if (i < 3) b.add(orientTo(new THREE.SphereGeometry(r * 0.45, 8, 4).scale(1, 0.25, 1.3), nrm, pnt), moss, 0.5);
+    if (i < 3) b.add(orientTo(new THREE.SphereGeometry(r * 0.45, 7, 4).scale(1, 0.25, 1.3), nrm, pnt), moss, 0.5);
     else {
       const sh = new THREE.CylinderGeometry(r * 0.35, r * 0.3, r * 0.08, 8, 1, false, 0, Math.PI).rotateY(-a + Math.PI / 2).translate(pnt.x, pnt.y, pnt.z);
       b.add(sh, 0x7fd8ff, 1.0);
@@ -1004,7 +1062,7 @@ export function createTree({ height = 16, trunkRadius = 1.2, canopyColor = 0x4a2
       const nb = 3 + ((rnd() * 3) | 0);
       for (let k = 1; k <= nb; k++) {
         const u = k / nb; const p = u < 0.5 ? s.clone().lerp(m, u * 2) : m.clone().lerp(e, (u - 0.5) * 2);
-        b.add(new THREE.IcosahedronGeometry(0.09 + rnd() * 0.05, 0).translate(p.x + 0.06, p.y, p.z), berries[(i + k) % 4], 2.0);
+        b.add(dotGeo(0.1 + rnd() * 0.055).translate(p.x + 0.06, p.y, p.z), berries[(i + k) % 4], 2.0);
       }
     }
   }
@@ -1035,7 +1093,7 @@ export function createRock({ size = 1, color = 0x5a5490, seed, moss = true } = {
   }, 0, { flat: true });
   if (moss) for (let i = 0; i < 3; i++) {
     const a = rnd() * 6.28;
-    b.add(new THREE.SphereGeometry(size * 0.06, 6, 4).translate(Math.cos(a) * size * 0.4, size * 0.98, Math.sin(a) * size * 0.4), [0x9fe8ff, 0xe07aff, 0xfff3a0][i], 1.5);
+    b.add(dotGeo(size * 0.065).translate(Math.cos(a) * size * 0.4, size * 0.98, Math.sin(a) * size * 0.4), [0x9fe8ff, 0xe07aff, 0xfff3a0][i], 1.5);
   }
   const m = b.build(); m.name = 'rock';
   m.userData = { size, height: size * 1.18 };
@@ -1094,9 +1152,11 @@ export function createCrystal({ size = 2, color = 0xb07aff, seed } = {}) {
   for (let i = 0; i < n; i++) {
     const main = i === 0; const h = size * (main ? 1 : 0.35 + rnd() * 0.5), w = h * (0.12 + rnd() * 0.05);
     const a = rnd() * Math.PI * 2, lean = main ? 0.05 : 0.3 + rnd() * 0.5;
-    const g = new THREE.CylinderGeometry(w, w * 0.9, h * 0.78, 6, 1).translate(0, h * 0.39, 0);
-    const cone = new THREE.ConeGeometry(w, h * 0.22, 6).translate(0, h * 0.89, 0);
-    const geo = mergeGeometries([g.toNonIndexed(), cone.toNonIndexed()].map((x) => { x.deleteAttribute('uv'); return x; }));
+    // open zuil + open punt (de verborgen tussendoppen weg), alleen de bodem blijft dicht
+    const g = new THREE.CylinderGeometry(w, w * 0.9, h * 0.78, 6, 1, true).translate(0, h * 0.39, 0);
+    const bottom = new THREE.CircleGeometry(w * 0.9, 6).rotateX(Math.PI / 2).rotateY(-Math.PI / 2);
+    const cone = new THREE.ConeGeometry(w, h * 0.22, 6, 1, true).translate(0, h * 0.89, 0);
+    const geo = mergeGeometries([g.toNonIndexed(), bottom.toNonIndexed(), cone.toNonIndexed()].map((x) => { x.deleteAttribute('uv'); return x; }));
     geo.applyQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.sin(a) * lean, rnd() * 3, Math.cos(a) * lean)));
     const off = main ? 0 : size * 0.12 * (0.5 + rnd());
     geo.translate(Math.cos(a) * off, -size * 0.04, Math.sin(a) * off);
@@ -1105,7 +1165,7 @@ export function createCrystal({ size = 2, color = 0xb07aff, seed } = {}) {
   // rotsvoet
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * 6.28 + rnd();
-    b.add(jitter(new THREE.IcosahedronGeometry(size * 0.16, 0).scale(1, 0.6, 1).translate(Math.cos(a) * size * 0.15, size * 0.03, Math.sin(a) * size * 0.15), size * 0.05), 0x2a2450, 0.03, { flat: true });
+    b.add(jitter(new THREE.OctahedronGeometry(size * 0.17, 0).scale(1, 0.6, 1).translate(Math.cos(a) * size * 0.15, size * 0.03, Math.sin(a) * size * 0.15), size * 0.05), 0x2a2450, 0.03, { flat: true });
   }
   const g = new THREE.Group(); g.name = 'crystal'; g.add(b.build(false, false));
   const s = glowSprite(C.getHex(), size * 2.6, 0.4); s.position.y = size * 0.5; g.add(s);
@@ -1153,12 +1213,38 @@ export function createSpiralPortal({ radius = 4, color = 0xc9a8ff } = {}) {
     { s: 1.6, sp: 0.6, op: 0.75, c: C.clone() },
     { s: 1.05, sp: 1.0, op: 0.9, c: C.clone().lerp(col(0xffffff), 0.6) },
   ];
-  specs.forEach((sp, i) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(radius * sp.s, radius * sp.s),
-      new THREE.MeshBasicMaterial({ map: _spiralTex, color: sp.c, transparent: true, opacity: sp.op, blending: THREE.AdditiveBlending,
-        depthWrite: false, side: THREE.DoubleSide, fog: false }));
-    m.position.z = i * 0.02; m.rotation.z = i * 1.3; m.renderOrder = 7; center.add(m); layers.push({ m, sp: sp.sp, op: sp.op });
+  // De 4 draaiende spiraallagen worden in ÉÉN vlak (grootste laag) in de fragment shader samengesteld:
+  // 1 draw call i.p.v. 4 en ~2.7× minder gemengde pixels. Per laag exact wat MeshBasic+additief deed:
+  // sRGB(tex.rgb * kleur) * tex.a * opacity, opgeteld.
+  const S0 = specs[0].s;
+  const layerMat = new THREE.ShaderMaterial({
+    uniforms: {
+      map: { value: _spiralTex },
+      uRot: { value: specs.map((sp, i) => i * 1.3) },
+      uOp: { value: specs.map((sp) => sp.op) },
+      uScl: { value: specs.map((sp) => S0 / sp.s) },
+      uCol: { value: specs.map((sp) => sp.c) },
+    },
+    vertexShader: 'varying vec2 vP; void main(){ vP = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform sampler2D map; uniform float uRot[4]; uniform float uOp[4]; uniform float uScl[4]; uniform vec3 uCol[4];
+      varying vec2 vP;
+      void main(){
+        vec3 acc = vec3(0.0);
+        for (int i = 0; i < 4; i++) {
+          float c = cos(uRot[i]), s = sin(uRot[i]);
+          vec2 q = vec2(c * vP.x + s * vP.y, -s * vP.x + c * vP.y) * uScl[i];   // lokaal in de (gedraaide) laag
+          vec4 t = texture2D(map, q * 0.5 + 0.5);                                  // altijd samplen (afgeleiden blijven geldig)
+          float inside = step(abs(q.x), 1.0) * step(abs(q.y), 1.0);
+          acc += linearToOutputTexel(vec4(t.rgb * uCol[i], 1.0)).rgb * (t.a * uOp[i] * inside);
+        }
+        gl_FragColor = vec4(acc, 1.0);
+      }`,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation,
   });
+  const layerMesh = new THREE.Mesh(new THREE.PlaneGeometry(radius * S0, radius * S0), layerMat);
+  layerMesh.renderOrder = 7; center.add(layerMesh);
+  specs.forEach((sp, i) => layers.push({ i, sp: sp.sp, op: sp.op }));
   // gloeiende kern + halo
   const core = glowSprite(0xffffff, radius * 0.9, 0.9); core.position.z = 0.1; center.add(core);
   const halo = glowSprite(C.getHex(), radius * 3.4, 0.45); center.add(halo);
@@ -1181,15 +1267,21 @@ export function createSpiralPortal({ radius = 4, color = 0xc9a8ff } = {}) {
   g.setAttribute('color', new THREE.BufferAttribute(cl, 3));
   g.setAttribute('aSize', new THREE.BufferAttribute(sz, 1));
   g.setAttribute('aAlpha', new THREE.BufferAttribute(al, 1).setUsage(THREE.DynamicDrawUsage));
-  const pm = pointsMaterial(); pm.uniforms.map.value = glowTex();
-  const pts = new THREE.Points(g, pm); pts.frustumCulled = false; pts.renderOrder = 8; attachScale(pts, pm); center.add(pts);
+  const pm = pointsMaterial(); pm.uniforms.map.value = glowTexTight(); pm.uniforms.uSizeMul.value = GLOW_REACH;
+  const pts = new THREE.Points(g, pm); pts.renderOrder = 8; attachScale(pts, pm); center.add(pts);
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), radius * 1.5);
+  let seenFrame = 0, updFrame = 0;
+  { const ob = pts.onBeforeRender; pts.onBeforeRender = function (r, s, c, gg, m, gr) { seenFrame = updFrame; ob.call(this, r, s, c, gg, m, gr); }; }
   return {
     group,
     update(dt, t) {
-      for (const L of layers) { L.m.rotation.z -= L.sp * dt; L.m.material.opacity = L.op * (0.85 + 0.15 * Math.sin(t * 1.7 + L.sp * 5)); }
+      const U = layerMat.uniforms;
+      for (const L of layers) { U.uRot.value[L.i] -= L.sp * dt; U.uOp.value[L.i] = L.op * (0.85 + 0.15 * Math.sin(t * 1.7 + L.sp * 5)); }
       const pulse = 1 + 0.06 * Math.sin(t * 2.2);
       core.scale.setScalar(radius * 0.9 * pulse); halo.scale.setScalar(radius * 3.4 * (1 + 0.04 * Math.sin(t * 1.3)));
       ring.rotation.z = t * 0.2; ring.scale.setScalar(1 + 0.02 * Math.sin(t * 3));
+      updFrame++;
+      if (updFrame - seenFrame > 2) return;   // niet in beeld: deeltjes niet bijwerken
       for (let i = 0; i < N; i++) {
         const o = orb[i]; o.a -= o.sp * dt * (radius / Math.max(0.5, o.r)) * 0.5; o.r -= o.drift * dt;
         if (o.r < radius * 0.08) { o.r = radius * (0.9 + Math.random() * 0.3); o.a = Math.random() * 6.28; }
@@ -1219,6 +1311,15 @@ function makeMistTexture() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 let _mistTex = null;
+let _mistOct = null;
+/** achthoek (eenheidsvierkant-coördinaten, uv = positie + 0.5) die de cirkel r=0.5 precies omsluit */
+function mistOctagon() {
+  if (_mistOct) return _mistOct;
+  const g = new THREE.CircleGeometry(0.5 / Math.cos(Math.PI / 8), 8, Math.PI / 8);
+  const p = g.attributes.position, uv = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) + 0.5, p.getY(i) + 0.5);
+  return (_mistOct = g);
+}
 
 export function createMist({ width = 40, depth = 40, color = 0x9a86ff, count, height = 0.6, opacity = 0.35 } = {}) {
   if (!_mistTex) _mistTex = makeMistTexture();
@@ -1228,7 +1329,9 @@ export function createMist({ width = 40, depth = 40, color = 0x9a86ff, count, he
   const geos = [];
   for (let i = 0; i < n; i++) {
     const s = 6 + Math.random() * 10;
-    const g = new THREE.PlaneGeometry(s * 1.6, s).rotateX(-Math.PI / 2).rotateY(Math.random() * 6.28);
+    // achthoek om de ingeschreven cirkel i.p.v. een vierkant: de textuur is buiten die cirkel volledig doorzichtig
+    // → zelfde beeld, ~17% minder geblende pixels
+    const g = mistOctagon().clone().scale(s * 1.6, s, 1).rotateX(-Math.PI / 2).rotateY(Math.random() * 6.28);
     const cx = (Math.random() - 0.5) * width, cz = (Math.random() - 0.5) * depth, cy = height * (0.3 + Math.random());
     g.translate(cx, cy, cz);
     const cnt = g.attributes.position.count;
@@ -1274,15 +1377,16 @@ export function createLightShafts({ count = 6, area = 40, height = 40, color = 0
   const group = new THREE.Group(); group.name = 'lightShafts';
   const mat = new THREE.ShaderMaterial({
     uniforms: { uColor: { value: col(color) }, uTime: { value: 0 } },
-    vertexShader: `attribute float aPh; varying vec2 vUv; varying float vPh;
-      void main(){ vUv = uv; vPh = aPh; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-    fragmentShader: `uniform vec3 uColor; uniform float uTime; varying vec2 vUv; varying float vPh;
+    // pulse is per bundel constant → in de vertex shader (één sin minder per pixel)
+    vertexShader: `attribute float aPh; uniform float uTime; varying vec2 vUv; varying float vPh; varying float vPulse;
+      void main(){ vUv = uv; vPh = aPh; vPulse = (0.65 + 0.35 * sin(uTime * 0.6 + aPh * 6.2831)) * 0.22;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+    fragmentShader: `uniform vec3 uColor; uniform float uTime; varying vec2 vUv; varying float vPh; varying float vPulse;
       void main(){
         float edge = sin(vUv.x * 3.14159);
         float v = smoothstep(0.0, 0.25, vUv.y) * (1.0 - smoothstep(0.55, 1.0, vUv.y));
         float streak = 0.75 + 0.25 * sin(vUv.x * 23.0 + vPh * 7.0 + uTime * 0.3);
-        float pulse = 0.65 + 0.35 * sin(uTime * 0.6 + vPh * 6.2831);
-        float a = edge * edge * v * streak * pulse * 0.22;
+        float a = edge * edge * v * streak * vPulse;
         gl_FragColor = vec4(uColor, a);
         #include <colorspace_fragment>
       }`,
@@ -1369,7 +1473,7 @@ export function createSky(scene, { radius = 400 } = {}) {
       }`,
     side: THREE.BackSide, depthWrite: false, fog: false,
   });
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(R, 32, 16), domeMat);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(R, 24, 12), domeMat);   // kleurverloop zit in de fragment shader
   dome.renderOrder = -1000; dome.frustumCulled = false; group.add(dome);
 
   // sterren

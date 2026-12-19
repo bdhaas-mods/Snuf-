@@ -7,8 +7,9 @@
 //
 //  export function buildLevel1(scene, env) -> Level   (zie CONTRACT.md)
 //
-//  Route (pad loopt van de open plek bij de oorsprong richting -Z):
-//    (1) open plek        z  +20 … -18    y 0      (intro + kristal-kampvuur)
+//  Route (pad loopt vanuit het Zwammendorp bij de oorsprong richting -Z):
+//    (0) Zwammendorp      z  >  -6        y 0      (village.js; hier staat van de wereld NIETS behalve vlakke grond)
+//    (1) dorpsuitgang     z  -6 … -18     y 0      (bosterrein vloeit tussen -14 en -6 glad over in het dorp)
 //    (2) beek A + stenen   z  -18 … -58    y 0      (waterval, vijver, kikkers)
 //    (3) stammen/wortels   z  -58 … -100   y 0→2    (beek B ernaast, cascades)
 //    (4) paddenstoeltrap   z -100 … -126.5 y 2→8    (hoeden 3,4,5,6,7 → richel 8)
@@ -17,6 +18,10 @@
 //    (6) springbloemen     z -168 … -189   y 8→11.5→15→18.5
 //    (7) kristalgrot       z -196 … -235   y 18.5
 //    (8) reuzenboom        z -235 … -286   y 18.5   (spiraalpoort = doel)
+//  Portaaltjes (level.portals): 5 kleine spiraalpoortjes naast het pad met een gloeiend stapvlak,
+//  vonkenring en zwevend bordje "→ naam" (dorp → stammen, 3 geheime kortere wegen, eindplek → dorp).
+//  Alles wat stevig oogt heeft een botsvorm (rotsen > 25 cm, paddenstoelen, struiken, kristallen, stammen…);
+//  gras/varens/bladeren/riet/kleine paddenstoeltjes zijn doorloopbaar. Controle: tests/clip_audit.html.
 // =====================================================================
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -38,6 +43,9 @@ function mulberry32(a) {
 //  Lay-out van het terrein (analytisch; mesh en groundHeight gebruiken dit)
 // ---------------------------------------------------------------------
 const Z_TOP = 34, Z_BOT = -294;            // terreinbereik
+// Zwammendorp (village.js) bezet x∈[-60,60], z∈[-6,95]: daar is de wereld vlak (y 0) en leeg.
+// Tussen z -14 en -6 vloeit het bosterrein glad over in de vlakke dorpsgrond.
+const VZ = -6, VB = -14;
 const CH0 = -142, CH1 = -168;              // kloof: z tussen CH1 en CH0
 const CLIFFS = [                          // scherpe treden (hoog aan de -Z kant)
   { z: -126.5, h: 6 }, { z: -175, h: 3.5 }, { z: -182, h: 3.5 }, { z: -189, h: 3.5 },
@@ -47,7 +55,10 @@ const HW = [ // halve breedte van de route (z aflopend)
   [-196, 9], [-202, 5.5], [-232, 5.5], [-240, 15], [-300, 15],
 ];
 
-function pathX(z) { return 6 * Math.sin(z * 0.02) + 2.5 * Math.sin(z * 0.05); }
+function pathX(z) { // padlijn; buigt vlak voor het dorp naar x = 0 (sluit aan op de dorpsstraat)
+  return (6 * Math.sin(z * 0.02) + 2.5 * Math.sin(z * 0.05)) * sstep(-2, -16, z);
+}
+function villageF(z) { return sstep(VZ, VB, z); }   // 0 in het dorp … 1 vanaf z -14
 function halfW(z) {
   if (z >= HW[0][0]) return HW[0][1];
   for (let i = 0; i < HW.length - 1; i++) {
@@ -81,7 +92,8 @@ function microH(x, z) {
 }
 function h0(x, z) {
   const d = Math.abs(x - pathX(z)) - halfW(z);
-  return baseY(z) + microH(x, z) + hillH(d, x, z);
+  if (z > VZ) return 0;
+  return baseY(z) + (microH(x, z) + hillH(d, x, z)) * villageF(z);
 }
 
 // ---- beekjes (polylijn met wateroppervlak per punt) -----------------
@@ -149,12 +161,14 @@ function inChasm(x, z) {
   return z < CH0 && z > CH1 && (Math.abs(x - pathX(z)) - halfW(z)) < 3;
 }
 function groundH(x, z) { // null = geen grond (kloof)
+  if (z > VZ) return 0;                    // dorpsgebied: vlak (village.js heeft daar het laatste woord)
   if (inChasm(x, z)) return null;
   return carve(x, z, h0(x, z));
 }
 function meshH(x, z) {
   if (inChasm(x, z)) return -32 + 2 * nz(x * 2, z * 2);
-  return carve(x, z, h0(x, z));
+  // in het dorp ligt onze grond een paar cm onder de dorpsgrond (geen z-fighting met village.js)
+  return carve(x, z, h0(x, z)) - 0.06 * sstep(VZ - 1, VZ + 0.5, z);
 }
 function waterAt(x, z, margin = 0) { // binnen een beek of vijver?
   for (const S of STREAMS) {
@@ -239,7 +253,7 @@ function glowDotTex() {
 // =====================================================================
 //  buildLevel1
 // =====================================================================
-export function buildLevel1(scene, env) {
+export function buildLevel1(scene, env, lvOpts = {}) {   // lvOpts.debugStatic: herkomst van statische geometrie bijhouden (tests)
   env = env || {};
   const rng = mulberry32(20261218);
   const R = (a, b) => a + (b - a) * rng();
@@ -358,21 +372,49 @@ export function buildLevel1(scene, env) {
     M('spitter', 5.5, -243.0),         // open oever rechts, vóór de beek
   ];
 
+  // =====================================================================
+  //  PORTAALTJES (bruikbaar): kleine rechtopstaande spiraalpoortjes naast het pad met een
+  //  gloeiend stapvlak ervoor. Stap op het vlak → main.js teleporteert naar target.
+  //  (De platte spiraal-motiefjes op stenen/grond zijn puur decoratie: géén stapvlak, géén bordje.)
+  //   ox = zijwaartse plek van het poortje t.o.v. de padlijn (teken = kant); het stapvlak ligt 1.7 m
+  //   dichter bij het pad, het poortje kijkt naar het pad.
+  // =====================================================================
+  const PORTAL_R = 1.3, PAD_OFF = 1.7;
+  const routeYaw = (z) => yawTo(P(0, z), P(0, z - 3));        // kijkrichting verder de route op (−Z)
+  const mkPortalDef = (name, ox, z, target, targetYaw, color, hint) => {
+    const side = Math.sign(ox), fx = pathX(z) + ox, px = fx - side * PAD_OFF;
+    return { name, ox, side, fx, fz: z, px, pz: z, yaw: -side * Math.PI / 2, target, targetYaw, color, hint };
+  };
+  const PORTAL_DEFS = [
+    // (a) aan de rand van het dorp, links van het pad → begin van de stammen (checkpoint 1)
+    mkPortalDef('Stammenpad', -7.8, -8.6, P(0.3, -59.6), routeYaw(-59.6), 0x5fd8ff, 'bij het dorp'),
+    // (b) geheim: achter beek A (door het water waden), rechts → voet van de paddenstoeltrap
+    mkPortalDef('Paddenstoeltrap', 12.6, -44.5, P(0, -101.2), routeYaw(-101.2), 0x3ff0d0, 'achter de beek'),
+    // (c) geheim: op de richel boven de trap, links achter beek C → over de kloof (checkpoint 3)
+    mkPortalDef('Over de kloof', -7.9, -139.2, P(0, -169.8), routeYaw(-169.8), 0x3ff0d0, 'richel, achter beek C'),
+    // (d) geheim: op de tweede rotstrede (via de springbloem), rechts → voorbij de kristalgrot
+    mkPortalDef('Reuzenboom', 7.4, -184.8, P(0, -237.4), routeYaw(-237.4), 0xff6ad5, 'tweede trede'),
+    // (e) bij de reuzenboom → terug naar het dorp (spawn, kijkend het dorp in)
+    mkPortalDef('Zwammendorp', -12, -248.5, new THREE.Vector3(0, 0, -3.5), 0, 0xffb03a, 'eindplek'),
+  ];
+
 
   // ---- vrije zones: de padstrook + plekjes rond monsters/NPC's/bolletjes ----
   //  CLEAR = halve breedte van de strook midden op het pad waar GEEN decoratie mag staan
   //  (de gloeiende lila padstrook is ±2.3 m breed met rafelige randen tot ±2.9 m).
   const CLEAR = 3.3;
-  const ORB_GROUND = [[pathX(10) - 7, 10], [pathX(-76.5), -76.5], [pathX(-178) - 6.5, -178], [pathX(-193) + 6.5, -193],
+  const ORB_GROUND = [[pathX(-18) + 5.5, -18], [pathX(-76.5), -76.5], [pathX(-178) - 5.2, -178], [pathX(-193) + 6.5, -193],
     [pathX(-219) - 4.3, -219], [pathX(-264) - 9, -264], [pathX(-244) + 9.5, -241]];
   const clearSpots = [];
   for (const m of monsterSpawns) if (m.type !== 'bat') clearSpots.push({ x: m.position.x, z: m.position.z, r: m.type === 'spitter' ? 3.5 : 1.2 });   // spuugplant: open plekje → valt op
   for (const n of npcs) clearSpots.push({ x: n.position.x, z: n.position.z, r: 1.3 });
   for (const [x, z] of ORB_GROUND) clearSpots.push({ x, z, r: 1.0 });
+  for (const d of PORTAL_DEFS) { clearSpots.push({ x: d.fx, z: d.fz, r: 2.2 }); clearSpots.push({ x: d.px, z: d.pz, r: 2.0 }); }
   const decorLog = [];     // voor de looptest: { kind, x, z, r, big }
   const visualChecks = []; // voor de looptest: { n, visualTop, colTop, tol }
   /** mag hier decoratie (met straal rad) staan? strip = vrije halve breedte rond de padlijn */
   function decorOK(x, z, rad = 0, strip = CLEAR, ignoreRocks = false) {
+    if (z + rad > VZ - 0.3) return false;                   // dorpsgebied blijft leeg
     if (Math.abs(x - pathX(z)) < strip + rad) return false;
     for (const c of clearSpots) { const dx = x - c.x, dz = z - c.z, rr = c.r + rad; if (dx * dx + dz * dz < rr * rr) return false; }
     if (!ignoreRocks && rockGrid.size) {      // niet in een (geplande) steen groeien
@@ -399,7 +441,7 @@ export function buildLevel1(scene, env) {
     const ROCK_COLS = [0xb4aef0, 0x9ea8ec, 0xc4b4f4, 0x94b0e8, 0xb0a0e0, 0x9cc0f0];
     const GROT_COLS = [0xb08af0, 0x9a7ae8, 0x9a9aec];
     const avoidZ = [-66, -72, -76.5, -82, -89, -93, -97, -209.5, -223.5, CH0, CH1, ...CLIFFS.map((c) => c.z)];
-    const BIG_SHROOMS = [[-11, -6], [12, 6], [9, -14], [-11, -244], [11.5, -262], [-12, -268]];
+    const BIG_SHROOMS = [[-11, -11.5], [9, -14], [-11, -244], [11.5, -262], [-12, -268]];
     const PILE = [pathX(-85.5) - 6.0, -85.5], PORTAL = [pathX(-259), -259], TREE = [pathX(-274), -274];
     function rockOK(x, z, r, strip) {
       if (groundH(x, z) == null) return false;
@@ -408,9 +450,9 @@ export function buildLevel1(scene, env) {
       const off = Math.abs(x - pathX(z));
       if (z < -103 && z > -128.5 && off < 5.2 + r) return false;                 // paddenstoeltrap
       if (Math.hypot(x - PILE[0], z - PILE[1]) < 3 + r) return false;              // rotsstapel
+      if (Math.hypot(x - pathX(-131) + 5.2, z + 131) < 2.0 + r) return false;     // hoge bonushoed op de richel
       if (Math.abs(z - PORTAL[1]) < 2.5 + r && Math.abs(x - PORTAL[0]) < 7.1) return false;
       if (Math.hypot(x - TREE[0], z - TREE[1]) < 4.5 + r) return false;
-      if (Math.hypot(x - 0, z - 5.6) < 4.2 + r) return false;                     // kampvuur + bankjes
       for (const [ox, mz] of BIG_SHROOMS) if (Math.hypot(x - pathX(mz) - ox, z - mz) < 1.6 + r) return false;  // reuzenpaddenstoel-stelen
       for (const q of rockPlan) { const d = Math.hypot(x - q.x, z - q.z); if (d < (q.size + r) * 0.55) return false; }
       return true;
@@ -428,7 +470,7 @@ export function buildLevel1(scene, env) {
     for (let z = Z_TOP - 8; z > Z_BOT + 8; z -= RR(1.6, 3.2)) {
       for (const sd of [-1, 1]) {
         if (rr() < 0.25) continue;
-        const s = RR(0.18, 0.45), off = sd * RR(2.9, 4.3), x = pathX(z) + off;
+        const s = RR(0.18, 0.45), off = sd * Math.max(RR(2.9, 4.3), CLEAR + 0.05 + s * 1.15), x = pathX(z) + off;   // botsvorm (0.78·s) blijft buiten de padstrook
         if (!rock(x, z, s, { squash: RR(0.55, 1), strip: 2.7 })) continue;
         if (rr() < 0.45) for (let k = 0; k < 1 + (rr() * 2 | 0); k++) {
           const a = RR(0, TAU), d = RR(0.35, 0.8);
@@ -493,7 +535,12 @@ export function buildLevel1(scene, env) {
     if (!e) { e = { mat: matFactory(), geos: [] }; pool.set(k, e); }
     e.geos.push(g);
   }
-  const addStatic = (geo, o, kind = 'vc') => poolPush(kind, () => MAT[kind], prep(geo, o));
+  const staticLog = [];
+  const addStatic = (geo, o, kind = 'vc') => {
+    const g = prep(geo, o);
+    if (lvOpts.debugStatic) { g.computeBoundingBox(); staticLog.push({ where: (new Error().stack.split('\n')[2] || '').replace(/.*world\.js[^:]*:/, 'world.js:').trim(), bb: g.boundingBox.clone() }); }
+    poolPush(kind, () => MAT[kind], g);
+  };
 
   // ---- env-props bakken -------------------------------------------------
   //  * meshes met een gedeeld eigen materiaal (env PropBuilder: onBeforeCompile + 'glow'-attribuut)
@@ -569,8 +616,117 @@ export function buildLevel1(scene, env) {
     if (!ys.length) return null;
     ys.sort((a, b) => a - b); return ys[ys.length >> 1];
   }
-  /** env-prop maken en plaatsen. Geeft { obj, box } terug of null. */
-  function envProp(kind, opts, x, z, { y, rotY, height, scale = 1, sink = 0, bake = true, tilt = 0, squash = 1 } = {}) {
+  // ------------------------------------------------------------------
+  //  Botsvormen voor decoratie: alles wat stevig oogt en waar je bij kunt krijgt een cilinder.
+  //  solidLog (→ debug.solids) = elk stevig ogend prop met zijn GEMETEN voetafdruk op lijfhoogte,
+  //  voor de clip-audit (tests/clip_audit.html).
+  // ------------------------------------------------------------------
+  const solidLog = [];
+  let wallCache = null;
+  /** kan de speler op (x,z) (op hoogte ~y0) komen? niet achter een muur, niet in de kloof, niet in het dorp */
+  function walkable(x, z, y0) {
+    if (z > VZ || Math.abs(x - pathX(z)) > halfW(z) + 0.6) return false;      // achter de randmuren
+    const g = groundH(x, z); if (g == null || (y0 != null && Math.abs(g - y0) > 2.5)) return false;
+    if (!wallCache) wallCache = colliders.filter((c) => c.tag === 'wall');
+    for (const c of wallCache) if (x > c.min.x && x < c.max.x && z > c.min.z && z < c.max.z) return false;
+    return true;
+  }
+  /** raakt een cirkel (x,z,r) het beloopbare gebied? (middelpunt + 8 randpunten) */
+  function reachable(x, z, r, y0) {
+    if (walkable(x, z, y0)) return true;
+    for (let k = 0; k < 8; k++) { const a = k * TAU / 8; if (walkable(x + Math.cos(a) * r, z + Math.sin(a) * r, y0)) return true; }
+    return false;
+  }
+  /** voetafdruk van obj op lijfhoogte (y0+0.15 … y0+1.0): middelpunt + gemiddelde halve breedte, of null */
+  const _fv = new THREE.Vector3();
+  function slabFootprint(obj, y0, lo = 0.15, hi = 1.0) {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, top = -Infinity, rmax = 0;
+    const ox = obj.position.x, oz = obj.position.z;
+    obj.updateMatrixWorld(true);
+    obj.traverse((o) => {
+      if (!o.isMesh || !o.visible || !o.geometry?.attributes?.position) return;
+      const mt = o.material; if (mt && (mt.transparent && mt.blending === THREE.AdditiveBlending)) return;
+      const P = o.geometry.attributes.position, step = P.count > 6000 ? 3 : 1;
+      for (let i = 0; i < P.count; i += step) {
+        _fv.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld);
+        if (_fv.y > top) top = _fv.y;
+        if (_fv.y < y0 + lo || _fv.y > y0 + hi) continue;
+        if (_fv.x < x0) x0 = _fv.x; if (_fv.x > x1) x1 = _fv.x; if (_fv.z < z0) z0 = _fv.z; if (_fv.z > z1) z1 = _fv.z;
+        const rd = Math.hypot(_fv.x - ox, _fv.z - oz); if (rd > rmax) rmax = rd;
+      }
+    });
+    if (!(x1 > x0)) return { r: 0, top, rmax: 0 };
+    return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: Math.max(x1 - x0, z1 - z0) / 2, top, rmax };
+  }
+  /** stevige 'klonten' van obj op lijfhoogte: vertices (y0+0.15 … y0+1.0) op een 2D-rooster van 0.3 m,
+   *  8-verbonden gegroepeerd → per klont { x, z, ax, az, top }. top = hoogste punt boven die cellen (≤ y0+3.2). */
+  const BC = 0.3;
+  function slabBlobs(obj, y0, filter) {
+    const cells = new Map(), tops = new Map();
+    obj.updateMatrixWorld(true);
+    obj.traverse((o) => {
+      if (!o.isMesh || !o.visible || !o.geometry?.attributes?.position) return;
+      const mt = o.material; if (mt && mt.transparent && mt.blending === THREE.AdditiveBlending) return;
+      const P = o.geometry.attributes.position;
+      for (let i = 0; i < P.count; i++) {
+        _fv.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld);
+        const dy = _fv.y - y0; if (dy > 3.2 || dy < 0) continue;
+        if (filter && !filter(_fv)) continue;
+        const key = Math.floor(_fv.x / BC) + ',' + Math.floor(_fv.z / BC);
+        if (!(tops.get(key) >= _fv.y)) tops.set(key, _fv.y);
+        if (dy >= 0.15 && dy <= 1.0) cells.set(key, true);
+      }
+    });
+    const seen = new Set(), blobs = [];
+    for (const key of cells.keys()) {
+      if (seen.has(key)) continue;
+      const stack = [key]; seen.add(key);
+      let i0 = Infinity, i1 = -Infinity, k0 = Infinity, k1 = -Infinity, top = -Infinity;
+      while (stack.length) {
+        const k = stack.pop(), [ci, ck] = k.split(',').map(Number);
+        i0 = Math.min(i0, ci); i1 = Math.max(i1, ci); k0 = Math.min(k0, ck); k1 = Math.max(k1, ck);
+        for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {   // 5×5: dunne ringen (hoedranden) worden één klont
+          const n = (ci + a) + ',' + (ck + b);
+          if (a * a <= 1 && b * b <= 1 && tops.has(n)) top = Math.max(top, tops.get(n));
+          if (cells.has(n) && !seen.has(n)) { seen.add(n); stack.push(n); }
+        }
+      }
+      blobs.push({ x: (i0 + i1 + 1) * BC / 2, z: (k0 + k1 + 1) * BC / 2, ax: (i1 - i0 + 1) * BC / 2, az: (k1 - k0 + 1) * BC / 2, top });
+    }
+    return blobs;
+  }
+  /** automatische botsvorm(en) voor een geplaatst env-prop */
+  function autoCollider(kind, obj, ud, sc, x, z, y0, colTag) {
+    if (kind === 'Log' || kind === 'Rock') return;                              // stam/rots: eigen vorm
+    const g = groundH(x, z);
+    if (g == null || y0 > g + 1.2 || y0 < g - 2.5) return;                       // zwevend (grotboog) of diep in de kloof
+    if (kind === 'Fern') {                                                       // varens: zacht, doorloopbaar (per ontwerp)
+      const fp = slabFootprint(obj, y0); if (fp.r) solidLog.push({ kind, x: fp.x, z: fp.z, y: y0, r: fp.r * 1.4, h: fp.top - y0, soft: true });
+      return;
+    }
+    if (kind === 'Flower') {                                                     // alleen de steel is stevig; bladeren zacht
+      const fp = slabFootprint(obj, y0); if (!fp.r) return;
+      const r = Math.max(0.16, (ud.height ?? 3) * sc * 0.04), top = Math.min(fp.top, y0 + 3.2);
+      solidLog.push({ kind: 'Flower-blad', x: fp.x, z: fp.z, y: y0, r: fp.r, h: fp.top - y0, soft: true });
+      solidLog.push({ kind, x, z, y: y0, r, h: fp.top - y0 });
+      if (reachable(x, z, r + 0.35, y0)) cyl(x, z, r, y0 - 1, top, 'flowerstem');
+      return;
+    }
+    const tag = colTag || { Mushroom: 'mushstem', Tree: 'trunk', Crystal: 'crystal', Bush: 'bush' }[kind] || 'prop';
+    for (const b of slabBlobs(obj, y0)) {
+      const a = Math.max(b.ax, b.az), r0 = (b.ax + b.az) / 2;
+      if (a < 0.12) continue;                                                     // sprietje
+      solidLog.push({ kind: kind + '-klont', x: b.x, z: b.z, y: y0, r: a, h: b.top - y0 });
+      if (!reachable(b.x, b.z, a + 0.35, y0)) continue;                           // helemaal achter de muren
+      const top = kind === 'Bush' ? y0 + (b.top - y0) * 0.85 : b.top;
+      const n0 = colliders.length;
+      if (a / Math.max(0.05, Math.min(b.ax, b.az)) > 1.5) ellipseCyls(b.x, b.z, b.ax * 0.95, b.az * 0.95, 0, y0 - 1, top, tag);
+      else cyl(b.x, b.z, a * 0.92, y0 - 1, top, tag);
+      for (let i = n0; i < colliders.length; i++) colliders[i].auto = true;      // (tests: automatisch gemeten decoratie)
+    }
+  }
+  /** env-prop maken en plaatsen. Geeft { obj, box } terug of null. collide=false → aanroeper maakt zelf een botsvorm */
+  function envProp(kind, opts, x, z, { y, rotY, height, scale = 1, sink = 0, bake = true, tilt = 0, squash = 1, collide = true, colTag } = {}) {
     const fnName = 'create' + kind;
     if (!has(fnName)) return null;
     const obj = safe(fnName, () => env[fnName]({ seed: (rng() * 1e6) | 0, ...opts }));
@@ -587,6 +743,8 @@ export function buildLevel1(scene, env) {
     obj.updateMatrixWorld(true);
     const bx = new THREE.Box3().setFromObject(obj);
     const ud = obj.userData || {};
+    if (collide && z <= VZ) autoCollider(kind, obj, ud, obj.scale.x, x, z, (y ?? G(x, z)) - sink, colTag);
+    if (lvOpts.debugStatic) staticLog.push({ where: 'env:' + kind + '@' + x.toFixed(1) + ',' + z.toFixed(1) + (collide ? '' : '(eigen)'), bb: bx.clone() });
     if (!bake || hasUpdate(obj)) { root.add(obj); if (hasUpdate(obj)) animatedProps.push(obj); }
     else bakeObject(obj);
     return { obj, box: bx, ud, scale };
@@ -620,7 +778,7 @@ export function buildLevel1(scene, env) {
       } else {
         // gloeiend lila pad met rafelige randen
         const edge = 2.3 + 0.6 * nz(x * 3.1, z * 2.7);
-        const pf = sstep(edge, edge - 1.2, dC) * (1 - grottoF(z) * 0.3);
+        const pf = sstep(edge, edge - 1.2, dC) * (1 - grottoF(z) * 0.3) * sstep(8, 0, z);   // pad loopt het dorp in
         if (pf > 0) {
           tmp.lerp(cPath, pf * 0.9);
           if (nz(x * 5.3 + 3, z * 4.1) > 0.6) tmp.lerp(cPath2, 0.6 * pf);
@@ -665,13 +823,18 @@ export function buildLevel1(scene, env) {
   //  GRENZEN: onzichtbare muren langs de route + begin/eind
   // =====================================================================
   curTag = 'wall';
-  for (let z = Z_TOP - 6; z > Z_BOT + 4; z -= 4) {
+  //  (bij het dorp: muren stoppen op z = VZ; de opening gaat het dorp in, village.js sluit zijn eigen rand)
+  let openL = 0, openR = 0;
+  for (let z = VZ; z > Z_BOT + 4; z -= 4) {
     let lMin = Infinity, rMax = -Infinity;
     for (let k = 0; k <= 4; k++) { const zz = z - k; const pc = pathX(zz), hw = halfW(zz); lMin = Math.min(lMin, pc - hw); rMax = Math.max(rMax, pc + hw); }
-    box(lMin - 6, -60, z - 4.2, lMin, 90, z + 0.2);
-    box(rMax, -60, z - 4.2, rMax + 6, 90, z + 0.2);
+    box(lMin - 6, -60, z - 4.2, lMin, 90, Math.min(z + 0.2, VZ));
+    box(rMax, -60, z - 4.2, rMax + 6, 90, Math.min(z + 0.2, VZ));
+    if (z === VZ) { openL = lMin; openR = rMax; }
   }
-  box(-60, -60, 26, 60, 90, 30);              // achter de open plek
+  // dwarsmuurtjes langs de zuidrand van het dorp (naast de route-opening), zodat je niet de heuvels in loopt
+  box(-64, -60, VZ - 2.2, openL, 90, VZ);
+  box(openR, -60, VZ - 2.2, 64, 90, VZ);
   box(-60, -60, -290, 60, 90, -286);          // achter de reuzenboom
 
   // treden: muur-dozen over de overgang, bovenkant = hoge grond
@@ -710,11 +873,26 @@ export function buildLevel1(scene, env) {
       ef: (x, y, z, out) => { const s = Math.sin(x * 9 + z * 7) * Math.sin(y * 8 - x * 3); if (s > 0.82 && y > 0) out.copy(S).multiplyScalar(0.5); else out.setRGB(0, 0, 0); } };
   };
   /** rots (statisch) — geeft top-hoogte terug */
-  function addRock(x, z, sx, sy, sz, { y, color = '#2e2a5e', collide = false, rot } = {}) {
-    const gy = y ?? G(x, z);
-    addStatic(pick(ROCKS), { p: [x, gy + sy * 0.35, z], s: [sx, sy, sz], r: [0, rot ?? R(0, TAU), 0], ...rockColor(color) }, 'vcflat');
+  const ROCK_TOP = ROCKS.map((g) => { g.computeBoundingBox(); return g.boundingBox.max.y; });
+  /** ovale rotsvoet (halve assen ax langs lokale x, az langs lokale z, gedraaid met rot om Y) → 1–4 cilinders */
+  function ellipseCyls(x, z, ax, az, rot, y0, y1, tag) {
+    const lx = ax >= az, a = Math.max(ax, az), b = Math.min(ax, az), r = b * 1.02;
+    const dx = lx ? Math.cos(rot) : Math.sin(rot), dz = lx ? -Math.sin(rot) : Math.cos(rot);
+    if (a / b < 1.2) { cyl(x, z, a * 0.95, y0, y1, tag); return; }
+    const reach = a - r * 0.85, n = Math.min(6, Math.max(3, Math.ceil((2 * reach) / (r * 0.9)) + 1));
+    for (let i = 0; i < n; i++) { const t = -reach + (2 * reach * i) / (n - 1); cyl(x + dx * t, z + dz * t, r, y0, y1, tag); }
+  }
+  /** rots (statisch) — geeft top-hoogte terug. collide: 'cyl' (standaard) | true (doos) | false (aanroeper regelt het) */
+  function addRock(x, z, sx, sy, sz, { y, color = '#2e2a5e', collide = 'cyl', rot } = {}) {
+    const gy = y ?? G(x, z), k = Math.floor(rng() * ROCKS.length), ry = rot ?? R(0, TAU);
+    addStatic(ROCKS[k], { p: [x, gy + sy * 0.35, z], s: [sx, sy, sz], r: [0, ry, 0], ...rockColor(color) }, 'vcflat');
     const top = gy + sy * 0.35 + sy * 0.85;
-    if (collide) box(x - sx * 0.7, gy - 1, z - sz * 0.7, x + sx * 0.7, top, z + sz * 0.7);
+    if (collide === true) box(x - sx * 0.7, gy - 1, z - sz * 0.7, x + sx * 0.7, top, z + sz * 0.7);
+    else if (collide === 'cyl') {
+      const vTop = gy + sy * 0.35 + sy * ROCK_TOP[k] * 0.92, rr = Math.min(sx, sz) * 0.82, g = groundH(x, z) ?? gy;
+      solidLog.push({ kind: 'addRock', x, z, y: Math.max(gy, g), r: Math.min(sx, sz) * 0.9, h: vTop - Math.max(gy, g) });
+      if (vTop > g + 0.25 && reachable(x, z, Math.max(sx, sz) + 0.35, g)) ellipseCyls(x, z, sx * 1.08, sz * 1.08, ry, gy - 1, vTop, 'rock2');   // jitter van de rotsvorm: ~±17 %
+    }
     return top;
   }
 
@@ -814,7 +992,7 @@ export function buildLevel1(scene, env) {
   // =====================================================================
   //  Detail-instancing (gras, kiezels, paddenstoeltjes, varens, bladeren, bessen)
   // =====================================================================
-  function scatter(n, { zA = Z_TOP - 8, zB = Z_BOT + 10, dA = -20, dB = 3, avoidWater = 0.3, strip = CLEAR, rad = 0, zFilter } = {}) {
+  function scatter(n, { zA = VZ - 0.5, zB = Z_BOT + 10, dA = -20, dB = 3, avoidWater = 0.3, strip = CLEAR, rad = 0, zFilter } = {}) {
     const out = []; let guard = 0;
     while (out.length < n && guard++ < n * 20) {
       const z = R(zB, zA), side = rng() < 0.5 ? -1 : 1, hw = halfW(z);
@@ -879,7 +1057,7 @@ export function buildLevel1(scene, env) {
     const items = [];
     for (let k = 0; k < 2000; k++) {
       // alleen langs de randen van de padstrook (het pad zelf blijft schoon)
-      const z = R(Z_BOT + 10, Z_TOP - 10), hw = halfW(z), off = (rng() < 0.5 ? -1 : 1) * (rng() < 0.6 ? R(2.5, 3.6) : R(2.5, Math.max(2.6, hw)));
+      const z = R(Z_BOT + 10, VZ - 0.5), hw = halfW(z), off = (rng() < 0.5 ? -1 : 1) * (rng() < 0.6 ? R(2.5, 3.6) : R(2.5, Math.max(2.6, hw)));
       const x = pathX(z) + off, y = groundH(x, z); if (y == null || waterAt(x, z, 0.1) || !decorOK(x, z, 0, 2.5)) continue;
       items.push({ p: new THREE.Vector3(x, y + 0.01, z), ry: R(0, TAU), rx: R(0, 3), s: R(0.3, 0.85),
         c: C(pick(['#e8dcff', '#c6a8ff', '#ffffff', '#9fe8ff', '#ff9ae8', '#b48aff'])) });
@@ -911,6 +1089,11 @@ export function buildLevel1(scene, env) {
       const y = groundH(x, z); if (y == null || waterAt(x, z, 0.6) || !decorOK(x, z, 0.5 * s)) return;
       items.push({ p: new THREE.Vector3(x, y - 0.03, z), ry: R(0, TAU), rx: R(-0.15, 0.15), rz: R(-0.15, 0.15), s: new THREE.Vector3(s, s * R(0.8, 1.4), s), c: C(pick(cols)) });
       if (s > 0.8) decorLog.push({ kind: 'paddenstoeltje', x, z, r: 0.45 * s, big: true });
+      if (s > 0.45) {   // paddenstoeltjes vanaf ~0.5 m: stevig: stevig (hoed reikt tot lijfhoogte), je kunt er ook op springen
+        const sy = items[items.length - 1].s.y, top = y - 0.03 + 1.3 * sy;
+        solidLog.push({ kind: 'paddenstoeltje', x, z, y, r: 0.48 * s, h: top - y });
+        if (reachable(x, z, 0.5 * s + 0.35, y)) cyl(x, z, 0.5 * s, y - 1, top, 'minishroom');   // hoedrand (iets scheef) incl.
+      }
     };
     for (const b of bankPts) { if (rng() < 0.45) continue; const n = 1 + (rng() * 4 | 0); for (let k = 0; k < n; k++) place(b.x + R(-0.8, 0.8), b.z + R(-0.8, 0.8), R(0.3, 1.1)); }
     for (const p of scatter(170, { dA: -6, dB: 3, zFilter: (z) => grottoF(z) < 0.3 })) { const n = 3 + (rng() * 5 | 0); for (let k = 0; k < n; k++) place(p.x + R(-1.2, 1.2), p.z + R(-1.2, 1.2), R(0.3, 1.5)); }
@@ -973,6 +1156,7 @@ export function buildLevel1(scene, env) {
   for (let z = Z_TOP - 8; z > Z_BOT + 8; z -= R(3.2, 4.4)) {
     for (const side of [-1, 1]) {
       const d = R(0.2, 3), x = sideX(z, side, d);
+      if (z > VZ - 2.5) continue;
       if (groundH(x, z) == null || waterAt(x, z, 0.8) || !decorOK(x, z, 1.0)) continue;
       decorLog.push({ kind: 'rand-plant', x, z, r: 1.0, big: true });
       const g = grottoF(z), roll = rng();
@@ -987,6 +1171,7 @@ export function buildLevel1(scene, env) {
   for (let z = Z_TOP - 6; z > Z_BOT + 8; z -= R(5, 7.5)) {
     for (const side of [-1, 1]) {
       const d = R(1.5, 7), x = sideX(z, side, d);
+      if (z > VZ - 5) continue;
       if (groundH(x, z) == null || !decorOK(x, z, 1.5)) continue;
       decorLog.push({ kind: 'reuzenplant', x, z, r: 1.5, big: true });
       const g = grottoF(z);
@@ -999,6 +1184,7 @@ export function buildLevel1(scene, env) {
   for (let z = Z_TOP - 4; z > Z_BOT + 14; z -= R(11, 15)) {
     for (const side of [-1, 1]) {
       const d = R(4, 13), x = sideX(z, side, d);
+      if (z > VZ - 8) continue;
       if (groundH(x, z) == null) continue;
       if (grottoF(z) > 0.3) continue;
       envProp('Tree', { height: R(20, 32), trunkRadius: R(1.0, 2.0), canopyColor: pick(treeCols) }, x, z, { sink: 0.4 });
@@ -1009,6 +1195,7 @@ export function buildLevel1(scene, env) {
     const B = new THREE.Color('#130d30'), T = new THREE.Color('#2a1f5a'), V = new THREE.Color('#7a4cff');
     for (let z = Z_TOP - 2; z > Z_BOT + 4; z -= R(5, 8)) {
       for (const side of [-1, 1]) {
+        if (z > VZ - 3) { rng(); rng(); rng(); continue; }
         const x = sideX(z, side, R(12, 30)), y = G(x, z), h = R(30, 48), r = R(0.8, 1.8);
         addStatic(GEO.cylLo, { p: [x, y + h / 2 - 1, z], s: [r, h, r], r: [R(-0.05, 0.05), R(0, 3), R(-0.05, 0.05)],
           cf: (px, py, pz, o) => o.copy(B).lerp(T, py + 0.5), ef: (px, py, pz, o) => { if (Math.sin(py * 40 + px * 3) > 0.96) o.copy(V).multiplyScalar(0.6); else o.setRGB(0, 0, 0); } });
@@ -1024,33 +1211,12 @@ export function buildLevel1(scene, env) {
   const spawn = new THREE.Vector3(0, G(0, -3.5), -3.5);
   const lights = [];
   {
-    const fx = 0, fz = 5.6, fy = G(fx, fz);
-    for (let k = 0; k < 9; k++) { const a = (k / 9) * TAU; addRock(fx + Math.cos(a) * 1.25, fz + Math.sin(a) * 1.25, 0.32, 0.25, 0.32, { color: '#3a3070' }); }
-    if (!envProp('Crystal', { size: 1.3, color: 0xff6ad5 }, fx, fz, { y: fy, rotY: 0.3 })) addStatic(GEO.cone, { p: [fx, fy + 0.7, fz], s: [0.4, 1.4, 0.4], c: '#ff6ad5', e: '#ff6ad5' });
-    envProp('Crystal', { size: 0.9, color: 0x5fd8ff }, fx + 0.35, fz - 0.2, { y: fy, rotY: 1.9 });
-    envProp('Crystal', { size: 0.8, color: 0xb04aff }, fx - 0.4, fz + 0.15, { y: fy, rotY: 4 });
-    cyl(fx, fz, 1.1, fy - 1, fy + 0.6, 'fire');
-    const L = new THREE.PointLight(0xff8ae8, 22, 22, 1.6); L.position.set(fx, fy + 1.6, fz); root.add(L);
-    lights.push({ l: L, base: 22, f: 3.1 });
-    // boomstam-bankjes rond het vuur
-    for (const [a, len] of [[0.9, 2.6], [2.4, 2.2], [-0.8, 2.4]]) {
-      const x = fx + Math.cos(a) * 3.2, z = fz + Math.sin(a) * 3.2;
-      const r = envProp('Log', { length: len, radius: 0.32 }, x, z, { rotY: -a + Math.PI / 2 });
-      if (r) box(r.box.min.x + 0.15, r.box.min.y, r.box.min.z + 0.15, r.box.max.x - 0.15, fy + 0.6, r.box.max.z - 0.15, { tag: 'bench' });
-    }
-    // staande stenen met spiraalmotief rond de open plek
-    for (const [a, rr] of [[2.2, 11], [0.9, 12], [-0.6, 11.5], [3.6, 12]]) {
-      const x = Math.cos(a) * rr, z = Math.sin(a) * rr + 3, y = G(x, z);
-      const yaw = Math.atan2(-x, -(z - 3));
-      addStatic(pick(ROCKS), { p: [x, y + 1.3, z], s: [0.9, 2.2, 0.7], r: [0, yaw, 0], ...rockColor('#3a3478', '#4a5ab0') }, 'vcflat');
-      cyl(x, z, 0.9, y - 1, y + 3.2, 'standing');
-      addSpiralDecal(new THREE.Vector3(x + Math.sin(yaw) * 0.78, y + 1.9, z + Math.cos(yaw) * 0.78), 1.2, yaw);
-    }
-    // enorme paddenstoelen die over de open plek hangen (steel = botsing)
-    for (const [ox, z, h, cr, col] of [[-11, -6, 9, 4.5, 0xb04aff], [12, 6, 11, 5, 0xff4ad0], [9, -14, 7, 3.2, 0xff8a2a]]) {
+    // (het kristal-kampvuur, de bankjes en de staande stenen stonden in het huidige dorpsgebied → weg;
+    //  het dorp heeft een eigen vuur op het plein). Twee reuzenpaddenstoelen omlijsten de dorpsuitgang.
+    for (const [ox, z, h, cr, col] of [[-11, -11.5, 9, 4.2, 0xb04aff], [9, -14, 7, 3.2, 0xff8a2a]]) {
       const x = pathX(z) + ox;
-      const r = envProp('Mushroom', { height: h, capRadius: cr, color: col, glow: 0.9 }, x, z);
-      if (r) cyl(x, z, Math.max(0.5, cr * 0.18), G(x, z) - 1, G(x, z) + h * 0.8, 'mushstem');
+      const r = envProp('Mushroom', { height: h, capRadius: cr, color: col, glow: 0.9 }, x, z);   // auto: steel + baby-paddenstoeltjes
+      if (r) cyl(x, z, Math.max(0.5, cr * 0.18), G(x, z) - 1, G(x, z) + h * 0.8, 'mushstem');      // hoge steel (ook voor de camera)
     }
   }
 
@@ -1092,6 +1258,7 @@ export function buildLevel1(scene, env) {
     for (let k = 0; k < 70; k++) {
       const b = pick(bankPts); const y = groundH(b.x, b.z); if (y == null || !decorOK(b.x, b.z, 0.3)) continue;
       const h = R(0.8, 2.2);
+      solidLog.push({ kind: 'riet', x: b.x, z: b.z, y, r: 0.25, h, soft: true });   // dun riet: doorloopbaar
       addStatic(GEO.cylLo, { p: [b.x, y + h / 2, b.z], s: [0.03, h, 0.03], r: [R(-0.2, 0.2), 0, R(-0.2, 0.2)], c: '#3a6a8a' });
       addStatic(GEO.cylLo, { p: [b.x, y + h + 0.12, b.z], s: [0.07, 0.3, 0.07], c: '#2a1a2a', e: pick(['#ff8a2a', '#ff6ad5', '#fff3a0']), ei: 0.5 });
     }
@@ -1106,15 +1273,21 @@ export function buildLevel1(scene, env) {
   function addLog(z, radius = 0.55) {
     const len = (halfW(z) + 3) * 2, cx = pathX(z), y = G(cx, z);
     let topY;
-    const r = envProp('Log', { length: len, radius }, cx, z, { rotY: 0, y: y - 0.06 });
+    const r = envProp('Log', { length: len, radius }, cx, z, { rotY: 0, y: y - 0.06, collide: false });
     if (r) {
       // bovenkant van de stam meten (stralen van boven, mediaan → negeert paddenstoeltjes/mos)
       const vt = surfaceTop(r.obj, cx, z, len * 0.4, 0, 9);
       topY = vt != null ? vt - 0.03 : y - 0.06 + (r.ud.height ?? radius * 1.9) * r.scale - 0.06;
       visualChecks.push({ n: 'stam@' + z, visualTop: vt ?? -99, colTop: topY, tol: 0.1 });
+      // takstompjes en zwammen die opzij uit de stam steken: eigen kleine botsvormen
+      for (const b of slabBlobs(r.obj, y, (v) => Math.abs(v.z - z) > radius * 1.12)) {
+        const rr = Math.max(0.15, (b.ax + b.az) / 2 * 0.9);
+        solidLog.push({ kind: 'takstomp', x: b.x, z: b.z, y, r: rr, h: b.top - y });
+        cyl(b.x, b.z, rr, y - 1, Math.min(b.top, topY), 'log');
+      }
     }
     else { addStatic(GEO.cyl, { p: [cx, y + radius - 0.05, z], s: [radius, len, radius], r: [0, 0, Math.PI / 2], ...barkCol }); topY = y + radius * 2 - 0.05; }
-    box(cx - len / 2, y - 1, z - radius * 0.85, cx + len / 2, topY, z + radius * 0.85, { tag: 'log' });
+    box(cx - len / 2, y - 1, z - radius * 1.0, cx + len / 2, topY, z + radius * 1.0, { tag: 'log' });
     return topY;
   }
   function addRootHurdle(z) {
@@ -1162,10 +1335,10 @@ export function buildLevel1(scene, env) {
   // rotsstapel met beloning (links van het pad): twee treden van ~1.2 m
   const pileZ = -85.5, pileX = pathX(pileZ) - 6.0, pileG = G(pileX, pileZ);
   addRock(pileX + 1.3, pileZ + 0.4, 1.1, 1.0, 1.1, { y: pileG - 0.1, collide: false, color: '#352f70' });
-  box(pileX + 0.5, pileG - 1, pileZ - 0.4, pileX + 2.1, pileG + 1.15, pileZ + 1.2, { tag: 'pile' });
+  box(pileX + 0.15, pileG - 1, pileZ - 0.75, pileX + 2.45, pileG + 1.15, pileZ + 1.55, { tag: 'pile' });
   addRock(pileX - 0.5, pileZ - 0.6, 1.0, 2.0, 1.0, { y: pileG - 0.1, collide: false, color: '#2f2a68' });
   const pileTop = pileG + 2.3;
-  box(pileX - 1.2, pileG - 1, pileZ - 1.3, pileX + 0.2, pileTop, pileZ + 0.1, { tag: 'pile' });
+  box(pileX - 1.55, pileG - 1, pileZ - 1.65, pileX + 0.55, pileTop, pileZ + 0.45, { tag: 'pile' });
   // cascades in beek B (kleine valletjes over mossige rotsen)
   {
     const S = STREAMS[1];
@@ -1205,7 +1378,7 @@ export function buildLevel1(scene, env) {
     cyl(x, z, 0.45, gy - 1, top - 0.55, 'capstem');
     visualChecks.push({ n: 'hoed ' + top, visualTop: top, colTop: top, tol: 0.05 });
     capTops.push({ x, z, top, r });
-    for (let k = 0; k < 4; k++) { const a = R(0, TAU); addStatic(GEO.sphereLo, { p: [x + Math.cos(a) * 0.65, gy + 0.12, z + Math.sin(a) * 0.65], s: [0.3, 0.2, 0.3], c: col, e: col, ei: 0.5 }); }
+    for (let k = 0; k < 4; k++) { const a = R(0, TAU); addStatic(GEO.sphereLo, { p: [x + Math.cos(a) * 0.65, gy + 0.08, z + Math.sin(a) * 0.65], s: [0.3, 0.17, 0.3], c: col, e: col, ei: 0.5 }); }
   }
   const STAIR = [[2.6, -109, 3.0, 1.55, '#ff4ad0'], [-1.6, -112.6, 4.0, 1.5, '#b04aff'], [2.2, -116.2, 5.0, 1.5, '#ff8a2a'],
     [-2.0, -119.8, 6.0, 1.5, '#5fd8ff'], [0.9, -123.4, 7.0, 1.5, '#ff3a4a']];
@@ -1217,7 +1390,13 @@ export function buildLevel1(scene, env) {
   function cliffFace(zc, y0, y1, colTop = '#4a5ab0') {
     for (let x = -24; x <= 24; x += R(2.2, 3.2)) {
       const zz = zc + R(-0.2, 0.3), cx = pathX(zc) + x, hh = y1 - y0;
-      addStatic(pick(ROCKS), { p: [cx, y0 + hh * 0.42, zz + 0.3], s: [R(1.4, 2.2), hh * 0.6, R(0.9, 1.3)], r: [0, R(0, TAU), 0], ...rockColor('#2c2662', colTop) }, 'vcflat');
+      const k = Math.floor(rng() * ROCKS.length), sx = R(1.4, 2.2), sz = R(0.9, 1.3), ry = R(0, TAU);
+      if (capTops.some((c) => Math.abs(c.top - y1) < 1.6 && Math.hypot(c.x - cx, c.z - (zz + 0.3)) < c.r + sx * 1.1 + 0.2)) continue;   // ruimte voor de bovenste hoed
+      addStatic(ROCKS[k], { p: [cx, y0 + hh * 0.35, zz + 0.3], s: [sx, hh * 0.6, sz], r: [0, ry, 0], ...rockColor('#2c2662', colTop) }, 'vcflat');
+      // rotsbult vóór de wand: botsing tot net onder de bovenrand (je loopt er niet meer in)
+      const vTop = Math.min(y1 + 0.35, y0 + hh * 0.35 + hh * 0.6 * ROCK_TOP[k] * 0.95);
+      solidLog.push({ kind: 'cliffRock', x: cx, z: zz + 0.3, y: y0, r: sz, h: vTop - y0 });
+      if (reachable(cx, zz + 0.3, Math.max(sx, sz) + 0.35, y0)) ellipseCyls(cx, zz + 0.3, sx * 1.08, sz * 1.08, ry, y0 - 1, vTop, 'cliffrock');
     }
   }
   cliffFace(-126.5, 2, 8);
@@ -1322,7 +1501,7 @@ export function buildLevel1(scene, env) {
     const PADS = [[-2.0, -172.4], [2.5, -179.3], [-1.6, -186.3]];
     for (const [ox, z] of PADS) {
       const x = pathX(z) + ox, gy = G(x, z), top = gy + 0.62;
-      const mesh = new THREE.Mesh(padGeo, MAT.vc); mesh.position.set(x, gy, z); mesh.castShadow = true; root.add(mesh);
+      const mesh = new THREE.Mesh(padGeo, MAT.vc); mesh.position.set(x, gy, z); mesh.castShadow = true; mesh.name = 'springbloem'; root.add(mesh);
       const col = box(x - 1.15, gy - 0.5, z - 1.15, x + 1.15, top, z + 1.15, { bounce: 14, tag: 'pad' });
       pads.push({ mesh, x, z, top, col, squash: 0 });
       addSpiralDecal(new THREE.Vector3(x, gy + 0.05, z), 3.6, 0, -Math.PI / 2);
@@ -1337,6 +1516,7 @@ export function buildLevel1(scene, env) {
     for (const zc of [-175, -182, -189, -126.5]) {
       for (let k = 0; k < 10; k++) {
         const x = pathX(zc) + R(-9, 9), top = baseY(zc - 1), len = R(1.5, 4);
+        solidLog.push({ kind: 'rank', x, z: zc + 1.1, y: baseY(zc + 1), r: 0.3, h: 0.5, soft: true });   // hangende rank: doorloopbaar
         addStatic(GEO.cylLo, { p: [x, top - len / 2, zc + 1.1], s: [0.04, len, 0.04], c: '#2f8a6a', e: '#1f5a4a', ei: 0.3 });
         addStatic(GEO.sphereLo, { p: [x, top - len, zc + 1.15], s: 0.14, c: '#000000', e: pick(['#ff6ad5', '#fff3a0', '#c86aff']), ei: 1.5 });
       }
@@ -1353,6 +1533,8 @@ export function buildLevel1(scene, env) {
       const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(cx - span - 1, y - 1, z), new THREE.Vector3(cx - span, y + hgt * 0.6, z + 0.3),
         new THREE.Vector3(cx - 3, y + hgt, z - 0.2), new THREE.Vector3(cx + 3, y + hgt * 1.02, z + 0.2), new THREE.Vector3(cx + span, y + hgt * 0.6, z - 0.3), new THREE.Vector3(cx + span + 1, y - 1, z)]);
       addStatic(new THREE.TubeGeometry(curve, 30, 1.3, 7, false), { ...rockColor('#241a52', '#3a2a7a', '#b04aff') }, 'vcflat');
+      // poten van de grotboog: stevig (de buis is 1.3 m dik)
+      for (const sd of [-1, 1]) { const lx = cx + sd * (span + 0.15); if (reachable(lx, z, 1.75, y)) { cyl(lx, z, 1.35, y - 2, Math.max(y + 3.4, G(lx, z) + 3), 'archleg'); solidLog.push({ kind: 'grotboog', x: lx, z, y, r: 1.3, h: 3.4 }); } }
       for (let k = 0; k < 4; k++) {
         const p = curve.getPoint(R(0.25, 0.75));
         envProp('Crystal', { size: R(0.8, 1.6), color: pick([0xb04aff, 0x5fd8ff, 0xff6ad5]) }, p.x, p.z, { y: p.y - 1.4, tilt: 0.5 });
@@ -1377,7 +1559,7 @@ export function buildLevel1(scene, env) {
     // kristalpilaren (slalom)
     for (const [ox, z, c] of [[-2.2, -215.5, 0x5fd8ff], [2.4, -218.5, 0xff6ad5], [-1.0, -229, 0xb04aff]]) {
       const x = pathX(z) + ox;
-      const r = envProp('Crystal', { size: 3.2, color: c }, x, z, { y: 18.5 });
+      const r = envProp('Crystal', { size: 3.2, color: c }, x, z, { y: 18.5, colTag: 'pillar' });   // auto: zijkristallen (horen bij de slalompilaar)
       if (!r) addStatic(GEO.cone, { p: [x, 20, z], s: [0.9, 3.5, 0.9], c: '#c8a8ff', e: '#b04aff' }, 'vcflat');
       cyl(x, z, 0.9, 17, 22.5, 'pillar');
     }
@@ -1396,7 +1578,7 @@ export function buildLevel1(scene, env) {
   const portalR = 4.6;
   let portal = null;
   {
-    const t = envProp('Tree', { height: 36, trunkRadius: 3.4, canopyColor: 0x6a3fd0 }, treePos.x, treePos.z, { y: treePos.y - 0.3, rotY: 0.4 });
+    const t = envProp('Tree', { height: 36, trunkRadius: 3.4, canopyColor: 0x6a3fd0 }, treePos.x, treePos.z, { y: treePos.y - 0.3, rotY: 0.4 });   // auto: wortels
     if (!t) {
       addStatic(GEO.cyl, { p: [treePos.x, treePos.y + 15, treePos.z], s: [3, 30, 3], ...barkCol });
       addStatic(GEO.sphere, { p: [treePos.x, treePos.y + 32, treePos.z], s: [14, 7, 14], c: '#4a2fa0', e: '#2a1a6a', ei: 0.4 }, 'vcflat');
@@ -1429,6 +1611,7 @@ export function buildLevel1(scene, env) {
     }
     for (const [ox, z, ci] of [[3, -20, 0], [-4, -61, 1], [5, -101, 2], [-3, -137, 3], [3, -192, 4], [-2.5, -238, 5], [4, -246, 0]]) {
       const x = pathX(z) + ox;
+      solidLog.push({ kind: 'veer', x, z, y: G(x, z), r: 2.7, h: 0.5, soft: true });   // platte veer op de grond: zacht
       addStatic(featherG, { p: [x, G(x, z) + 0.06, z], r: [-Math.PI / 2 + 0.06, R(0, TAU), 0], order: 'YXZ', s: 0.55, ...featherCol(FC[ci][0], FC[ci][1]) }, 'vcds');
     }
 
@@ -1475,7 +1658,7 @@ export function buildLevel1(scene, env) {
     for (const sd of [-1, 1]) {
       const x = portalPos.x + sd * (portalR + 0.9);
       addStatic(pick(ROCKS), { p: [x, portalPos.y + 0.6, portalPos.z], s: [1.1, 1.6, 1.1], ...rockColor('#3a2a7a', '#5a4ab0') }, 'vcflat');
-      cyl(x, portalPos.z, 1.0, portalPos.y - 1, portalPos.y + 1.8, 'portalrock');
+      cyl(x, portalPos.z, 1.2, portalPos.y - 1, portalPos.y + 1.8, 'portalrock');
     }
     addSpiralDecal(new THREE.Vector3(portalPos.x, portalPos.y + 0.07, portalPos.z + 3.2), 7, 0, -Math.PI / 2);
     // enorme paddenstoelen rond de eindplek
@@ -1504,6 +1687,114 @@ export function buildLevel1(scene, env) {
   const goal = { position: portalPos.clone(), radius: 2.6 };
 
   // =====================================================================
+  //  PORTAALTJES bouwen (zie PORTAL_DEFS): spiraal + stenen ring + stapvlak + vonkenring + bordje
+  // =====================================================================
+  const portals = [];
+  const portalFx = [];          // { handle, sign, pos, baseY }
+  {
+    const padGeos = [], sparkN = 70;
+    const spPos = [], spPar = [], spCol = [];
+    for (const d of PORTAL_DEFS) {
+      const gy = G(d.fx, d.fz), py = G(d.px, d.pz), col = new THREE.Color(d.color);
+      const nX = Math.sin(d.yaw), nZ = Math.cos(d.yaw);       // normaal van het poortje (naar het pad)
+      const tX = Math.cos(d.yaw), tZ = -Math.sin(d.yaw);      // langs het vlak van het poortje
+      const lift = 0.25, cY = gy + lift + PORTAL_R;           // middelpunt van de spiraal
+      // 1) draaiende spiraal (env), anders eigen shader-schijf
+      let h = has('createSpiralPortal') ? safe('createSpiralPortal', () => env.createSpiralPortal({ radius: PORTAL_R, color: d.color })) : null;
+      if (h?.group) { h.group.position.set(d.fx, gy + lift, d.fz); h.group.rotation.y = d.yaw; root.add(h.group); }
+      else {
+        const grp = new THREE.Group(); grp.position.set(d.fx, cY, d.fz); grp.rotation.y = d.yaw;
+        const disc = new THREE.Mesh(new THREE.PlaneGeometry(PORTAL_R * 2.2, PORTAL_R * 2.2), spiralMaterial(0xffffff, d.color, 1, 2)); grp.add(disc); root.add(grp);
+        h = { group: grp, update(dt, t) { disc.rotation.z = -t * 0.8; } };
+      }
+      lod.push({ o: h.group, zMin: d.fz - 2, zMax: d.fz + 2, dist: 75 });
+      // 2) stenen ring met gloeiende runen in de portaalkleur + twee voetstenen (met botsing)
+      const RG = col.clone(), RD = new THREE.Color('#140c36');
+      const ring = new THREE.TorusGeometry(PORTAL_R * 1.13, 0.17, 7, 36);
+      addStatic(ring, { p: [d.fx, cY, d.fz], r: [0, d.yaw, 0], ...rockColor('#3a2a7a', '#5a4ab0'),
+        ef: (x, y, z, o) => { if (Math.sin(Math.atan2(y, x) * 10) > 0.55) o.copy(RG).multiplyScalar(0.95); else o.copy(RD); } }, 'vcflat');
+      // dun plaatje langs de ring: je loopt niet van achteren door de stenen ring (van voren teleporteer je al op het stapvlak)
+      box(d.fx - Math.abs(tX) * PORTAL_R * 1.3 - Math.abs(nX) * 0.2, gy - 1, d.fz - Math.abs(tZ) * PORTAL_R * 1.3 - Math.abs(nZ) * 0.2,
+        d.fx + Math.abs(tX) * PORTAL_R * 1.3 + Math.abs(nX) * 0.2, cY + PORTAL_R * 1.3, d.fz + Math.abs(tZ) * PORTAL_R * 1.3 + Math.abs(nZ) * 0.2, { tag: 'portalframe' });
+      for (const sd of [-1, 1]) {
+        const fx = d.fx + tX * sd * PORTAL_R * 1.05, fz = d.fz + tZ * sd * PORTAL_R * 1.05;
+        addStatic(pick(ROCKS), { p: [fx, gy + 0.2, fz], s: [0.42, 0.55, 0.42], ...rockColor('#3a2a7a', '#5a4ab0') }, 'vcflat');
+        cyl(fx, fz, 0.4, gy - 1, gy + 0.62, 'portalfoot');
+      }
+      // 3) stapvlak (rond, gloeiend, ringen trekken naar binnen) + stenen rand
+      const pad = new THREE.CircleGeometry(1.15, 32); pad.rotateX(-Math.PI / 2); pad.translate(d.px, py + 0.07, d.pz);
+      const n = pad.attributes.position.count, ca = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) ca.set([col.r, col.g, col.b], i * 3);
+      pad.setAttribute('aCol', new THREE.BufferAttribute(ca, 3)); padGeos.push(pad);
+      const rim = new THREE.TorusGeometry(1.2, 0.09, 5, 32); rim.rotateX(Math.PI / 2);
+      addStatic(rim, { p: [d.px, py + 0.03, d.pz], c: '#4a3a90', e: d.color, ei: 0.35 }, 'vcflat');
+      // 4) vonkenring rond het stapvlak (GPU)
+      for (let k = 0; k < sparkN; k++) {
+        spPos.push(d.px, py, d.pz);
+        spPar.push(rng() * TAU, 0.95 + rng() * 0.35, rng(), 0.5 + rng() * 1.2);
+        const c = rng() < 0.35 ? new THREE.Color(0xffffff) : col; spCol.push(c.r, c.g, c.b);
+      }
+      // 5) zwevend bordje "→ naam"
+      const tex = canvasTex(512, 128, (g, w, hh) => {
+        g.clearRect(0, 0, w, hh);
+        const r = 34; g.beginPath(); g.moveTo(r, 6); g.arcTo(w - 6, 6, w - 6, hh - 6, r); g.arcTo(w - 6, hh - 6, 6, hh - 6, r); g.arcTo(6, hh - 6, 6, 6, r); g.arcTo(6, 6, w - 6, 6, r); g.closePath();
+        g.fillStyle = 'rgba(28,14,70,0.82)'; g.fill(); g.lineWidth = 7; g.strokeStyle = '#' + col.getHexString(); g.stroke();
+        g.font = 'bold 62px "Baloo 2", "Trebuchet MS", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.shadowColor = '#' + col.getHexString(); g.shadowBlur = 18; g.fillStyle = '#ffffff';
+        g.fillText('\u2192 ' + d.name, w / 2, hh / 2 + 4, w - 40);
+      }, false);
+      const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+      sign.scale.set(2.9, 0.725, 1); sign.position.set(d.fx + nX * 0.3, cY + PORTAL_R + 0.95, d.fz + nZ * 0.3); sign.renderOrder = 6;
+      root.add(sign); lod.push({ o: sign, zMin: d.fz - 1, zMax: d.fz + 1, dist: 45 });
+      portalFx.push({ handle: h, sign, baseY: sign.position.y, pos: new THREE.Vector3(d.px, py, d.pz) });
+      portals.push({
+        position: new THREE.Vector3(d.px, py, d.pz), radius: 1.0,
+        target: d.target.clone(), targetYaw: d.targetYaw, name: d.name, oneWay: true,
+        color: d.color, frame: new THREE.Vector3(d.fx, gy, d.fz), hint: d.hint,
+      });
+    }
+    // alle stapvlakken: één mesh
+    const padMat = new THREE.ShaderMaterial({
+      uniforms: { uTime: time },
+      vertexShader: 'attribute vec3 aCol; varying vec3 vCol; varying vec2 vUv; void main(){ vCol = aCol; vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: `uniform float uTime; varying vec3 vCol; varying vec2 vUv;
+        void main(){ vec2 p = vUv * 2.0 - 1.0; float r = length(p); float a = atan(p.y, p.x);
+          float rings = pow(0.5 + 0.5 * sin(r * 17.0 + uTime * 5.0), 5.0) * (1.0 - r * 0.6);
+          float rim = exp(-pow((r - 0.93) * 13.0, 2.0));
+          float core = exp(-r * r * 5.0) * (0.55 + 0.25 * sin(uTime * 3.0));
+          float sw = pow(max(0.0, sin(a * 5.0 - uTime * 2.4 + r * 7.0)), 10.0) * (1.0 - r) * 0.8;
+          vec3 c = vCol * (rings * 0.75 + rim * 1.3 + core + sw) + vec3(1.0) * core * 0.35;
+          gl_FragColor = vec4(c * smoothstep(1.0, 0.96, r), 1.0); }`,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    });
+    if (padGeos.length) { const m = new THREE.Mesh(mergeGeometries(padGeos), padMat); m.name = 'portaal-stapvlakken'; m.renderOrder = 3; root.add(m); }
+    // vonken: draaien in een spiraal omhoog rond het stapvlak
+    if (spPos.length) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(spPos, 3)); g.setAttribute('aPar', new THREE.Float32BufferAttribute(spPar, 4)); g.setAttribute('aCol', new THREE.Float32BufferAttribute(spCol, 3));
+      const mat = new THREE.ShaderMaterial({
+        uniforms: { uTime: time },
+        vertexShader: `attribute vec4 aPar; attribute vec3 aCol; uniform float uTime; varying vec3 vCol; varying float vA;
+          void main(){ float k = fract(aPar.z + uTime * 0.28 * aPar.w); float a = aPar.x + uTime * 1.3 * aPar.w + k * 3.0;
+            float r = aPar.y * (1.0 - k * 0.35);
+            vec3 p = position + vec3(cos(a) * r, 0.1 + k * 2.1, sin(a) * r);
+            vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv;
+            gl_PointSize = clamp(55.0 / -mv.z, 1.0, 14.0); vCol = aCol; vA = sin(k * 3.14159); }`,
+        fragmentShader: `varying vec3 vCol; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, d); gl_FragColor = vec4(vCol * a * a * vA * 1.6, 1.0); }`,
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      });
+      const pts = new THREE.Points(g, mat); pts.frustumCulled = false; pts.name = 'portaal-vonken'; root.add(pts);
+    }
+    updaters.push((dt, t, pp) => {
+      for (const f of portalFx) {
+        const near = !pp || f.pos.distanceToSquared(pp) < 75 * 75;
+        if (near) try { f.handle.update?.(dt, t); } catch { /* decoratief */ }
+        f.sign.position.y = f.baseY + Math.sin(t * 1.6 + f.pos.z) * 0.08;
+      }
+    });
+  }
+
+  // =====================================================================
   //  Spiraalmotieven-mesh, watervallen-mesh, lichtschachten, mist, zwevende deeltjes
   // =====================================================================
   if (spiralGeos.length) {
@@ -1517,7 +1808,7 @@ export function buildLevel1(scene, env) {
   updaters.push((dt) => { waterTex.offset.x += dt * 0.02; waterTex.offset.y -= dt * 0.012; });
 
   // lichtschachten (blauw-violette godsstralen)
-  const shaftSpots = [[0, 2], [-2, -32], [3, -72], [-1, -112], [2, -135], [0, -180], [-2, -246], [2, -265]];
+  const shaftSpots = [[0, -19], [-2, -32], [3, -72], [-1, -112], [2, -135], [0, -180], [-2, -246], [2, -265]];
   const shaftHandles = [];
   if (has('createLightShafts')) {
     for (const [ox, z] of shaftSpots) {
@@ -1549,7 +1840,7 @@ export function buildLevel1(scene, env) {
 
   // lage mist
   const mistHandles = [];
-  const mistSpots = [[0, -6, 30, 30], [0, -40, 30, 30], [0, -82, 24, 34], [0, -134, 20, 14], [0, -214, 12, 34], [0, -258, 30, 40]];
+  const mistSpots = [[0, -21, 20, 10], [0, -40, 30, 30], [0, -82, 24, 34], [0, -134, 20, 14], [0, -214, 12, 34], [0, -258, 30, 40]];
   if (has('createMist')) {
     for (const [ox, z, w, d] of mistSpots) {
       const h = safe('createMist', () => env.createMist({ width: w, depth: d, color: 0x9a8aff }));
@@ -1580,7 +1871,7 @@ export function buildLevel1(scene, env) {
     const N = 2600, pos = new Float32Array(N * 3), col = new Float32Array(N * 3), ph = new Float32Array(N), sz = new Float32Array(N);
     const cols = ['#c86aff', '#ff6ad5', '#ffffff', '#b8a8ff', '#fff3a0', '#ffb8f0', '#7a9aff', '#ffd84a'].map((h) => new THREE.Color(h));
     for (let i = 0; i < N; i++) {
-      const z = R(Z_BOT + 8, Z_TOP - 6), x = pathX(z) + R(-1, 1) * (halfW(z) + 4);
+      const z = R(Z_BOT + 8, VZ - 1), x = pathX(z) + R(-1, 1) * (halfW(z) + 4);
       const g = inChasm(x, z) ? R(-14, 8) : G(x, z);
       pos[i * 3] = x; pos[i * 3 + 1] = g + Math.pow(rng(), 1.6) * 9 + 0.2; pos[i * 3 + 2] = z;
       const c = pick(cols); col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; ph[i] = R(0, 100); sz[i] = R(0.05, 0.2);
@@ -1603,7 +1894,7 @@ export function buildLevel1(scene, env) {
   // vuurvliegjes (env) langs de hele route — goud en roze
   const fireflies = [];
   if (has('createFireflies')) {
-    for (const [ox, z, r, n, dy, h] of [[0, 0, 16, 160, 0, 6], [0, -38, 16, 150, 0, 5], [2, -80, 13, 140, 0, 6], [0, -116, 11, 110, 0, 9],
+    for (const [ox, z, r, n, dy, h] of [[0, -17, 10, 110, 0, 6], [0, -38, 16, 150, 0, 5], [2, -80, 13, 140, 0, 6], [0, -116, 11, 110, 0, 9],
       [0, -155, 13, 140, -8, 16], [0, -182, 10, 110, 8, 12], [0, -216, 8, 100, 0, 6], [0, -258, 16, 200, 0, 9]]) {
       const x = pathX(z) + ox, y = (z < CH0 && z > CH1 ? 8 : G(x, z)) + dy;
       const f = safe('createFireflies', () => env.createFireflies(scene, { count: n, center: new THREE.Vector3(x, y, z), radius: r, height: h, size: 0.2,
@@ -1647,18 +1938,22 @@ export function buildLevel1(scene, env) {
       let gy = G(x, z);
       for (let k = 0; k < 4; k++) { const a = k * TAU / 4 + 0.4, h = groundH(x + Math.cos(a) * size * 0.7, z + Math.sin(a) * size * 0.7); if (h != null) gy = Math.min(gy, h); }
       const sink = size * 0.12 * squash;
-      const r = envProp('Rock', { size, color: q.color, moss: q.moss }, x, z, { y: gy, sink, squash });
+      const r = envProp('Rock', { size, color: q.color, moss: q.moss }, x, z, { y: gy, sink, squash, collide: false });
       if (!r) continue;
       nRocks++;
-      const top = r.box.max.y, h = top - G(x, z);
-      if (h > 0.42) {
+      const top = r.box.max.y, h = top - gy;
+      const fp = slabFootprint(r.obj, gy, 0.1, 2.0);                       // gemeten voet op lijfhoogte
+      const fpr = Math.max(size, (fp.rmax || 0) * 0.95);   // straal van de wijdste gemeten vertex rond het midden
+      const rr = Math.max(0.12, Math.min(fpr, Math.abs(x - pathX(z)) - CLEAR));   // padstrook (±3.3 m) blijft vrij
+      solidLog.push({ kind: 'Rock', x, z, y: gy, r: Math.max(size * 0.85, fp.r || 0), h });
+      if (h > 0.25 && reachable(x, z, rr + 0.35, gy)) {   // elke steen hoger dan ~25 cm is stevig (≤ 0.45 m: opstapbaar)
         // botsing: cilinder; bovenkant = gemiddelde oppervlaktehoogte binnen de stavoet-zone
         let st = 0, n = 0;
         for (const [ox, oz] of [[0, 0], [0.35, 0], [-0.35, 0], [0, 0.35], [0, -0.35]]) {
           const v = surfaceTop(r.obj, x + ox * size, z + oz * size, 0, 0, 1); if (v != null) { st += v; n++; }
         }
         const colTop = n ? st / n : top - 0.15 * size * squash;
-        cyl(x, z, size * 0.78, gy - 1, colTop, 'rock');
+        cyl(x, z, rr, gy - 1, colTop, 'rock');
         visualChecks.push({ n: 'rots@' + z.toFixed(1), visualTop: surfaceTop(r.obj, x, z, 0, 0, 1) ?? top, colTop, tol: 0.25 * size });
       }
       decorLog.push({ kind: 'rots', x, z, r: size, big: size > 0.45 });
@@ -1833,11 +2128,12 @@ export function buildLevel1(scene, env) {
     introSpot, spawn, spawnYaw: Math.PI,
     groundHeight,
     colliders, npcs, monsterSpawns, orbs, checkpoints, goal,
+    portals,
     streams, frogs, fireflies,
     portal,
     update,
     killY: -15,
     lightTarget: spawn.clone(),
-    debug: { route, pathX, halfW, capTops, platforms, pads, STREAMS, root, decor: decorLog, visualChecks, clearW: CLEAR },
+    debug: { route, portals, portalDefs: PORTAL_DEFS, villageZ: VZ, solids: solidLog, staticLog, pathX, halfW, capTops, platforms, pads, STREAMS, root, decor: decorLog, visualChecks, clearW: CLEAR },
   };
 }
