@@ -886,6 +886,20 @@ const SFX = {
     sweepTone(t + 3 * 0.38, { type: 'sine', f0: mtof(40), f1: mtof(40) * 0.95, dur: 1.4, gain: 0.15 });
   },
   whoosh(t) { whooshAt(t, { dur: 0.5 }); },
+  sniff(t) {
+    // een lange, stijgende snuif door de neus + een 'pling'
+    noiseHit(t, { type: 'bandpass', f: 900, f1: 3800, Q: 1.4, dur: 0.75, attack: 0.25, gain: 0.22, rev: 0.15 });
+    noiseHit(t + 0.05, { type: 'highpass', f: 2500, dur: 0.6, attack: 0.3, gain: 0.06, rev: 0.1 });
+    bell(t + 0.8, mtof(96), 0.05, buses.sfx, 0, 0.6, 0.5);
+  },
+  trip(t) {
+    // magische opstijgende akkoorden + glinsteringen: de trip begint
+    [72, 76, 79, 83, 86, 88, 91, 95].forEach((m, i) => bell(t + i * 0.07, mtof(m), 0.045, buses.sfx, rand(-0.8, 0.8), 1.2, 0.8));
+    sweepTone(t, { type: 'sine', f0: 110, f1: 880, dur: 1.4, gain: 0.08 });
+  },
+  tripEnd(t) {
+    sweepTone(t, { type: 'sine', f0: 660, f1: 90, dur: 1.2, gain: 0.07 });
+  },
   frog(t, o) {
     croak(t, { bus: buses.sfx, pan: (o && o.pan) || 0, gain: 0.16 * ((o && o.volume) !== undefined ? o.volume : 1),
       base: rand(120, 230), pulses: pick([1, 2, 2, 3]), rev: 0.25 });

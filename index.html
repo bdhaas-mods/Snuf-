@@ -61,6 +61,12 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 .pad:active,.pad.on{transform:translateY(4px);box-shadow:0 2px 0 var(--ink)}
 #jumpB{right:calc(20px + env(safe-area-inset-right));bottom:calc(28px + env(safe-area-inset-bottom));width:98px;height:98px;background:var(--gold);font-size:17px}
 #talkB{right:calc(132px + env(safe-area-inset-right));bottom:calc(40px + env(safe-area-inset-bottom));width:76px;height:76px;background:var(--teal);animation:bob 1s infinite alternate}
+#sniffB{right:calc(132px + env(safe-area-inset-right));bottom:calc(40px + env(safe-area-inset-bottom));width:76px;height:76px;background:#fff;color:var(--ink);animation:bob .7s infinite alternate;box-shadow:0 6px 0 var(--ink),0 0 30px #fff}
+#c.trip{animation:tripHue 3.2s linear infinite}
+@keyframes tripHue{0%{filter:hue-rotate(0deg) saturate(1.7) contrast(1.05)}50%{filter:hue-rotate(180deg) saturate(2.1) contrast(1.1)}100%{filter:hue-rotate(360deg) saturate(1.7) contrast(1.05)}}
+#c.tripFade{transition:filter 2s;filter:none}
+#tripChip{position:fixed;top:calc(52px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:11;pointer-events:none;font-weight:800;font-size:16px;padding:2px 14px;border-radius:999px;background:linear-gradient(90deg,#ff5ad8,#ffd84a,#5fffd0,#7a8cff,#ff5ad8);background-size:200% 100%;animation:tripBar 1.2s linear infinite;color:#1d1240;border:2px solid #fff}
+@keyframes tripBar{to{background-position:200% 0}}
 @keyframes bob{to{transform:translateY(-5px)}}
 #hint{position:fixed;left:0;right:0;bottom:calc(150px + env(safe-area-inset-bottom));text-align:center;font-weight:800;font-size:17px;text-shadow:0 2px 6px #000;pointer-events:none;transition:opacity .5s;padding:0 20px}
 /* speech */
@@ -95,8 +101,9 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 </style>
 <div id="hud" hidden><span class="chip" id="hearts"></span><span class="chip" id="orbs">✦ 0</span><span class="chip" id="lvl">Het Fluisterwoud</span><div id="prog" aria-label="Voortgang"><span class="tr"></span><span class="fl"></span><span class="me"></span><span class="gl">★</span></div><button class="btn" id="pauseB" aria-label="Pauze">❚❚<span class="lbl"> Pauze</span></button></div>
 <div id="tags"></div>
-<div id="ctl" hidden><div id="stick"><div id="knob"></div></div><button class="pad" id="talkB" hidden>PRAAT</button><button class="pad" id="jumpB" aria-label="Springen">SPRING</button></div>
+<div id="ctl" hidden><div id="stick"><div id="knob"></div></div><button class="pad" id="talkB" hidden>PRAAT</button><button class="pad" id="sniffB" hidden>SNUIF!</button><button class="pad" id="jumpB" aria-label="Springen">SPRING</button></div>
 <div id="hint"></div>
+<div id="tripChip" hidden></div>
 <div id="hurt"></div>
 <div id="fade"></div>
 <div id="toast"></div>
@@ -119,6 +126,7 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
   .chip{font-size:15px;padding:1px 10px}#hearts{font-size:17px}
   #jumpB{width:84px;height:84px;bottom:calc(18px + env(safe-area-inset-bottom))}
   #talkB{width:66px;height:66px;right:calc(114px + env(safe-area-inset-right));bottom:calc(24px + env(safe-area-inset-bottom))}
+  #sniffB{width:66px;height:66px;right:calc(114px + env(safe-area-inset-right));bottom:calc(24px + env(safe-area-inset-bottom))}
   #say{width:min(520px,calc(100% - 300px));min-width:280px;bottom:calc(10px + env(safe-area-inset-bottom));padding:8px 14px 8px}
   #say p{font-size:16px}
   #hint{bottom:auto;top:calc(52px + env(safe-area-inset-top));font-size:15px}
@@ -137,6 +145,8 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
   #hud .btn{min-height:44px;font-size:13px;padding:0 12px}#hud .btn .lbl{display:none}
   #jumpB{width:70px;height:70px;font-size:13px;bottom:calc(10px + env(safe-area-inset-bottom))}
   #talkB{width:56px;height:56px;font-size:12px;right:calc(94px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom))}
+  #sniffB{width:56px;height:56px;font-size:12px;right:calc(94px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom))}
+  #tripChip{top:calc(40px + env(safe-area-inset-top));font-size:13px}
   #stick{transform:scale(.8)}
   #say{padding:5px 12px 5px;border-width:3px}#say b{font-size:13px;margin-top:-18px}#say p{font-size:14px;line-height:1.25}#say small{font-size:11px}
   #fsB{min-height:34px;font-size:13px}
@@ -152,7 +162,7 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module" src="js/main.js"></script>
-<div id="appver" style="position:fixed;left:8px;bottom:4px;font-size:11px;opacity:.55;color:#fff;pointer-events:none;z-index:70">versie 9</div>
+<div id="appver" style="position:fixed;left:8px;bottom:4px;font-size:11px;opacity:.55;color:#fff;pointer-events:none;z-index:70">versie 10</div>
 <script>if("serviceWorker" in navigator){let r=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!r){r=true;location.reload();}});addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(g=>g.update()).catch(()=>{}));}</script>
 </body>
 </html>

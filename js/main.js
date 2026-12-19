@@ -332,6 +332,7 @@ async function startLevelInner() {
 
   // ---- Spelen ----
   g.npcs = (L.npcs || []).map(n => safe(() => makeNpc(g.scene, n))).filter(Boolean);
+  safe(() => setupSniff(g));
   // monsters.js laat zelf alleen het hoofdmesh schaduw werpen; wij cullen ze wel strenger (40 m i.p.v. 72 m)
   g.monsters = (L.monsterSpawns || []).map(m => safe(() => {
     const mo = createMonster(g.scene, m.type, m.position.clone(), m.patrol);
@@ -357,6 +358,7 @@ async function startLevelInner() {
 // Alles van het level opruimen (geometrie, materialen, texturen, DOM-labels), zodat terug naar de kaart
 // en opnieuw starten geen geheugen lekt.
 function disposeGame() {
+  stopTripVisuals();
   if (!game) return;
   const g = game; game = null;
   for (const t of g.timers || []) clearTimeout(t);
@@ -408,12 +410,12 @@ function respawn(full) {
 
 // ---------- Invoer ----------
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-const input = { x: 0, z: 0, jump: false, jumpHeld: false, talk: false };
+const input = { x: 0, z: 0, jump: false, jumpHeld: false, talk: false, sniff: false };
 const keys = {};
 addEventListener('keydown', e => {
   if (e.repeat) return; keys[e.code] = true;
   if (e.code === 'Space') { input.jump = true; e.preventDefault(); }
-  if (e.code === 'KeyE' || e.code === 'Enter') input.talk = true;
+  if (e.code === 'KeyE' || e.code === 'Enter') { input.talk = true; input.sniff = true; }
   if (e.code === 'Escape' && (state === 'play' || state === 'pause')) togglePause();
   if (e.code.startsWith('Arrow')) e.preventDefault();
 });
@@ -468,6 +470,7 @@ const jumpB = $('jumpB');
 jumpB.addEventListener('pointerdown', e => { e.preventDefault(); input.jump = true; jumpB.classList.add('on'); });
 for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) jumpB.addEventListener(ev, () => jumpB.classList.remove('on'));
 $('talkB').addEventListener('pointerdown', e => { e.preventDefault(); input.talk = true; });
+$('sniffB').addEventListener('pointerdown', e => { e.preventDefault(); input.sniff = true; });
 $('say').addEventListener('pointerdown', () => { input.talk = true; });
 
 // ---------- Camera ----------
@@ -767,7 +770,7 @@ function updatePlayer(dt) {
   p.fwd = il > 0.2 ? clamp(-iz / il, 0, 1) * il : 0;
   const fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw), rx = Math.cos(cam.yaw), rz = -Math.sin(cam.yaw);
   const mx = rx * ix + fx * -iz, mz = rz * ix + fz * -iz;
-  const sp = P.speed * (p.inWater ? 0.8 : 1);
+  const sp = P.speed * (p.inWater ? 0.8 : 1) * (g.trip > 0 ? 2.3 : 1);
   const acc = p.grounded ? P.accelG : P.accelA;
   const k = 1 - Math.exp(-acc * dt / 6);
   if (p.knock > 0) p.knock -= dt;
@@ -780,7 +783,7 @@ function updatePlayer(dt) {
   input.jump = false;
   p.jumpBuf -= dt;
   if (p.jumpBuf > 0) {
-    if (p.coyote > 0) { p.vel.y = P.jumpV; p.grounded = false; p.coyote = 0; p.jumps = 1; p.jumpBuf = 0; audio.sfx('jump'); g.sparkles?.burst?.(tmpV.set(p.pos.x, p.pos.y + 0.1, p.pos.z), 8, [0xffd84a, 0xffffff]); }
+    if (p.coyote > 0) { p.vel.y = P.jumpV * (g.trip > 0 ? 1.15 : 1); p.grounded = false; p.coyote = 0; p.jumps = 1; p.jumpBuf = 0; audio.sfx('jump'); g.sparkles?.burst?.(tmpV.set(p.pos.x, p.pos.y + 0.1, p.pos.z), 8, [0xffd84a, 0xffffff]); }
     else if (p.jumps < 2 && p.flip < 0) { p.vel.y = P.flipV; p.jumps = 2; p.flip = 0; p.jumpBuf = 0; audio.sfx('flip'); g.sparkles?.burst?.(tmpV.set(p.pos.x, p.pos.y + 0.6, p.pos.z), 22, [0xc9a8ff, 0xff6ad5, 0x5fd8ff]); }
   }
   if (p.flip >= 0) { p.flip += dt / 0.55; if (p.flip >= 1) p.flip = -1; if (Math.random() < 0.6) g.sparkles?.trail?.(tmpV.set(p.pos.x, p.pos.y + 0.6, p.pos.z)); }
@@ -960,7 +963,7 @@ function updatePickups(dt, t) {
     if (d < nd) { nd = d; near = n; }
   }
   const tb = $('talkB');
-  tb.hidden = !near || !!p.talkingTo;
+  tb.hidden = !near || !!p.talkingTo || sniffNear(g);
   if (input.talk) {
     input.talk = false;
     if (p.talkingTo) advanceTalk();
@@ -1019,6 +1022,110 @@ function updatePortals(dt) {
   g.sparkles?.burst?.(tmpV.set(p.pos.x, p.pos.y + 0.8, p.pos.z), 50, [0xffffff, 0xc9a8ff, 0x5fd8ff, on.color ?? 0xff6ad5]);
   toast('→ ' + (on.name || 'Portaal'), 1300);
   updateProgress(true);
+}
+
+// ---------- Het snuif-tafeltje (18+) ----------
+// In huisje H5 staat een laag tafeltje met een lijntje wit poeder. Snuf snuift het op ('SNUIF!')
+// en belandt in een magische trip: kleuren draaien, alles glinstert en hij rent en springt veel sneller.
+const TRIP_TIME = 25, SNIFF_RESPAWN = 45;
+function setupSniff(g) {
+  const ints = g.level.interiors || [];
+  const box = ints.find(b => b.id === 'H5') || ints[ints.length - 1];
+  if (!box) return;
+  const c = box.center || new THREE.Vector3((box.min.x + box.max.x) / 2, 0, (box.min.z + box.max.z) / 2);
+  const door = box.door ? new THREE.Vector3(box.door.x, 0, box.door.z) : null;
+  // vrije plek zoeken: niet in een collider, niet vlak bij de deur
+  let spot = null;
+  for (const rr of [1.2, 0.6, 1.8, 0])
+    for (let k = 0; k < 12 && !spot; k++) {
+      const a = k / 12 * Math.PI * 2, x = c.x + Math.cos(a) * rr, z = c.z + Math.sin(a) * rr;
+      if (door && Math.hypot(x - door.x, z - door.z) < 2.2) continue;
+      const blocked = (g.level.colliders || []).some(q => q.tag !== 'villager' && (q.type === 'cyl'
+        ? Math.hypot(x - q.x, z - q.z) < q.r + 0.75
+        : x > q.min.x - 0.75 && x < q.max.x + 0.75 && z > q.min.z - 0.75 && z < q.max.z + 0.75) && (q.type === 'cyl' ? q.y1 : q.max.y) > 0.05);
+      if (!blocked) spot = new THREE.Vector3(x, 0, z);
+    }
+  if (!spot) spot = c.clone();
+  const grp = new THREE.Group(); grp.position.copy(spot);
+  const wood = new THREE.MeshStandardMaterial({ color: 0x6b3f24, roughness: 0.8 });
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.06, 20), wood); top.position.y = 0.38; grp.add(top);
+  const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 0.36, 10), wood); leg.position.y = 0.18; grp.add(leg);
+  const tray = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.012, 0.2), new THREE.MeshStandardMaterial({ color: 0x1a1a24, roughness: 0.15, metalness: 0.6 }));
+  tray.position.y = 0.417; grp.add(tray);
+  const line = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.012, 0.025), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.25, roughness: 1 }));
+  line.position.y = 0.428; grp.add(line);
+  // gerold briefje ernaast
+  const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.12, 8), new THREE.MeshStandardMaterial({ color: 0x8fbf7a }));
+  roll.rotation.z = Math.PI / 2; roll.position.set(0.12, 0.43, 0.08); grp.add(roll);
+  grp.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+  g.scene.add(grp);
+  g.level.colliders.push({ type: 'cyl', x: spot.x, z: spot.z, r: 0.42, y0: 0, y1: 0.41, tag: 'sniffTable' });
+  g.sniff = { grp, line, spot, ready: true, respawn: 0, anim: -1 };
+  g.trip = 0;
+}
+function sniffNear(g) {
+  const s = g.sniff, p = g.player;
+  return !!(s && s.ready && s.anim < 0 && !p.talkingTo && p.grounded && Math.hypot(p.pos.x - s.spot.x, p.pos.z - s.spot.z) < 1.6);
+}
+const _fogBase = new THREE.Color(), _tmpC = new THREE.Color();
+function updateSniff(dt, t) {
+  const g = game, s = g?.sniff; if (!s) return;
+  const p = g.player, near = sniffNear(g);
+  const sb = $('sniffB'); if (sb.hidden === near) sb.hidden = !near;
+  if (near && input.sniff) {
+    input.sniff = false;
+    s.anim = 0; s.ready = false; sb.hidden = true;
+    p.yaw = Math.atan2(s.spot.x - p.pos.x, s.spot.z - p.pos.z); p.vel.set(0, 0, 0);
+    audio.sfx('sniff'); showSay('Snuf', 'Snuf… SNUIIIF!', false);
+  }
+  input.sniff = false;
+  if (s.anim >= 0) {
+    s.anim += dt;
+    const k = Math.min(1, s.anim / 0.8);
+    s.line.scale.x = Math.max(0.001, 1 - k); s.line.position.x = -0.17 * k;   // lijntje verdwijnt van rechts naar links
+    if (Math.random() < 0.6) g.sparkles?.burst?.(tmpV.set(s.spot.x, 0.45, s.spot.z), 2, [0xffffff, 0xff9ae6]);
+    if (s.anim > 1.0) { s.anim = -1; startTrip(); }
+  }
+  if (!s.ready && s.anim < 0) { s.respawn += dt; if (s.respawn > SNIFF_RESPAWN && g.trip <= 0) { s.respawn = 0; s.ready = true; s.line.scale.x = 1; s.line.position.x = 0; } }
+  if (g.trip > 0) {
+    g.trip -= dt;
+    // regenboog-spoor achter Snuf
+    if (Math.random() < 0.9) g.sparkles?.burst?.(tmpV.set(p.pos.x, p.pos.y + 0.4, p.pos.z), 2, [0xff5ad8, 0xffd84a, 0x5fffd0, 0x7a8cff]);
+    const hue = (t * 0.25) % 1;
+    g.scene.fog?.color.setHSL(hue, 0.6, 0.16);
+    g.heroLight.color.setHSL((hue + 0.5) % 1, 0.9, 0.7); g.heroLight.intensity = 10;
+    $('tripChip').textContent = 'TRIP ✦ ' + Math.ceil(g.trip) + 's';
+    if (g.trip <= 0) endTrip();
+  }
+}
+function startTrip() {
+  const g = game; g.trip = TRIP_TIME; g._fogSaved ??= g.scene.fog?.color.clone();
+  audio.sfx('trip'); hideSay(); clearHint();
+  $('c').classList.remove('tripFade'); $('c').classList.add('trip');
+  $('tripChip').hidden = false;
+  toast('Wooooow… alles is MAGIE!', 1800);
+  g.sparkles?.burst?.(tmpV.copy(g.player.pos).setY(g.player.pos.y + 1), 90, [0xff5ad8, 0xffd84a, 0x5fffd0, 0x7a8cff, 0xffffff]);
+  setTimeout(() => { if (game === g && g.trip > 0) say('Snuf', 'Mijn neus… ik ruik KLEUREN! En mijn laarzen gaan vanzelf!', 3200); }, 1600);
+}
+function endTrip() {
+  const g = game; g.trip = 0; audio.sfx('tripEnd');
+  stopTripVisuals();
+  if (g._fogSaved) g.scene.fog?.color.copy(g._fogSaved);
+  g.heroLight.color.set(0xffd6ff); g.heroLight.intensity = 6;
+  toast('Pfoe… dat was me wat.', 1500);
+}
+function stopTripVisuals() {
+  const c = $('c');
+  if (c.classList.contains('trip')) { c.classList.remove('trip'); c.classList.add('tripFade'); setTimeout(() => c.classList.remove('tripFade'), 2100); }
+  $('tripChip').hidden = true;
+  if (game?.camera) resize();
+}
+function tripCamera(dt, t) {
+  const g = game; if (!g || !(g.trip > 0)) return;
+  const k = Math.min(1, g.trip / 2, (TRIP_TIME - g.trip) / 1.5);   // zacht in en uit
+  g.camera.fov = fovFor(innerWidth / innerHeight) + Math.sin(t * 2.3) * 7 * k;
+  g.camera.updateProjectionMatrix();
+  g.camera.rotateZ(Math.sin(t * 1.1) * 0.06 * k);
 }
 
 // ---------- HUD ----------
@@ -1133,6 +1240,7 @@ function frame() {
       for (let i = 0; i < n; i++) updatePlayer(dt / n);
       updateMonsters(dt, tAll);
       updatePickups(dt, tAll);
+      updateSniff(dt, tAll);
       if (state === 'play') updatePortals(dt);
       // camera volgt achter Snuf als je niet zelf draait (MMO-stijl)
       // alleen als de stick (ongeveer) vooruit staat; zo vecht de camera niet tegen zijwaarts lopen
@@ -1147,6 +1255,7 @@ function frame() {
       }
       g.shake = Math.max(0, g.shake - dt);
       placeCamera(dt);
+      tripCamera(dt, tAll);
       updateTags();
       cullWorld();
       updateProgress();
