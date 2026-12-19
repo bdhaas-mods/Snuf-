@@ -1,5 +1,10 @@
 // character.js — Snuf-poppetje: laden, riggen en geanimeerd (cartoony) bewegen.
 // API (zie CONTRACT.md): loadCharacterBase(), createCharacter(opts) -> Character
+//
+// Prestaties: alle onderdelen die samen bewegen worden per rig-groep samengevoegd tot ÉÉN mesh,
+// en elk karakter gebruikt ÉÉN materiaal (ruwheid / gloed / antenne-buiging staan per vertex in `aMat`).
+// => 12 draw calls per karakter (torso, sjaalpunt, hoofd, hoed+antenne, 2 ogen, wenkbrauwen, mond,
+//    2 wanten, 2 laarzen). De antenne veert in de vertex-shader (geen extra draw call).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { GLB_B64 } from './model.js';
@@ -35,118 +40,168 @@ export function loadCharacterBase() {
   return _basePromise;
 }
 
-// Groepen van onderdelen (namen uit het model)
-const HEAD_PARTS = ['head', 'nose', 'nose_tip', 'ear_L', 'ear_R', 'cheek_-1', 'cheek_1',
-  'hair_base', 'hair_tuft_0', 'hair_tuft_1', 'hair_tuft_2', 'hair_tuft_3'];
-// materiaal-klassen per onderdeel (ruwheid / glans / gloed)
+// Rig-groepen (namen uit het model). Elke groep = één mesh.
+const GROUPS = {
+  torso: ['hoodie_torso', 'hoodie_hem', 'hoodie_pocket', 'hoodie_patch_0', 'hoodie_cords', 'hood', 'chest_ring', 'scarf_wrap'],
+  tail: ['scarf_tail', 'scarf_stripe'],
+  head: ['head', 'nose', 'nose_tip', 'ear_L', 'ear_R', 'cheek_-1', 'cheek_1'],
+  cap: ['hair_base', 'hair_tuft_0', 'hair_tuft_1', 'hair_tuft_2', 'hair_tuft_3'],
+  eyeL: ['eye_white_-1', 'pupil_-1'],
+  eyeR: ['eye_white_1', 'pupil_1'],
+  brows: ['brow_-1', 'brow_1'],
+  mouth: ['grin_line', 'teeth'],
+  gloveL: ['glove_L', 'glove_cuff_L', 'thumb_L'],
+  gloveR: ['glove_R', 'glove_cuff_R', 'thumb_R'],
+  shoeL: ['shoe_L', 'sole_L', 'shoe_tongue_L'],
+  shoeR: ['shoe_R', 'sole_R', 'shoe_tongue_R'],
+};
+const NO_SHADOW = new Set(['eyeL', 'eyeR', 'brows', 'mouth']);
+const ANTENNA = new Set(['hair_tuft_2', 'hair_tuft_3']);
+// materiaal-klassen per onderdeel (ruwheid / gloed)
 const GLOSSY = new Set(['eye_white_-1', 'eye_white_1', 'pupil_-1', 'pupil_1', 'teeth', 'grin_line']);
-const SHINY = new Set(['hair_base', 'hair_tuft_1', 'shoe_L', 'shoe_R', 'brow_-1', 'brow_1', 'nose_tip']);
+const SHINY = new Set(['hair_base', 'hair_tuft_1', 'shoe_L', 'shoe_R', 'brow_-1', 'brow_1', 'nose_tip', 'hair_tuft_3']);
 const CLOTH = new Set(['hoodie_patch_0', 'hoodie_cords', 'hoodie_torso', 'hoodie_hem', 'hoodie_pocket', 'hood', 'scarf_wrap', 'scarf_tail', 'scarf_stripe',
   'glove_L', 'glove_R', 'glove_cuff_L', 'glove_cuff_R', 'thumb_L', 'thumb_R', 'shoe_tongue_L', 'shoe_tongue_R', 'sole_L', 'sole_R']);
 const GLOW = { hair_tuft_3: 0.55, chest_ring: 0.3, hair_tuft_1: 0.07, hair_tuft_0: 0.22, 'eye_white_-1': 0.07, eye_white_1: 0.07 };
-const BODY_PARTS = ['hoodie_torso', 'hoodie_hem', 'hoodie_pocket', 'hoodie_patch_0', 'hoodie_cords', 'hood', 'chest_ring', 'scarf_wrap'];
 const TINT_SETS = {
   hoodie: ['hoodie_torso', 'hoodie_hem', 'hoodie_pocket', 'hood'],
   scarf: ['scarf_wrap', 'scarf_tail', 'scarf_stripe'],
   hair: ['hair_base', 'brow_-1', 'brow_1'],
   skin: ['head', 'nose', 'ear_L', 'ear_R'],
 };
+function roughOf(n) { return GLOSSY.has(n) ? 0.14 : SHINY.has(n) ? 0.32 : CLOTH.has(n) ? 0.88 : 0.58; }
 
 const TAU = Math.PI * 2;
 const BODY_PIVOT_Y = 0.75;   // draaipunt voor salto / wiebelen (model-eenheden)
-const HEAD_PIVOT_Y = 0.9;   // "nek"
+const HEAD_PIVOT_Y = 0.9;    // "nek"
+const CAP_PIVOT = new THREE.Vector3(0.0, 1.45, -0.02);
 
 const _box = new THREE.Box3();
 const _v = new THREE.Vector3();
+const _q = new THREE.Quaternion();
 
 function damp(cur, target, k, dt) { return cur + (target - cur) * (1 - Math.exp(-k * dt)); }
 function clamp01(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
+function clampA(x, a) { return x < -a ? -a : x > a ? a : x; }
+
+// ---------------------------------------------------------------------------
+// Samengevoegde groeps-geometrie (gecached per tint-combinatie; gedeeld tussen karakters)
+// ---------------------------------------------------------------------------
+const _mergedCache = new Map();
+function tintColors(src, col) {
+  const out = new Float32Array(src.length);
+  let avg = 0; const n = src.length / 3;
+  for (let i = 0; i < n; i++) avg += 0.3 * src[i * 3] + 0.59 * src[i * 3 + 1] + 0.11 * src[i * 3 + 2];
+  avg = Math.max(avg / n, 1e-4);
+  for (let i = 0; i < n; i++) {
+    const l = (0.3 * src[i * 3] + 0.59 * src[i * 3 + 1] + 0.11 * src[i * 3 + 2]) / avg;
+    const k = 0.35 + 0.65 * Math.min(l, 1.6);
+    out[i * 3] = col.r * k; out[i * 3 + 1] = col.g * k; out[i * 3 + 2] = col.b * k;
+  }
+  return out;
+}
+function buildMerged(tintFor) {
+  // antenne-buigingsgewicht: 0 aan de voet, 1 bij het lampje
+  _box.makeEmpty();
+  for (const n of ANTENNA) { const g = _geos.get(n); if (g) _box.union(g.boundingBox); }
+  const aMin = _box.min.y, aSpan = Math.max(_box.max.y - _box.min.y, 1e-3);
+  const res = {};
+  for (const [gname, names] of Object.entries(GROUPS)) {
+    let nv = 0, ni = 0;
+    const parts = [];
+    for (const n of names) {
+      const g = _geos.get(n); if (!g) continue;
+      parts.push([n, g]); nv += g.getAttribute('position').count; ni += g.index ? g.index.count : g.getAttribute('position').count;
+    }
+    if (!parts.length) { res[gname] = null; continue; }
+    const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 3), mat = new Float32Array(nv * 3);
+    const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+    let ov = 0, oi = 0;
+    for (const [n, g] of parts) {
+      const p = g.getAttribute('position'), nn = g.getAttribute('normal'), c = g.getAttribute('color');
+      const cnt = p.count;
+      for (let i = 0; i < cnt; i++) {
+        pos[(ov + i) * 3] = p.getX(i); pos[(ov + i) * 3 + 1] = p.getY(i); pos[(ov + i) * 3 + 2] = p.getZ(i);
+        nor[(ov + i) * 3] = nn.getX(i); nor[(ov + i) * 3 + 1] = nn.getY(i); nor[(ov + i) * 3 + 2] = nn.getZ(i);
+      }
+      let cs = null;
+      if (c) { cs = new Float32Array(cnt * 3); for (let i = 0; i < cnt; i++) { cs[i * 3] = c.getX(i); cs[i * 3 + 1] = c.getY(i); cs[i * 3 + 2] = c.getZ(i); } }
+      else { cs = new Float32Array(cnt * 3).fill(1); }
+      if (tintFor.has(n)) cs = tintColors(cs, tintFor.get(n));
+      col.set(cs, ov * 3);
+      const r = roughOf(n), gl = GLOW[n] || 0, ant = ANTENNA.has(n);
+      for (let i = 0; i < cnt; i++) {
+        mat[(ov + i) * 3] = r; mat[(ov + i) * 3 + 1] = gl;
+        mat[(ov + i) * 3 + 2] = ant ? Math.pow(clamp01((p.getY(i) - aMin) / aSpan), 1.6) : 0;
+      }
+      if (g.index) { const gi = g.index; for (let i = 0; i < gi.count; i++) idx[oi + i] = gi.getX(i) + ov; oi += gi.count; }
+      else { for (let i = 0; i < cnt; i++) idx[oi + i] = i + ov; oi += cnt; }
+      ov += cnt;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.setAttribute('aMat', new THREE.BufferAttribute(mat, 3));
+    geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    geo.computeBoundingBox(); geo.computeBoundingSphere();
+    res[gname] = geo;
+  }
+  return res;
+}
+function mergedFor(opts) {
+  const tintFor = new Map(); let key = '';
+  for (const k of Object.keys(TINT_SETS)) {
+    if (opts[k] === undefined || opts[k] === null) continue;
+    const col = new THREE.Color(opts[k]); key += k + col.getHexString() + ';';
+    for (const n of TINT_SETS[k]) tintFor.set(n, col);
+  }
+  if (!_mergedCache.has(key)) _mergedCache.set(key, buildMerged(tintFor));
+  return _mergedCache.get(key);
+}
 
 // ---------------------------------------------------------------------------
 export function createCharacter(opts = {}) {
   if (!_geos) throw new Error('createCharacter: roep eerst await loadCharacterBase() aan');
   const scale = opts.scale ?? 0.6;
+  const geos = mergedFor(opts);
 
-  // ---- materialen (per karakter, zodat flitsen/tinten per karakter zijn) ----
-  // Alle materialen gebruiken vertex-kleuren (met ingebakken AO) + een zachte maanlicht-randbelichting.
-  const materials = [];
-  const matCache = new Map();
-  function makeMat(rough, glow) {
-    const key = rough + '|' + glow;
-    if (matCache.has(key)) return matCache.get(key);
-    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: 0 });
-    m.onBeforeCompile = (sh) => {
-      sh.uniforms.uGlow = { value: glow };
-      sh.fragmentShader = 'uniform float uGlow;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  // ---- één materiaal per karakter (flits / tint per karakter) ----
+  // vertex-kleuren (met ingebakken AO) + per-vertex ruwheid/gloed + zachte maanlicht-randbelichting
+  const uAnt = { value: new THREE.Vector3() };
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58, metalness: 0 });
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uAnt = uAnt;
+    sh.vertexShader = 'attribute vec3 aMat;\nuniform vec3 uAnt;\nvarying vec2 vMat;\n' + sh.vertexShader
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vMat = aMat.xy;\n  transformed += uAnt * aMat.z;');
+    sh.fragmentShader = 'varying vec2 vMat;\n' + sh.fragmentShader
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vMat.x;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         {
           vec3 vd = normalize(vViewPosition);
           float fr = pow(1.0 - clamp(dot(vd, normal), 0.0, 1.0), 2.6);
           totalEmissiveRadiance += fr * 0.32 * mix(vec3(0.55, 0.5, 1.0), diffuseColor.rgb, 0.55);
-          totalEmissiveRadiance += diffuseColor.rgb * uGlow;
+          totalEmissiveRadiance += diffuseColor.rgb * vMat.y;
         }`);
-    };
-    m.customProgramCacheKey = () => 'snuf' + glow;
-    materials.push(m); matCache.set(key, m);
-    return m;
-  }
-  function matForName(n) {
-    if (GLOW[n] !== undefined) return makeMat(GLOSSY.has(n) ? 0.14 : 0.4, GLOW[n]);
-    if (GLOSSY.has(n)) return makeMat(0.14, 0);
-    if (SHINY.has(n)) return makeMat(0.32, 0);
-    if (CLOTH.has(n)) return makeMat(0.88, 0);
-    return makeMat(0.58, 0);
-  }
-  // tinten: kleur vervangen maar helderheid (schaduw/AO/strepen) van de vertex-kleuren behouden
-  const tintFor = new Map();
-  for (const key of Object.keys(TINT_SETS)) {
-    if (opts[key] === undefined || opts[key] === null) continue;
-    const col = new THREE.Color(opts[key]);
-    for (const n of TINT_SETS[key]) tintFor.set(n, col);
-  }
-  const ownGeos = [];
-  function tintedGeo(g, col) {
-    const c = g.getAttribute('color');
-    if (!c) return g;
-    const g2 = g.clone(); const a = g2.getAttribute('color');
-    let avg = 0;
-    for (let i = 0; i < a.count; i++) avg += 0.3 * a.getX(i) + 0.59 * a.getY(i) + 0.11 * a.getZ(i);
-    avg = Math.max(avg / a.count, 1e-4);
-    for (let i = 0; i < a.count; i++) {
-      const l = (0.3 * a.getX(i) + 0.59 * a.getY(i) + 0.11 * a.getZ(i)) / avg;
-      const k = 0.35 + 0.65 * Math.min(l, 1.6);
-      a.setXYZ(i, col.r * k, col.g * k, col.b * k);
-    }
-    a.needsUpdate = true; ownGeos.push(g2);
-    return g2;
-  }
+  };
+  mat.customProgramCacheKey = () => 'snuf-v4';
 
-  const meshes = [];
-  function mesh(name) {
-    let g = _geos.get(name);
+  function mesh(gname) {
+    const g = geos[gname];
     if (!g) return null;
-    if (tintFor.has(name)) g = tintedGeo(g, tintFor.get(name));
-    const m = new THREE.Mesh(g, matForName(name));
-    m.name = name;
-    m.castShadow = !(name.startsWith('pupil') || name.startsWith('eye') || name === 'teeth' || name === 'grin_line' || name === 'nose_tip' || name.startsWith('brow'));
-    meshes.push(m);
+    const m = new THREE.Mesh(g, mat);
+    m.name = gname;
+    m.castShadow = !NO_SHADOW.has(gname);
     return m;
   }
-  // Maak een pivot-groep op `pivot` (model-ruimte, absolute coördinaten) met daarin de meshes;
+  // Pivot-groep op `pivot` (model-ruimte, absoluut) met daarin de groeps-mesh;
   // parentPivot = absolute pivot van de oudergroep (zodat wereldtransformaties behouden blijven).
-  function pivotGroup(names, parent, parentPivot, pivot) {
+  function pivotGroup(gname, parent, parentPivot, pivot) {
     const g = new THREE.Group();
-    if (!pivot) {
-      _box.makeEmpty();
-      for (const n of names) { const geo = _geos.get(n); if (geo) _box.union(geo.boundingBox); }
-      pivot = _box.getCenter(new THREE.Vector3());
-    }
+    if (!pivot) pivot = geos[gname] ? geos[gname].boundingBox.getCenter(new THREE.Vector3()) : new THREE.Vector3();
     g.position.copy(pivot).sub(parentPivot);
-    for (const n of names) {
-      const m = mesh(n);
-      if (!m) continue;
-      m.position.set(-pivot.x, -pivot.y, -pivot.z);
-      g.add(m);
-    }
+    const m = mesh(gname);
+    if (m) { m.position.set(-pivot.x, -pivot.y, -pivot.z); g.add(m); }
     parent.add(g);
     g.userData.pivot = pivot;
     g.userData.rest = g.position.clone();
@@ -154,7 +209,7 @@ export function createCharacter(opts = {}) {
   }
 
   // ---- hiërarchie ----
-  // root (voeten) > scaler > squash (draaipunt voeten: squash/lean/wiebel) > body (draaipunt 0.9: salto/bob)
+  // root (voeten) > scaler > squash (draaipunt voeten: squash/lean/wiebel) > body (draaipunt 0.75: salto/bob)
   const root = new THREE.Group();
   root.name = opts.name || 'Snuf';
   const scaler = new THREE.Group(); scaler.scale.setScalar(scale); root.add(scaler);
@@ -162,22 +217,20 @@ export function createCharacter(opts = {}) {
   const body = new THREE.Group(); body.position.y = BODY_PIVOT_Y; squash.add(body);
   const BP = new THREE.Vector3(0, BODY_PIVOT_Y, 0);
 
-  const torso = pivotGroup(BODY_PARTS, body, BP, new THREE.Vector3(0, 0.5, 0));
+  const torso = pivotGroup('torso', body, BP, new THREE.Vector3(0, 0.5, 0));
   const TP = torso.userData.pivot;
-  const scarfTail = pivotGroup(['scarf_tail', 'scarf_stripe'], torso, TP, new THREE.Vector3(0.12, 0.88, 0.2));
-  const head = pivotGroup(HEAD_PARTS, body, BP, new THREE.Vector3(0, HEAD_PIVOT_Y, 0.02));
+  const scarfTail = pivotGroup('tail', torso, TP, new THREE.Vector3(0.12, 0.88, 0.2));
+  const head = pivotGroup('head', body, BP, new THREE.Vector3(0, HEAD_PIVOT_Y, 0.02));
   const HP = head.userData.pivot;
-  const eyeL = pivotGroup(['eye_white_-1', 'pupil_-1'], head, HP);
-  const eyeR = pivotGroup(['eye_white_1', 'pupil_1'], head, HP);
-  const browL = pivotGroup(['brow_-1'], head, HP);
-  const browR = pivotGroup(['brow_1'], head, HP);
-  const mouth = pivotGroup(['grin_line', 'teeth'], head, HP, new THREE.Vector3(0, 1.035, 0.25));
-  const hair = head.children.filter((c) => c.name.startsWith('hair_'));
-  const gloveL = pivotGroup(['glove_L', 'glove_cuff_L', 'thumb_L'], body, BP);
-  const gloveR = pivotGroup(['glove_R', 'glove_cuff_R', 'thumb_R'], body, BP);
-  const shoeL = pivotGroup(['shoe_L', 'sole_L', 'shoe_tongue_L'], body, BP);
-  const shoeR = pivotGroup(['shoe_R', 'sole_R', 'shoe_tongue_R'], body, BP);
-  void hair;
+  const cap = pivotGroup('cap', head, HP, CAP_PIVOT);
+  const eyeL = pivotGroup('eyeL', head, HP);
+  const eyeR = pivotGroup('eyeR', head, HP);
+  const brows = pivotGroup('brows', head, HP, new THREE.Vector3(0, 1.33, 0.25));
+  const mouth = pivotGroup('mouth', head, HP, new THREE.Vector3(0, 1.03, 0.25));
+  const gloveL = pivotGroup('gloveL', body, BP);
+  const gloveR = pivotGroup('gloveR', body, BP);
+  const shoeL = pivotGroup('shoeL', body, BP);
+  const shoeR = pivotGroup('shoeR', body, BP);
 
   // ---- animatie-toestand ----
   const st = {
@@ -186,11 +239,17 @@ export function createCharacter(opts = {}) {
     wRun: 0, wAir: 0, jf: 0, wTalk: 0, wWave: 0, wCarry: 0, wCeleb: 0, wTuck: 0, hurt: 0,
     flipAngle: 0,
     wasGrounded: true, lastVy: 0,
-    landT: 10, landAmp: 0,
+    landT: 10, landAmp: 0, takeT: 10,
     blinkT: 2 + Math.random() * 3, blink: 0,
     talkV: 0, talkTarget: 0, talkTimer: 0,
     flash: 0,
-    scarfSwing: 0,
+    // veren (secundaire beweging)
+    tailA: 0, tailV: 0, tailZ: 0, tailZV: 0,
+    capX: 0, capXV: 0, capZ: 0, capZV: 0, capS: 0, capSV: 0,
+    antX: 0, antXV: 0, antY: 0, antYV: 0, antZ: 0, antZV: 0,
+    // wereld-beweging van de hoed (voor traagheid)
+    hasPrev: false, px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: 0, ax: 0, ay: 0, az: 0,
+    prevSpeed: 0,
   };
   const emis = new THREE.Color();
 
@@ -199,6 +258,14 @@ export function createCharacter(opts = {}) {
     const r = g.userData.rest;
     g.position.set(r.x + dx, r.y + dy, r.z + dz);
     g.rotation.set(rx, ry, rz);
+  }
+  // gedempte veer (semi-impliciete Euler), geeft [pos, vel] terug via st-velden
+  function spring(kp, kv, target, k, c, force, dt) {
+    let x = st[kp], v = st[kv];
+    v += ((target - x) * k - v * c + force) * dt;
+    x += v * dt;
+    st[kp] = x; st[kv] = v;
+    return x;
   }
 
   function update(dt, s = {}) {
@@ -222,14 +289,15 @@ export function createCharacter(opts = {}) {
     st.wTuck = damp(st.wTuck, flip >= 0 ? 1 : 0, 16, dt);
     st.hurt = damp(st.hurt, s.hurt || 0, 20, dt);
 
-    // landing-squash detecteren
+    // landing-squash en afzet-stretch detecteren
     if (grounded && !st.wasGrounded && !carried) {
       st.landT = 0;
       st.landAmp = Math.min(1, 0.35 + Math.max(0, -st.lastVy) / 14);
     }
+    if (!grounded && st.wasGrounded && !carried && vy > 0.5) st.takeT = 0;
     st.wasGrounded = grounded;
     st.lastVy = vy;
-    st.landT += dt;
+    st.landT += dt; st.takeT += dt;
 
     // looppas-fase loopt mee met snelheid (± 1.5 m per volledige cyclus)
     st.phase += dt * TAU * (0.6 + Math.max(speed, 0) / 1.6) * (0.25 + 0.75 * st.wRun);
@@ -241,11 +309,34 @@ export function createCharacter(opts = {}) {
     const up = st.jf * wAir, fall = (1 - st.jf) * wAir;
     const wCeleb = st.wCeleb * (1 - st.wAir), wWave = st.wWave * (1 - wCarry);
 
+    // --- wereld-traagheid van de hoed (uit de vorige frame-matrix; allocatie-vrij) ---
+    let fx = 0, fy = 0, fz = 0;
+    if (cap.matrixWorld && dt > 1e-4) {
+      _v.setFromMatrixPosition(cap.matrixWorld);
+      if (st.hasPrev) {
+        const nvx = (_v.x - st.px) / dt, nvy = (_v.y - st.py) / dt, nvz = (_v.z - st.pz) / dt;
+        if (Math.abs(nvx) + Math.abs(nvy) + Math.abs(nvz) > 40 || nvx !== nvx) {   // teleport: niets naveren
+          st.vx = st.vy = st.vz = 0; st.ax = st.ay = st.az = 0;
+        } else {
+          const ax = clampA((nvx - st.vx) / dt, 150), ay = clampA((nvy - st.vy) / dt, 150), az = clampA((nvz - st.vz) / dt, 150);
+          st.ax = damp(st.ax, ax, 30, dt); st.ay = damp(st.ay, ay, 30, dt); st.az = damp(st.az, az, 30, dt);
+          st.vx = nvx; st.vy = nvy; st.vz = nvz;
+        }
+      }
+      st.px = _v.x; st.py = _v.y; st.pz = _v.z; st.hasPrev = true;
+      // versnelling naar root-lokale assen (x = zij, z = voor)
+      root.getWorldQuaternion(_q); _q.invert();
+      _v.set(st.ax, st.ay, st.az).applyQuaternion(_q);
+      fx = _v.x; fy = _v.y; fz = _v.z;
+    }
+
     // --- squash / lean / wiebel (draaipunt voeten) ---
     let sq = 0;
     if (st.landT < 0.6) sq = st.landAmp * Math.exp(-st.landT * 9) * Math.cos(st.landT * 22);
-    const stretch = up * 0.08 * clamp01(vy / 6);
-    const sy = 1 - 0.28 * sq + stretch, sxz = 1 + 0.18 * sq - stretch * 0.5;
+    const pop = st.takeT < 0.5 ? Math.exp(-st.takeT * 9) * Math.sin(Math.min(st.takeT * 18, Math.PI)) : 0;
+    const stretch = up * 0.08 * clamp01(vy / 6) + pop * 0.14;
+    const runSq = wRun * 0.035 * Math.cos(ph * 2);             // contact-squash in de looppas
+    const sy = 1 - 0.28 * sq + stretch - runSq, sxz = 1 + 0.18 * sq - stretch * 0.5 + runSq * 0.6;
     squash.scale.set(sxz, sy, sxz);
     const hurtW = st.hurt;
     squash.rotation.set(
@@ -270,17 +361,18 @@ export function createCharacter(opts = {}) {
     body.rotation.set(st.flipAngle + wCarry * Math.sin(t * 1.7) * 0.12, Math.sin(t * 0.9) * 0.06 * wIdle, 0);
 
     // --- torso: ademen ---
-    const breathe = 1 + Math.sin(t * 2.4 + 0.6) * 0.015;
-    torso.scale.set(breathe, 1 + (breathe - 1) * 0.5, breathe);
+    const breathe = 1 + Math.sin(t * 2.4 + 0.6) * 0.018 * (1 - wRun * 0.5);
+    torso.scale.set(breathe, 1 + (breathe - 1) * 0.6, breathe);
     torso.rotation.set(0, wRun * sp * 0.12, 0);
 
-    // --- sjaal-staart: zwaait naar achteren met snelheid ---
-    const swingTarget = -wRun * 0.9 - wAir * (st.jf - 0.5) * 1.2 - wCarry * 0.4;
-    st.scarfSwing = damp(st.scarfSwing, swingTarget, 5, dt);
+    // --- sjaal-staart: veer (zwaait naar achteren met snelheid, slingert na) ---
+    const swingTarget = wRun * 0.25 - wAir * (st.jf - 0.5) * 1.0 - wCarry * 0.4;
+    const tA = spring('tailA', 'tailV', swingTarget, 60, 6, fz * 0.9 + fy * 0.05, dt);
+    const tZ = spring('tailZ', 'tailZV', wRun * 0.75 + wAir * 0.3, 50, 5, -fx * 0.6, dt);
     scarfTail.rotation.set(
-      st.scarfSwing + Math.sin(t * 3 + ph) * (0.08 + 0.15 * wRun),
+      clampA(tA, 1.4) + Math.sin(t * 3 + ph) * (0.05 + 0.08 * wRun),
       0,
-      Math.sin(t * 2.1) * 0.1 + wCarry * Math.sin(t * 4) * 0.3
+      clampA(tZ, 1.2) + Math.sin(t * 2.1) * 0.08 + Math.sin(t * 11 + ph) * 0.12 * wRun + wCarry * Math.sin(t * 4) * 0.3
     );
 
     // --- hoofd: nek-bob, praten, kijken ---
@@ -296,6 +388,20 @@ export function createCharacter(opts = {}) {
     );
     head.position.set(0, head.userData.rest.y + runBounce * 0.3 * wRun, head.userData.rest.z);
 
+    // --- hoed: verende wiebel (kantelt tegen versnelling in, platt bij landen) ---
+    const cX = spring('capX', 'capXV', -wRun * 0.05, 150, 8, -fz * 0.22, dt);
+    const cZ = spring('capZ', 'capZV', 0, 150, 8, fx * 0.22, dt);
+    const cS = spring('capS', 'capSV', 0, 240, 10, fy * 0.05 + sq * 8, dt);
+    cap.rotation.set(clampA(cX, 0.3), 0, clampA(cZ, 0.3) + Math.sin(t * 38) * 0.06 * hurtW);
+    const cs = clampA(cS, 0.15);
+    cap.scale.set(1 + cs * 0.6, 1 - cs, 1 + cs * 0.6);
+
+    // --- antenne: slappe veer in de vertex-shader (lampje slingert na) ---
+    const aX = spring('antX', 'antXV', 0, 75, 4, -fx * 0.16, dt);
+    const aZ = spring('antZ', 'antZV', -wRun * 0.06, 75, 4, -fz * 0.16, dt);
+    const aY = spring('antY', 'antYV', 0, 110, 6, -fy * 0.03, dt);
+    uAnt.value.set(clampA(aX + Math.sin(t * 1.7) * 0.008 * wIdle, 0.14), clampA(aY, 0.05), clampA(aZ + Math.sin(t * 1.3 + 1) * 0.008 * wIdle, 0.14));
+
     // mond: praten / verbaasd / blij
     const open = talk * (0.5 + st.talkV * 1.3) + (wCarry + hurtW) * 0.9 + wCeleb * 0.5;
     mouth.scale.set(1 - open * 0.12, 1 + open, 1 + open * 0.2);
@@ -309,12 +415,13 @@ export function createCharacter(opts = {}) {
       const b = clamp01(st.blink / 0.16);
       eyeS = 0.1 + 0.9 * Math.abs(b * 2 - 1);
     }
-    const surprise = clamp01(wCarry + hurtW + up * 0.5);
+    const surprise = clamp01(wCarry + hurtW + up * 0.5 + pop);
     eyeS *= 1 + surprise * 0.15;
     eyeL.scale.set(1, eyeS, 1); eyeR.scale.set(1, eyeS, 1);
-    const browUp = surprise * 0.05 + talk * Math.max(0, st.talkV - 0.6) * 0.06 + wCeleb * 0.03;
-    place(browL, 0, browUp, 0, 0, 0, -0.15 * hurtW + 0.1 * wCarry);
-    place(browR, 0, browUp, 0, 0, 0, 0.15 * hurtW - 0.1 * wCarry);
+    const browUp = surprise * 0.05 + talk * Math.max(0, st.talkV - 0.6) * 0.06 + wCeleb * 0.03 - hurtW * 0.03
+      + (1 - eyeS) * 0.015;
+    place(brows, 0, browUp, 0, 0, 0, Math.sin(t * 0.8) * 0.03 * wIdle);
+    brows.scale.set(1, 1 + surprise * 0.12 - hurtW * 0.1, 1);
 
     // --- handschoenen ---
     // L = -x kant, R = +x kant. Elke laag levert een additieve offset.
@@ -334,10 +441,14 @@ export function createCharacter(opts = {}) {
       // rennen: zwaaien
       dz += runSwing * 0.3 * wRun; dy += (0.05 + Math.abs(runSwing) * 0.06) * wRun; rx += -runSwing * 0.6 * wRun;
       dx += -side * 0.03 * wRun;
+      // afzet: handen even naar beneden (anticipatie) en dan omhoog
+      dy += -pop * 0.12;
       // springen omhoog: handen omhoog
       dy += up * 0.55; dx += side * 0.1 * up; rz += side * -0.5 * up;
       // vallen: armen omhoog, fladderen
       dy += fall * (0.4 + flail * 0.06 * side); dx += side * 0.15 * fall; rz += side * (-0.7 + flail2 * 0.3) * fall;
+      // landen: handen zakken mee door
+      dy += -Math.max(0, sq) * 0.15;
       // salto: ingetrokken
       dx += -side * 0.15 * wTuck; dy += 0.3 * wTuck; dz += 0.25 * wTuck; rx += -0.8 * wTuck;
       // gedragen: wild zwaaien boven het hoofd
@@ -382,16 +493,15 @@ export function createCharacter(opts = {}) {
     const hurtFlash = hurtW > 0.01 ? hurtW * (0.5 + 0.5 * Math.sin(t * 40)) : 0;
     const f = Math.max(st.flash, hurtFlash);
     emis.setRGB(f, f * (hurtFlash > st.flash ? 0.55 : 1), f * (hurtFlash > st.flash ? 0.55 : 1));
-    for (let i = 0; i < materials.length; i++) materials[i].emissive.copy(emis);
+    mat.emissive.copy(emis);
   }
 
   function setFlash(v) { st.flash = clamp01(v); }
 
   function dispose() {
     if (root.parent) root.parent.remove(root);
-    for (const m of materials) m.dispose();
-    for (const g of ownGeos) g.dispose();
-    // geometrie is gedeeld met andere karakters: niet vrijgeven
+    mat.dispose();
+    // groeps-geometrie is gedeeld (cache per tint-combinatie): niet vrijgeven
   }
 
   // hoogte in wereld-eenheden
