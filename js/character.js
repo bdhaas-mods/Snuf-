@@ -12,6 +12,8 @@
 //   sit: true = zitten combineerbaar met een andere actie (bv. eten aan tafel)
 //   speed > 0 houdt de looppas in de laarzen; de wanten houden de actie-pose (bv. mandje dragen tijdens lopen)
 // character.attach(slot, obj) / detach(slot): slots 'handL' | 'handR' | 'back' | 'head'
+// Cutscenes: update(dt, { pose }) = poppenspel-pose (zie update), setNose(sx, sy, sz, red) blaast de neus op (vertex-shader,
+//   geen extra draw call), getAnchor('nose'|'nostrilL'|'nostrilR'|'noseC'|'handL'|'handR'|'head', out) = wereldpositie.
 // makeProp(name): 'saw' | 'basket' | 'berry' | 'broom' | 'axe' | 'peg' | 'bowl'  (1 draw call per rekwisiet)
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -83,6 +85,20 @@ const TAU = Math.PI * 2;
 const BODY_PIVOT_Y = 0.75;   // draaipunt voor salto / wiebelen (model-eenheden)
 const HEAD_PIVOT_Y = 0.9;    // "nek"
 const CAP_PIVOT = new THREE.Vector3(0.0, 1.45, -0.02);
+// Neus: zit in de hoofd-mesh; per vertex een zacht gewicht (aMat.w) zodat de vertex-shader hem kan opblazen
+// rond NOSE_C (model-ruimte, iets achter de neusbol). Ankers relatief t.o.v. NOSE_C (×neus-schaal).
+const NOSE_C = new THREE.Vector3(0, 1.125, 0.30);
+// schaalpunt bovenaan de neus: hij groeit naar voren en omlaag (over de mond), niet over de ogen
+const NOSE_S = new THREE.Vector3(0, 1.17, 0.30);
+const NOSE_ANCHORS = {                                // model-ruimte (absoluut), vóór het opblazen
+  nose: new THREE.Vector3(0, 1.12, 0.43),             // puntje
+  nostrilL: new THREE.Vector3(-0.042, 1.055, 0.385),  // linker neusgat (onderkant, -X kant)
+  nostrilR: new THREE.Vector3(0.042, 1.055, 0.385),
+  noseC: new THREE.Vector3(0, 1.125, 0.33),
+};
+function noseWeight(x, y, z) {
+  return sstep(0.24, 0.32, z) * (1 - sstep(0.10, 0.16, Math.hypot(x, (y - NOSE_C.y) * 1.05)));
+}
 
 const _box = new THREE.Box3();
 const _v = new THREE.Vector3();
@@ -238,7 +254,7 @@ function buildMerged(tintFor) {
       parts.push([n, g]); nv += g.getAttribute('position').count; ni += g.index ? g.index.count : g.getAttribute('position').count;
     }
     if (!parts.length) { res[gname] = null; continue; }
-    const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 3), mat = new Float32Array(nv * 3);
+    const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 3), mat = new Float32Array(nv * 4);
     const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
     let ov = 0, oi = 0;
     for (const [n, g] of parts) {
@@ -253,10 +269,11 @@ function buildMerged(tintFor) {
       else { cs = new Float32Array(cnt * 3).fill(1); }
       if (tintFor.has(n)) cs = tintColors(cs, tintFor.get(n));
       col.set(cs, ov * 3);
-      const r = roughOf(n), gl = GLOW[n] || 0, ant = ANTENNA.has(n);
+      const r = roughOf(n), gl = GLOW[n] || 0, ant = ANTENNA.has(n), nose = gname === 'head';
       for (let i = 0; i < cnt; i++) {
-        mat[(ov + i) * 3] = r; mat[(ov + i) * 3 + 1] = gl;
-        mat[(ov + i) * 3 + 2] = ant ? Math.pow(clamp01((p.getY(i) - aMin) / aSpan), 1.6) : 0;
+        mat[(ov + i) * 4] = r; mat[(ov + i) * 4 + 1] = gl;
+        mat[(ov + i) * 4 + 2] = ant ? Math.pow(clamp01((p.getY(i) - aMin) / aSpan), 1.6) : 0;
+        mat[(ov + i) * 4 + 3] = nose ? noseWeight(p.getX(i), p.getY(i), p.getZ(i)) : 0;
       }
       if (g.index) { const gi = g.index; for (let i = 0; i < gi.count; i++) idx[oi + i] = gi.getX(i) + ov; oi += gi.count; }
       else { for (let i = 0; i < cnt; i++) idx[oi + i] = i + ov; oi += cnt; }
@@ -266,7 +283,7 @@ function buildMerged(tintFor) {
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    geo.setAttribute('aMat', new THREE.BufferAttribute(mat, 3));
+    geo.setAttribute('aMat', new THREE.BufferAttribute(mat, 4));
     geo.setIndex(new THREE.BufferAttribute(idx, 1));
     geo.computeBoundingBox(); geo.computeBoundingSphere();
     res[gname] = geo;
@@ -293,12 +310,19 @@ export function createCharacter(opts = {}) {
   // ---- één materiaal per karakter (flits / tint per karakter) ----
   // vertex-kleuren (met ingebakken AO) + per-vertex ruwheid/gloed + zachte maanlicht-randbelichting
   const uAnt = { value: new THREE.Vector3() };
+  const uNose = { value: new THREE.Vector4(1, 1, 1, 0) };   // xyz = neus-schaal, w = roodheid
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58, metalness: 0 });
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uAnt = uAnt;
-    sh.vertexShader = 'attribute vec3 aMat;\nuniform vec3 uAnt;\nvarying vec2 vMat;\n' + sh.vertexShader
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vMat = aMat.xy;\n  transformed += uAnt * aMat.z;');
-    sh.fragmentShader = 'varying vec2 vMat;\n' + sh.fragmentShader
+    sh.uniforms.uAnt = uAnt; sh.uniforms.uNose = uNose;
+    const NC = `vec3(${NOSE_S.x.toFixed(4)}, ${NOSE_S.y.toFixed(4)}, ${NOSE_S.z.toFixed(4)})`;
+    sh.vertexShader = 'attribute vec4 aMat;\nuniform vec3 uAnt;\nuniform vec4 uNose;\nvarying vec3 vMat;\n' + sh.vertexShader
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  vec3 nS = mix(vec3(1.0), uNose.xyz, aMat.w);\n  objectNormal = normalize(objectNormal / nS);')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+  vMat = vec3(aMat.xy, aMat.w);
+  transformed += uAnt * aMat.z;
+  transformed = ${NC} + (transformed - ${NC}) * nS;`);
+    sh.fragmentShader = 'varying vec3 vMat;\nuniform vec4 uNose;\n' + sh.fragmentShader
+      .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.32, 0.36) * (0.75 + 0.25 * vMat.z), clamp(uNose.w * vMat.z, 0.0, 1.0));')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vMat.x;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         {
@@ -308,7 +332,7 @@ export function createCharacter(opts = {}) {
           totalEmissiveRadiance += diffuseColor.rgb * vMat.y;
         }`);
   };
-  mat.customProgramCacheKey = () => 'snuf-v4';
+  mat.customProgramCacheKey = () => 'snuf-v5';
 
   function mesh(gname) {
     const g = geos[gname];
@@ -518,6 +542,19 @@ export function createCharacter(opts = {}) {
       for (let k = 0; k < A_N; k++) _acc[k] += w * _pose[k];
       wArm += w;
     }
+    // --- poppenspel-pose (cutscenes): s.pose = { w, lx, lz, tw, udy, hrx, hry, hrz, mo, gL:[x,y,z,rx,ry,rz], gR:[…],
+    //     nL/nR:[ox,oy,oz] (want-draaipunt t.o.v. NOSE_C, meegeschaald met de neus, hoofd-ruimte), nLw/nRw,
+    //     wL/wR: Vector3 (wereldpunt voor de handpalm), wLw/wRw, eye, eyeS, brow, sy }
+    const pz = s.pose || null, pw = pz ? clamp01(pz.w ?? 1) * (1 - st.wAir) : 0;
+    if (pw > 1e-3) {
+      _acc[A_LX] += pw * (pz.lx || 0); _acc[A_LZ] += pw * (pz.lz || 0); _acc[A_TW] += pw * (pz.tw || 0);
+      _acc[A_UDY] += pw * (pz.udy || 0); _acc[A_HRX] += pw * (pz.hrx || 0); _acc[A_HRY] += pw * (pz.hry || 0);
+      _acc[A_MO] += pw * (pz.mo || 0);
+      if (pz.gL && pz.gR) {
+        for (let k = 0; k < 6; k++) { _acc[A_GL + k] += pw * pz.gL[k]; _acc[A_GR + k] += pw * pz.gR[k]; }
+        wArm += pw;
+      }
+    }
     // zitten (actie 'sit' of s.sit = true, combineerbaar met bv. 'eat'): lijf omlaag, voeten naar voren
     const wSit = sstep(0, 1, st.wSit) * wAct;
     if (wSit > 1e-3) {
@@ -541,7 +578,8 @@ export function createCharacter(opts = {}) {
     const stretch = up * 0.08 * clamp01(vy / 6) + pop * 0.14;
     const runSq = wRun * 0.035 * Math.cos(ph * 2);             // contact-squash in de looppas
     const sy = 1 - 0.28 * sq + stretch - runSq, sxz = 1 + 0.18 * sq - stretch * 0.5 + runSq * 0.6;
-    squash.scale.set(sxz, sy, sxz);
+    const psy = pw > 1e-3 ? pw * (pz.sy || 0) : 0;
+    squash.scale.set(sxz * (1 - psy * 0.45), sy * (1 + psy), sxz * (1 - psy * 0.45));
     const hurtW = st.hurt;
     squash.rotation.set(
       wRun * (0.2 + 0.03 * Math.sin(ph * 2)) + wWalk * 0.04 + fall * 0.08,
@@ -597,6 +635,7 @@ export function createCharacter(opts = {}) {
         + up * -0.1 + fall * 0.15 + wCarry * -0.2 + wCeleb * -0.2 + lx + _acc[A_HRX],
       Math.sin(t * 0.7) * 0.15 * wIdle * (1 - talk) * wNoAct + talk * Math.sin(t * 1.3) * 0.1 + tw * 0.6 + _acc[A_HRY],
       Math.sin(t * 1.1) * 0.05 * wIdle + talk * Math.sin(t * 2.3) * 0.06 + wCeleb * Math.sin(t * 7) * 0.12 + lz
+        + (pw > 1e-3 ? pw * (pz.hrz || 0) : 0)
     );
     _v.copy(HP).sub(leanP).applyEuler(leanE).add(leanP).sub(BP);
     head.position.set(_v.x, _v.y + udy + runBounce * 0.3 * wRun, _v.z);
@@ -631,11 +670,44 @@ export function createCharacter(opts = {}) {
     }
     const surprise = clamp01(wCarry + hurtW + up * 0.5 + pop);
     eyeS *= 1 + surprise * 0.15;
-    eyeL.scale.set(1, eyeS, 1); eyeR.scale.set(1, eyeS, 1);
+    let eyeU = 1;
+    if (pw > 1e-3) {
+      if (pz.eye !== undefined) eyeS = eyeS * (1 - pw) + pw * Math.min(eyeS, 1) * pz.eye;
+      if (pz.eyeS !== undefined) eyeU = 1 + (pz.eyeS - 1) * pw;
+    }
+    eyeL.scale.set(eyeU, eyeS * eyeU, eyeU); eyeR.scale.set(eyeU, eyeS * eyeU, eyeU);
     const browUp = surprise * 0.05 + talk * Math.max(0, st.talkV - 0.6) * 0.06 + wCeleb * 0.03 - hurtW * 0.03
-      + (1 - eyeS) * 0.015;
+      + (1 - eyeS) * 0.015 + (pw > 1e-3 ? pw * (pz.brow || 0) : 0);
     place(brows, 0, browUp, 0, 0, 0, Math.sin(t * 0.8) * 0.03 * wIdle);
     brows.scale.set(1, 1 + surprise * 0.12 - hurtW * 0.1, 1);
+
+    // --- poppenspel: wanten aan de (opgeblazen) neus vastpinnen ---
+    if (pw > 1e-3 && pz.gL && pz.gR) {
+      for (let i = 0; i < 2; i++) {
+        const off = i === 0 ? pz.nL : pz.nR, wn = clamp01(i === 0 ? (pz.nLw ?? 0) : (pz.nRw ?? 0));
+        if (!off || wn < 1e-3) continue;
+        _v.set(NOSE_S.x + (NOSE_C.x + off[0] - NOSE_S.x) * uNose.value.x, NOSE_S.y + (NOSE_C.y + off[1] - NOSE_S.y) * uNose.value.y,
+          NOSE_S.z + (NOSE_C.z + off[2] - NOSE_S.z) * uNose.value.z)
+          .sub(HP).applyQuaternion(head.quaternion).add(head.position).add(BP);
+        const b = i === 0 ? A_GL : A_GR, k = wn * pw;
+        _acc[b] += k * (_v.x - pz[i === 0 ? 'gL' : 'gR'][0]); _acc[b + 1] += k * (_v.y - pz[i === 0 ? 'gL' : 'gR'][1]);
+        _acc[b + 2] += k * (_v.z - pz[i === 0 ? 'gL' : 'gR'][2]);
+      }
+    }
+
+    // --- poppenspel: want-handpalm naar een WERELD-punt (pz.wR / pz.wL, gewicht wRw / wLw) ---
+    if (pw > 1e-3 && pz.gL && pz.gR && (pz.wRw > 0 || pz.wLw > 0)) {
+      body.updateWorldMatrix(true, false);
+      for (let i = 0; i < 2; i++) {
+        const wp = i === 0 ? pz.wL : pz.wR, wn = clamp01(i === 0 ? (pz.wLw ?? 0) : (pz.wRw ?? 0));
+        if (!wp || wn < 1e-3) continue;
+        const b = i === 0 ? A_GL : A_GR, k = wn * pw, a = i === 0 ? pz.gL : pz.gR, palm = i === 0 ? PALM_L : PALM_R;
+        gripE.set(a[3], a[4], a[5], 'XYZ'); gripQ.setFromEuler(gripE);
+        _v.copy(wp); body.worldToLocal(_v); _v.add(BP).sub(gripP.copy(palm).applyQuaternion(gripQ));
+        _acc[b] += k * (_v.x - a[0]); _acc[b + 1] += k * (_v.y - a[1]); _acc[b + 2] += k * (_v.z - a[2]);
+      }
+      gripE.set(0, 0, 0, 'YXZ');
+    }
 
     // --- handschoenen ---
     // L = -x kant, R = +x kant. Elke laag levert een additieve offset.
@@ -741,6 +813,25 @@ export function createCharacter(opts = {}) {
   }
 
   function setFlash(v) { st.flash = clamp01(v); }
+  // neus opblazen (cartoon): schaal per as (1 = normaal) + roodheid 0..1
+  function setNose(sx = 1, sy = sx, sz = sx, red = 0) {
+    uNose.value.set(sx, sy, sz, red);
+    if (headMesh) headMesh.frustumCulled = Math.max(sx, sy, sz) < 1.05;   // opgeblazen neus steekt buiten de bounding sphere
+  }
+  // wereldpositie van een ankerpunt: 'nose' | 'nostrilL' | 'nostrilR' | 'noseC' | 'handL' | 'handR' | 'head'
+  const headMesh = head.children[0];
+  function getAnchor(name, out = new THREE.Vector3()) {
+    const a = NOSE_ANCHORS[name];
+    if (a && headMesh) {
+      headMesh.updateWorldMatrix(true, false);
+      const n = uNose.value;
+      return out.set(NOSE_S.x + (a.x - NOSE_S.x) * n.x, NOSE_S.y + (a.y - NOSE_S.y) * n.y, NOSE_S.z + (a.z - NOSE_S.z) * n.z).applyMatrix4(headMesh.matrixWorld);
+    }
+    const g = name === 'head' ? head : slots[name];
+    if (!g) return out.set(0, 0, 0);
+    g.updateWorldMatrix(true, false);
+    return out.setFromMatrixPosition(g.matrixWorld);
+  }
 
   function dispose() {
     if (root.parent) root.parent.remove(root);
@@ -754,7 +845,7 @@ export function createCharacter(opts = {}) {
   const height = _box.getSize(_v).y * scale;
 
   update(0, {});
-  return { root, height, update, setFlash, dispose, attach, detach };
+  return { root, height, update, setFlash, dispose, attach, detach, setNose, getAnchor };
 }
 
 // ---------------------------------------------------------------------------

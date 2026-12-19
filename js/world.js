@@ -59,6 +59,17 @@ function pathX(z) { // padlijn; buigt vlak voor het dorp naar x = 0 (sluit aan o
   return (6 * Math.sin(z * 0.02) + 2.5 * Math.sin(z * 0.05)) * sstep(-2, -16, z);
 }
 function villageF(z) { return sstep(VZ, VB, z); }   // 0 in het dorp … 1 vanaf z -14
+function hash01(x, z) { const h = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return h - Math.floor(h); }
+/** begroeiing wordt vanaf de dorpspoort (dun) over ~12 m het bos in (vol) dichter — vaste, positie-gebonden keuze */
+// Bospoort: boog van twee reuzenpaddenstoelen waar het echte bos begint (ver genoeg van het intro-punt dat
+// de reuzenvogel uit het filmpje er ruim overheen vliegt). Stelen ±5.9 m naast de padlijn.
+const FGATE = (() => {
+  const z = -15.2, x = pathX(z), yaw = Math.atan2(pathX(z + 0.5) - pathX(z - 0.5), 1);
+  const ax = Math.cos(yaw), az = -Math.sin(yaw);
+  return { x, z, yaw, ax, az, stems: [-1, 1].map((sd) => ({ sd, x: x + ax * 5.9 * sd, z: z + az * 5.9 * sd })) };
+})();
+function nearForestGate(x, z, r = 0) { for (const q of FGATE.stems) if (Math.hypot(x - q.x, z - q.z) < 1.75 + r) return true; return false; }
+function keepNearVillage(x, z, minKeep) { return hash01(x, z) < minKeep + (1 - minKeep) * sstep(-6.5, -18, z) && !nearForestGate(x, z); }
 function halfW(z) {
   if (z >= HW[0][0]) return HW[0][1];
   for (let i = 0; i < HW.length - 1; i++) {
@@ -87,7 +98,8 @@ function featureDist(z) {
   return m;
 }
 function microH(x, z) {
-  const amp = 0.15 * sstep(0.6, 4, featureDist(z)) * sstep(5, 12, Math.hypot(x, z));
+  // vlak bij de dorpspoort helemaal vlak (kasseien/grind van het dorpslaantje liggen erop)
+  const amp = 0.15 * sstep(0.6, 4, featureDist(z)) * sstep(5, 12, Math.hypot(x, z)) * sstep(-8, -12, z);
   return amp * Math.sin(x * 0.5 + z * 0.13) * Math.cos(z * 0.41 - x * 0.2);
 }
 function h0(x, z) {
@@ -167,8 +179,9 @@ function groundH(x, z) { // null = geen grond (kloof)
 }
 function meshH(x, z) {
   if (inChasm(x, z)) return -32 + 2 * nz(x * 2, z * 2);
-  // in het dorp ligt onze grond een paar cm onder de dorpsgrond (geen z-fighting met village.js)
-  return carve(x, z, h0(x, z)) - 0.06 * sstep(VZ - 1, VZ + 0.5, z);
+  // diep in het dorp ligt onze grond een paar cm onder de dorpsgrond (geen z-fighting met village.js);
+  // in de overgangsstrook (z -6 … +2) vervaagt de dorpsgrond doorzichtig naar deze grond → daar op y 0 houden
+  return carve(x, z, h0(x, z)) - 0.06 * sstep(2, 4.5, z);
 }
 function waterAt(x, z, margin = 0) { // binnen een beek of vijver?
   for (const S of STREAMS) {
@@ -764,6 +777,8 @@ export function buildLevel1(scene, env, lvOpts = {}) {   // lvOpts.debugStatic: 
     const cHill = new THREE.Color('#2a1c5a'), cHigh = new THREE.Color('#1c1446'), cPath = new THREE.Color('#b9a2ff');
     const cPath2 = new THREE.Color('#e2d4ff'), cBank = new THREE.Color('#2f9fb0'), cChasm = new THREE.Color('#5a2aa0');
     const cGrot = new THREE.Color('#3b2a86'), cSpeck = new THREE.Color('#ff7ae0'), tmp = new THREE.Color();
+    // dorpsrand: dorpsgrond-blauw, grind (warm grijs-lila) dat over ~12 m overgaat in het gloeiende bospad
+    const cVill = new THREE.Color('#29316e'), cGravel = new THREE.Color('#7a7298'), cGravel2 = new THREE.Color('#9d94bc'), pcol = new THREE.Color();
     for (let i = 0; i < n; i++) {
       const x = pos.getX(i), z = pos.getZ(i);
       const y = meshH(x, z); pos.setY(i, y);
@@ -771,25 +786,28 @@ export function buildLevel1(scene, env, lvOpts = {}) {   // lvOpts.debugStatic: 
       const nn = nz(x * 1.7, z * 1.3);
       tmp.copy(cA).lerp(cB, 0.5 + 0.5 * nn);
       tmp.lerp(cMoss, 0.6 * sstep(0.15, 0.6, nz(x * 0.8 + 10, z * 0.9)));
+      const vn = sstep(-16, -4, z), gF = sstep(-21, -9, z);    // 1 = bij het dorp
+      if (vn > 0) tmp.lerp(cVill, vn * (0.55 + 0.25 * sstep(-0.3, 0.6, nz(x * 0.6 - 4, z * 0.6 + 2))));
       let gl = 0;
       if (d > 0) { tmp.lerp(cHill, sstep(0, 6, d)); tmp.lerp(cHigh, sstep(6, 22, d) * 0.8); }
       if (inChasm(x, z)) {
         tmp.copy(cChasm); gl = 0.55;
       } else {
-        // gloeiend lila pad met rafelige randen
-        const edge = 2.3 + 0.6 * nz(x * 3.1, z * 2.7);
-        const pf = sstep(edge, edge - 1.2, dC) * (1 - grottoF(z) * 0.3) * sstep(8, 0, z);   // pad loopt het dorp in
+        // gloeiend lila pad met rafelige randen; bij het dorp grind met strakkere rand (randstenen)
+        const edge = 2.3 + 0.6 * nz(x * 3.1, z * 2.7) * (1 - 0.7 * gF);
+        const pf = sstep(edge, edge - 1.2 + 0.5 * gF, dC) * (1 - grottoF(z) * 0.3) * sstep(8, 0, z);   // pad loopt het dorp in
         if (pf > 0) {
-          tmp.lerp(cPath, pf * 0.9);
-          if (nz(x * 5.3 + 3, z * 4.1) > 0.6) tmp.lerp(cPath2, 0.6 * pf);
-          gl = Math.max(gl, 0.42 * pf);
+          pcol.copy(cPath).lerp(cGravel, gF);
+          tmp.lerp(pcol, pf * (0.9 - 0.1 * gF));
+          if (nz(x * 5.3 + 3, z * 4.1) > 0.6) tmp.lerp(gF > 0.5 ? cGravel2 : cPath2, 0.6 * pf);
+          gl = Math.max(gl, 0.42 * pf * (1 - 0.88 * gF));
         }
         // oevers van beekjes glanzen turquoise
         if (waterAt(x, z, 1.4)) { tmp.lerp(cBank, 0.55); gl = Math.max(gl, 0.22); }
         // grot: paarser, iets lichtgevend
         const g = grottoF(z); if (g > 0 && d < 2) { tmp.lerp(cGrot, g * 0.6); gl = Math.max(gl, 0.12 * g); }
         // roze/lila mosvlekjes
-        if (nz(x * 2.3 + 5, z * 2.1 - 3) > 0.78 && d < 4) { tmp.lerp(cSpeck, 0.35); gl = Math.max(gl, 0.3); }
+        if (nz(x * 2.3 + 5, z * 2.1 - 3) > 0.78 && d < 4) { tmp.lerp(cSpeck, 0.35 * (1 - 0.7 * vn)); gl = Math.max(gl, 0.3 * (1 - 0.8 * vn)); }
       }
       col[i * 3] = tmp.r; col[i * 3 + 1] = tmp.g; col[i * 3 + 2] = tmp.b; glow[i] = gl;
     }
@@ -1047,7 +1065,8 @@ export function buildLevel1(scene, env, lvOpts = {}) {   // lvOpts.debugStatic: 
       ef: (x, y, z, o) => o.set('#b89cff').multiplyScalar(sstep(0.25, 0.5, y) * 0.35),
     })));
     const items = scatter(4200, { dA: -18, dB: 2.5, strip: 2.6, rad: 0.2 }).map((p) => ({
-      p, ry: R(0, TAU), s: R(0.8, 2.0), c: C(pick(['#ffffff', '#c8b8ff', '#9ad8ff', '#ffb8f0'])) }));
+      p, ry: R(0, TAU), s: R(0.8, 2.0), c: C(pick(['#ffffff', '#c8b8ff', '#9ad8ff', '#ffb8f0'])) }))
+      .filter((it) => keepNearVillage(it.p.x, it.p.z, 0.6));
     instanced(geo, MAT.vcds, items, 'gras');
   }
   // ---------- gloeiende kiezeltjes op en langs het pad ----------
@@ -1062,7 +1081,7 @@ export function buildLevel1(scene, env, lvOpts = {}) {   // lvOpts.debugStatic: 
       items.push({ p: new THREE.Vector3(x, y + 0.01, z), ry: R(0, TAU), rx: R(0, 3), s: R(0.3, 0.85),
         c: C(pick(['#e8dcff', '#c6a8ff', '#ffffff', '#9fe8ff', '#ff9ae8', '#b48aff'])) });
     }
-    instanced(geo, mat, items, 'kiezels');
+    instanced(geo, mat, items.filter((it) => keepNearVillage(it.p.x, it.p.z, 0.12)), 'kiezels');   // gloeikiezels: pas echt in het bos
   }
   // ---------- gespikkelde paddenstoeltjes (paars/roze/oranje/rood) ----------
   const bankPts = [];
@@ -1087,7 +1106,9 @@ export function buildLevel1(scene, env, lvOpts = {}) {   // lvOpts.debugStatic: 
     const cols = ['#b04aff', '#ff4ad0', '#ff8a2a', '#ff3a4a', '#7a5cff', '#ff6ad5', '#ffb03a'];
     const place = (x, z, s) => {
       const y = groundH(x, z); if (y == null || waterAt(x, z, 0.6) || !decorOK(x, z, 0.5 * s)) return;
-      items.push({ p: new THREE.Vector3(x, y - 0.03, z), ry: R(0, TAU), rx: R(-0.15, 0.15), rz: R(-0.15, 0.15), s: new THREE.Vector3(s, s * R(0.8, 1.4), s), c: C(pick(cols)) });
+      const it = { p: new THREE.Vector3(x, y - 0.03, z), ry: R(0, TAU), rx: R(-0.15, 0.15), rz: R(-0.15, 0.15), s: new THREE.Vector3(s, s * R(0.8, 1.4), s), c: C(pick(cols)) };
+      if (!keepNearVillage(x, z, 0.3) || nearForestGate(x, z, 0.5 * s)) return;          // (rng al verbruikt: de rest van het bos blijft gelijk)
+      items.push(it);
       if (s > 0.8) decorLog.push({ kind: 'paddenstoeltje', x, z, r: 0.45 * s, big: true });
       if (s > 0.45) {   // paddenstoeltjes vanaf ~0.5 m: stevig: stevig (hoed reikt tot lijfhoogte), je kunt er ook op springen
         const sy = items[items.length - 1].s.y, top = y - 0.03 + 1.3 * sy;
@@ -1114,7 +1135,7 @@ export function buildLevel1(scene, env, lvOpts = {}) {   // lvOpts.debugStatic: 
       ef: (x, y, z, o) => o.set('#5a3aff').multiplyScalar(0.12 * sstep(0.4, 0.8, Math.hypot(x, z))),
     })));
     const items = scatter(1100, { dA: -5, dB: 5, avoidWater: 0.6, rad: 0.8 }).map((p) => ({ p, ry: R(0, TAU), s: R(0.9, 2.6), c: C(pick(['#ffffff', '#b8a8ff', '#8ab8ff', '#e0a8ff'])) }))
-      .filter((it) => decorOK(it.p.x, it.p.z, 0.5 * it.s));
+      .filter((it) => decorOK(it.p.x, it.p.z, 0.5 * it.s) && keepNearVillage(it.p.x, it.p.z, 0.45) && !nearForestGate(it.p.x, it.p.z, 0.5 * it.s));
     for (const it of items) decorLog.push({ kind: 'varen', x: it.p.x, z: it.p.z, r: 0.5 * it.s, big: it.s > 1.4 });
     instanced(geo, MAT.vcds, items, 'varens');
   }
@@ -1131,7 +1152,7 @@ export function buildLevel1(scene, env, lvOpts = {}) {   // lvOpts.debugStatic: 
       p.y -= 0.05;   // op de grond (niet meer los in de lucht)
       return { p, ry: R(0, TAU), rx: R(-0.3, 0.3), s: R(0.6, 1.8), c: C(pick(['#3dff6a', '#7dff3a', '#ff8a1a', '#ff3a3a', '#ffe14a', '#ff5ab0', '#3ad8ff'])) };
     });
-    instanced(geo, makeVCMat({ side: THREE.DoubleSide, selfGlow: 0.6 }), items, 'neonbladeren');
+    instanced(geo, makeVCMat({ side: THREE.DoubleSide, selfGlow: 0.6 }), items.filter((it) => keepNearVillage(it.p.x, it.p.z, 0.25)), 'neonbladeren');
   }
   // ---------- gloeiende bessen/knopjes in trosjes ----------
   {
@@ -1142,7 +1163,7 @@ export function buildLevel1(scene, env, lvOpts = {}) {   // lvOpts.debugStatic: 
       const hy = R(0.3, 1.2), c = C(pick(['#c86aff', '#ff6ad5', '#9a5cff', '#ffffff', '#ff9ae8']));
       for (let k = 0; k < 6; k++) items.push({ p: new THREE.Vector3(p.x + R(-0.4, 0.4), p.y + hy + R(-0.3, 0.3), p.z + R(-0.4, 0.4)), s: R(0.6, 1.4), c });
     }
-    instanced(geo, mat, items, 'bessen');
+    instanced(geo, mat, items.filter((it) => keepNearVillage(Math.round(it.p.x), Math.round(it.p.z), 0.2)), 'bessen');
   }
 
   // =====================================================================
@@ -1217,6 +1238,202 @@ export function buildLevel1(scene, env, lvOpts = {}) {   // lvOpts.debugStatic: 
       const x = pathX(z) + ox;
       const r = envProp('Mushroom', { height: h, capRadius: cr, color: col, glow: 0.9 }, x, z);   // auto: steel + baby-paddenstoeltjes
       if (r) cyl(x, z, Math.max(0.5, cr * 0.18), G(x, z) - 1, G(x, z) + h * 0.8, 'mushstem');      // hoge steel (ook voor de camera)
+    }
+  }
+
+  // =====================================================================
+  //  (1b) DORPSPOORT → BOS: grindpad met randstenen, zijpaadje naar het portaaltje,
+  //  lantaarns die van warm (dorp) naar koel violet/turquoise (bos) verkleuren.
+  //  (eigen rng: de rest van het bos blijft precies zoals het was)
+  // =====================================================================
+  {
+    const tr = mulberry32(6060), TR = (a, b) => a + (b - a) * tr();
+    const pd0 = PORTAL_DEFS[0];
+    // --- randstenen langs het pad (laag, geen botsing) ---
+    const stoneGeo = prep(ROCKS[1], {
+      cf: (x, y, z, o) => o.set('#d6cfe6').lerp(_c2.set('#7f9ad8'), sstep(0.1, 0.9, y) * 0.55),
+      ef: (x, y, z, o) => { const q = Math.sin(x * 9 + z * 7) * Math.sin(y * 8 - x * 3); if (q > 0.86 && y > 0.2) o.set('#8a6aff').multiplyScalar(0.35); else o.setRGB(0, 0, 0); },
+    });
+    const edge = [], pebbles = [], cWarm = C('#c9bfdc'), cCool = C('#95a2e2');
+    for (const sd of [-1, 1]) {
+      for (let z = -6.45; z > -27.5; ) {
+        const gF = sstep(-24, -9, z);                       // 1 = dicht bij het dorp
+        const sx = TR(0.24, 0.32), skip = tr() < 0.06 + 0.6 * (1 - gF) * (1 - gF);
+        const o = sd * (2.5 + 0.06 * Math.sin(z * 2.3) + (1 - gF) * TR(-0.1, 0.35));
+        const x = pathX(z) + o, ry = Math.atan2(pathX(z - 1) - pathX(z), -1) + TR(-0.35, 0.35);
+        const toPortal = sd === Math.sign(pd0.ox) && Math.abs(z - pd0.pz) < 1.05;   // opening naar het portaaltje
+        if (!skip && !toPortal && !waterAt(x, z, 0.3)) {
+          const g = groundH(x, z); if (g != null) {
+            const s = new THREE.Vector3(sx, TR(0.11, 0.15) * (0.8 + 0.4 * gF), TR(0.17, 0.22));
+            edge.push({ p: new THREE.Vector3(x, g - 0.035, z), ry, s, c: cCool.clone().lerp(cWarm, gF).multiplyScalar(TR(0.85, 1.05)) });
+          }
+        }
+        z -= sx * 2 + TR(0.08, 0.16) + (1 - gF) * TR(0, 0.5);
+      }
+    }
+    // zijpaadje: twee platte stapstenen van de padrand naar het gloeiende portaal-stapvlak
+    for (const t of [0.34, 0.66]) {
+      const x = pathX(pd0.pz) + Math.sign(pd0.ox) * 2.45 + (pd0.px - pathX(pd0.pz) - Math.sign(pd0.ox) * 2.45) * t * 0.8, z = pd0.pz + TR(-0.15, 0.15);
+      edge.push({ p: new THREE.Vector3(x, (groundH(x, z) ?? 0) - 0.07, z), ry: TR(0, TAU), s: new THREE.Vector3(0.42, 0.12, 0.36), c: C('#d8d0ee') });
+    }
+    instanced(stoneGeo, MAT.vcflat, edge, 'randstenen');
+    // --- BOSPOORT: twee scheve reuzenpaddenstoelen die samen een boog over het pad vormen, dwarsbalk met
+    //     hangend bord ("Fluisterwoud ▸" naar het dorp, "Zwammendorp" naar het bos), lantaarntjes (warm aan de
+    //     dorpskant, koel aan de boskant) en vlaggetjes-slingers met lampjes. Alles blijft onder ~7 m: de reuzenvogel
+    //     uit het intro-filmpje vliegt er ruim overheen. Bord en balk hangen boven 4.1 m (Snuf komt met een salto
+    //     tot ~4.0 m). Botsvormen: alleen de stelen; doorgang tussen de stelen ≈ 10.5 m.
+    {
+      const GM = new THREE.Matrix4().compose(new THREE.Vector3(FGATE.x, 0, FGATE.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, FGATE.yaw, 0)), new THREE.Vector3(1, 1, 1));
+      const at = (lx, ly, lz) => new THREE.Vector3(lx, ly, lz).applyMatrix4(GM);
+      const LM = (lx, ly, lz, ry = 0, rx = 0, rz = 0, sx = 1, sy = 1, sz = 1) => GM.clone().multiply(new THREE.Matrix4().compose(new THREE.Vector3(lx, ly, lz), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), new THREE.Vector3(sx, sy, sz)));
+      const cStem = C('#f4ecff'), cStem2 = C('#cdbfe8'), cMossS = C('#3a9aa0'), cPinkS = C('#ffc8e8');
+      const stemCol = { cf: (x, y, z, o) => { const a = Math.atan2(x, z), fib = 0.5 + 0.5 * Math.sin(a * 11 + y * 1.3); o.copy(cStem).lerp(cStem2, 0.3 * fib); o.lerp(cMossS, 0.55 * sstep(0.55, 0, y)); o.lerp(cPinkS, 0.25 * sstep(3.4, 5.2, y)); },
+        ef: (x, y, z, o) => o.copy(cStem).multiplyScalar(0.05 + 0.08 * sstep(2.8, 5, y)) };
+      const SX = 5.9, capR = [2.5, 2.3], capY = [5.55, 5.3], capCol = ['#8a4cff', '#e0323f'];
+      [-1, 1].forEach((sd, i) => {
+        const gy = G(FGATE.stems[i].x, FGATE.stems[i].z);
+        const top = new THREE.Vector3(sd * 3.45, capY[i] - 0.22, 0);
+        const pts = [new THREE.Vector3(sd * SX, gy - 0.25, 0), new THREE.Vector3(sd * (SX - 0.08), gy + 1.5, 0.05), new THREE.Vector3(sd * (SX - 0.5), 3.1, 0), new THREE.Vector3(sd * 4.3, 4.5, -0.05), top];
+        const curve = new THREE.CatmullRomCurve3(pts), seg = 20, radial = 12;
+        const tg = new THREE.TubeGeometry(curve, seg, 1, radial, false), TP = tg.attributes.position, cp = new THREE.Vector3();
+        for (let k = 0; k <= seg; k++) {
+          curve.getPointAt(k / seg, cp); const t = k / seg, r = 0.38 + 0.24 * (1 - t) + 0.13 * sstep(0.1, 0, t);
+          for (let j = 0; j <= radial; j++) { const q = k * (radial + 1) + j; TP.setXYZ(q, cp.x + (TP.getX(q) - cp.x) * r, cp.y + (TP.getY(q) - cp.y) * r, cp.z + (TP.getZ(q) - cp.z) * r); }
+        }
+        tg.computeVertexNormals();
+        addStatic(tg, { m: GM, ...stemCol });
+        for (let k = 0; k < 5; k++) {                       // wortels die de grond in duiken
+          const a = k / 5 * TAU + i;
+          addStatic(GEO.cone, { m: LM(sd * SX + Math.sin(a) * 0.62, gy + 0.08, Math.cos(a) * 0.62, a + Math.PI / 2, 0, Math.PI / 2 + 0.35, 0.22, 1.1, 0.22), ...stemCol });
+        }
+        // ring (rokje) om de steel
+        const rp = curve.getPointAt(0.56), rt = curve.getTangentAt(0.56), rq = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), rt);
+        addStatic(new THREE.CylinderGeometry(0.6, 0.76, 0.3, 14, 1, true), { m: GM.clone().multiply(new THREE.Matrix4().compose(rp.clone().add(new THREE.Vector3(0, -0.1, 0)), rq, new THREE.Vector3(1, 1, 1))), c: '#fff3fa', e: '#fff3fa', ei: 0.1 }, 'vcds');
+        // hoed: kantelt naar binnen (samen een boog)
+        const R0 = capR[i], col = C(capCol[i]), colHi = col.clone().lerp(C('#ffffff'), 0.25), colLo = col.clone().multiplyScalar(0.55);
+        const CM = LM(top.x, capY[i], 0, i * 0.7, 0, sd * 0.22);
+        addStatic(new THREE.SphereGeometry(R0, 24, 9, 0, TAU, 0, Math.PI / 2).scale(1, 0.56, 1), { m: CM,
+          cf: (x, y, z, o) => { o.copy(colLo).lerp(col, sstep(0, R0 * 0.25, y)).lerp(colHi, sstep(R0 * 0.35, R0 * 0.55, y) * 0.6); }, ef: (x, y, z, o) => o.copy(col).multiplyScalar(0.16) });
+        addStatic(new THREE.CircleGeometry(R0 * 0.985, 24).rotateX(Math.PI / 2), { m: CM,     // lamellen (zacht gloeiend)
+          cf: (x, y, z, o) => { const a = Math.atan2(x, z), r = Math.hypot(x, z) / R0; o.set('#ffd6ec').lerp(_c2.set('#c07ab0'), (Math.sin(a * 36) * 0.5 + 0.5) * 0.5 + 0.3 * sstep(0.45, 0, r)); },
+          ef: (x, y, z, o) => { const r = Math.hypot(x, z) / R0; o.set('#ff9ad8').multiplyScalar(0.18 + 0.2 * sstep(0.3, 0.9, r)); } });
+        const sr = mulberry32(77 + i);
+        for (let k = 0; k < 12; k++) {                      // witte stippen
+          const th = sr() * TAU, ph = 0.15 + sr() * 1.15, sz = 0.18 + sr() * 0.2;
+          const n = new THREE.Vector3(Math.sin(ph) * Math.cos(th) / R0, Math.cos(ph) / (0.56 * R0), Math.sin(ph) * Math.sin(th) / R0).normalize();
+          const m = CM.clone().multiply(new THREE.Matrix4().compose(new THREE.Vector3(R0 * Math.sin(ph) * Math.cos(th), 0.56 * R0 * Math.cos(ph), R0 * Math.sin(ph) * Math.sin(th)),
+            new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), n), new THREE.Vector3(sz, sz * 0.28, sz)));
+          addStatic(GEO.sphereLo, { m, c: '#fff6fb', e: '#fff6fb', ei: 0.3 });
+        }
+        halos.push({ p: at(top.x - sd * 0.5, capY[i] - 0.5, 0), s: 6.5, c: C(i ? '#ff6a8a' : '#b07aff').multiplyScalar(0.14) }); stats.halos++;
+        // gloeiende baby-paddenstoeltjes aan de voet (laag: onder lijfhoogte)
+        for (let k = 0; k < 4; k++) {
+          const a = sd * Math.PI / 2 + (k - 1.5) * 0.8, rr = 1.15 + (k % 2) * 0.3, lx = sd * SX + Math.sin(a) * rr, lz = Math.cos(a) * rr;
+          const h = 0.1 + (k % 3) * 0.05, cc = ['#ffb060', '#7fe8ff', '#ff8ad0', '#c8a0ff'][k], p0 = at(lx, 0, lz), y0 = G(p0.x, p0.z);
+          addStatic(GEO.cylLo, { p: [p0.x, y0 + h / 2, p0.z], s: [0.04, h, 0.04], c: '#f2e8ff', e: '#f2e8ff', ei: 0.2 });
+          addStatic(new THREE.SphereGeometry(0.11 + k * 0.015, 8, 3, 0, TAU, 0, Math.PI / 2).scale(1, 0.65, 1), { p: [p0.x, y0 + h, p0.z], c: cc, e: cc, ei: 1.3 });
+          halos.push({ p: new THREE.Vector3(p0.x, y0 + h + 0.08, p0.z), s: 0.9, c: C(cc).multiplyScalar(0.5) }); stats.halos++;
+        }
+        const st = FGATE.stems[i];
+        solidLog.push({ kind: 'bospoort-steel', x: st.x, z: st.z, y: gy, r: 0.7, h: 4 });
+        cyl(st.x, st.z, 0.64, gy - 1, gy + 4.0, 'gatestem');
+      });
+      // dwarsbalk met touwknopen, hangend bord (2 kanten), lantaarntjes
+      const BY = 4.98;
+      addStatic(GEO.cyl, { m: LM(0, BY, 0, 0, 0, Math.PI / 2, 0.12, 8.6, 0.12), cf: (x, y, z, o) => o.set(Math.floor((y + 1) * 14) % 2 ? '#8a5a36' : '#6e4428'), e: '#000000' });
+      for (const lx of [-3.7, 3.7, -1.2, 1.2]) addStatic(new THREE.TorusGeometry(0.14, 0.035, 4, 10).rotateY(Math.PI / 2), { m: LM(lx, BY, 0), c: '#d8c098' });
+      const SBY = 4.5, BW = 3.2, BH = 0.72;
+      for (const lx of [-1.2, 1.2]) addStatic(GEO.cylLo, { m: LM(lx, (BY + SBY + BH / 2) / 2, 0, 0, 0, 0, 0.018, BY - SBY - BH / 2 + 0.05, 0.018), c: '#d8c098' });
+      addStatic(new THREE.BoxGeometry(BW + 0.06, BH + 0.06, 0.08), { m: LM(0, SBY, 0), c: '#6e4428' });
+      addStatic(new THREE.BoxGeometry(BW + 0.22, 0.09, 0.14), { m: LM(0, SBY + BH / 2 + 0.06, 0), c: '#6e4428' });
+      addStatic(new THREE.SphereGeometry(0.16, 8, 4, 0, TAU, 0, Math.PI / 2).scale(1, 0.6, 1), { m: LM(-BW / 2 + 0.12, SBY + BH / 2 + 0.1, 0), c: '#ff4fb8', e: '#ff4fb8', ei: 0.6 });
+      addStatic(new THREE.SphereGeometry(0.12, 8, 4, 0, TAU, 0, Math.PI / 2).scale(1, 0.6, 1), { m: LM(BW / 2 - 0.15, SBY + BH / 2 + 0.1, 0), c: '#7fe8ff', e: '#7fe8ff', ei: 0.6 });
+      {
+        const tex = canvasTex(512, 256, (g, w, h) => {
+          const board = (y, text, arrow) => {
+            const gr = g.createLinearGradient(0, y, 0, y + 128); gr.addColorStop(0, '#9a6a44'); gr.addColorStop(1, '#6a4428');
+            g.fillStyle = gr; g.fillRect(0, y, 512, 128);
+            g.strokeStyle = 'rgba(40,20,10,0.55)'; g.lineWidth = 1;
+            for (let i = 1; i < 4; i++) { g.beginPath(); g.moveTo(0, y + 32 * i); g.lineTo(512, y + 32 * i + 1); g.stroke(); }
+            g.strokeStyle = '#3a2214'; g.lineWidth = 5; g.strokeRect(2.5, y + 2.5, 507, 123);
+            g.fillStyle = '#fff3d6'; g.font = '800 66px "Baloo 2", "Trebuchet MS", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+            g.shadowColor = 'rgba(255,190,90,0.9)'; g.shadowBlur = 6; g.fillText(text, 256 + (arrow ? -14 : 0), y + 66); g.shadowBlur = 0;
+            if (arrow) { const ax = 512 - 30, ay = y + 64; g.beginPath(); g.moveTo(ax + 14, ay); g.lineTo(ax - 6, ay - 14); g.lineTo(ax - 6, ay + 14); g.fill(); }
+            g.fillStyle = '#ff6ad5'; g.beginPath(); g.arc(16, y + 14, 6, Math.PI, TAU); g.fill();
+          };
+          board(0, 'Fluisterwoud', true); board(128, 'Zwammendorp', false);
+        }, false);
+        tex.anisotropy = 4;
+        const planes = [];
+        for (const back of [false, true]) {
+          const g = new THREE.PlaneGeometry(BW, BH), uv = g.attributes.uv;
+          for (let k = 0; k < uv.count; k++) uv.setY(k, back ? uv.getY(k) * 0.5 : 0.5 + uv.getY(k) * 0.5);
+          g.translate(0, 0, 0.045); if (back) g.rotateY(Math.PI);
+          g.applyMatrix4(LM(0, SBY, 0)); planes.push(g);
+        }
+        const sg = mergeGeometries(planes, false);
+        const sm = new THREE.Mesh(sg, new THREE.MeshLambertMaterial({ map: tex, emissiveMap: tex, emissive: 0x6a5a7a }));
+        sm.name = 'bospoort-bord'; sm.matrixAutoUpdate = false; root.add(sm);
+      }
+      // lantaarntjes aan de balk: warm (dorpskant, links) en koel (boskant, rechts)
+      for (const [lx, warm] of [[-2.95, true], [2.95, false]]) {
+        const ly = 4.3, gc = warm ? '#ffd06a' : '#9ff6ff';
+        addStatic(GEO.cylLo, { m: LM(lx, (BY + ly + 0.2) / 2, 0, 0, 0, 0, 0.012, BY - ly - 0.2, 0.012), c: '#2a2036' });
+        addStatic(GEO.cyl, { m: LM(lx, ly, 0, 0, 0, 0, 0.12, 0.28, 0.12), c: gc, e: gc, ei: 1.6 });
+        addStatic(GEO.cone, { m: LM(lx, ly + 0.2, 0, 0, 0, 0, 0.18, 0.13, 0.18), c: '#2a2036' });
+        addStatic(GEO.cone, { m: LM(lx, ly - 0.18, 0, 0, Math.PI, 0, 0.1, 0.07, 0.1), c: '#2a2036' });
+        halos.push({ p: at(lx, ly, 0), s: 2.2, c: C(warm ? '#ffc060' : '#7fe8ff').multiplyScalar(0.7) }); stats.halos++;
+      }
+      // vlaggetjes-slingers met lampjes (voor en achter de balk)
+      const FLAG = ['#ff4fb8', '#3ff0d0', '#ffc23a', '#8a5cff', '#ff7a3a', '#5fd8ff'];
+      const flagGeo = new THREE.BufferGeometry(); flagGeo.setAttribute('position', new THREE.Float32BufferAttribute([-0.15, 0, 0, 0.15, 0, 0, 0, -0.34, 0], 3)); flagGeo.computeVertexNormals();
+      for (const [lz, sag, ph] of [[0.4, 0.42, 0], [-0.4, 0.34, 3]]) {
+        const a = new THREE.Vector3(-3.95, BY + 0.32, lz), b = new THREE.Vector3(3.95, BY + 0.32, lz), pts = [];
+        for (let k = 0; k <= 24; k++) { const t = k / 24; pts.push(a.clone().lerp(b, t).add(new THREE.Vector3(0, -sag * 4 * t * (1 - t), 0))); }
+        const cv = new THREE.CatmullRomCurve3(pts);
+        addStatic(new THREE.TubeGeometry(cv, 28, 0.014, 3, false), { m: GM, c: '#e8dcc8' });
+        for (let k = 0; k < 15; k++) {
+          const t = (k + 0.5) / 15, p = cv.getPointAt(t);
+          addStatic(flagGeo, { m: LM(p.x, p.y - 0.01, p.z, 0, 0, 0.06 * Math.sin(k * 1.7)), c: FLAG[(k + ph) % 6], e: FLAG[(k + ph) % 6], ei: 0.28 }, 'vcds');
+          if (k % 2 === 1) {
+            const bc = ['#fff0b0', '#ffc8f0', '#b8f4ff'][(k >> 1) % 3];
+            addStatic(GEO.sphereLo, { m: LM(p.x, p.y - 0.05, p.z, 0, 0, 0, 0.05, 0.05, 0.05), c: bc, e: bc, ei: 2.2 });
+            halos.push({ p: at(p.x, p.y - 0.05, p.z), s: 0.8, c: C(bc).multiplyScalar(0.6) }); stats.halos++;
+          }
+        }
+      }
+    }
+    // --- grind op het pad: dicht bij de poort, dunt uit waar het gloeiende bospad begint ---
+    for (let k = 0; k < 900; k++) {
+      const z = TR(-17, -3.6), x = pathX(z) + TR(-2.25, 2.25), dens = sstep(-17, -6, z);
+      const keep = tr() < dens * dens;
+      const c = C(tr() < 0.5 ? '#bdb4d6' : '#8e86ac').multiplyScalar(TR(0.8, 1.15)), sc = TR(0.35, 0.9), ry = TR(0, TAU), rx = TR(0, 3);
+      if (!keep || waterAt(x, z, 0.2)) continue;
+      const g = groundH(x, z); if (g == null) continue;
+      pebbles.push({ p: new THREE.Vector3(x, g + 0.005, z), ry, rx, s: sc, c });
+    }
+    instanced(prep(new THREE.DodecahedronGeometry(0.06, 0), { s: [1, 0.55, 1], c: '#ffffff' }), MAT.vcflat, pebbles, 'grind');
+    // --- lantaarns langs de dorpsuitgang: warm → roze → violet → turquoise ---
+    const LANT = [[-1, -10.6, 0xffc060, 0xff9a3a], [1, -12.4, 0xffb8c8, 0xff7ab0], [-1, -19.6, 0xc8a0ff, 0x9a6aff], [1, -24.0, 0x8ff0ff, 0x3fd0ff]];
+    const post = C('#3a2a4a');
+    for (const [sd, z0, glass, halo] of LANT) {
+      let z = z0, x = pathX(z) + sd * 3.95;
+      for (let k = 0; k < 8 && !decorOK(x, z, 0.5, 3.4); k++) { z -= 0.6; x = pathX(z) + sd * 3.95; }
+      const y = G(x, z), yaw = Math.atan2(-sd, 0);         // arm wijst naar het pad
+      const arm = (lx, ly) => new THREE.Vector3(x + Math.sin(yaw) * lx, y + ly, z + Math.cos(yaw) * lx);
+      addStatic(GEO.cylLo, { p: [x, y + 1.05, z], s: [0.075, 2.2, 0.075], r: [TR(-0.04, 0.04), 0, TR(-0.04, 0.04)], c: post });
+      addStatic(GEO.cylLo, { p: [x, y + 0.08, z], s: [0.2, 0.16, 0.2], c: '#5a5280' });
+      const a0 = arm(0.25, 2.12);
+      addStatic(GEO.cylLo, { p: [a0.x, a0.y, a0.z], s: [0.03, 0.55, 0.03], r: [0, yaw - Math.PI / 2, Math.PI / 2], order: 'YXZ', c: post });
+      const lp = arm(0.48, 1.84);
+      addStatic(GEO.cylLo, { p: [lp.x, lp.y + 0.2, lp.z], s: [0.01, 0.16, 0.01], c: post });
+      addStatic(GEO.cyl, { p: [lp.x, lp.y, lp.z], s: [0.12, 0.27, 0.12], c: glass, e: glass, ei: 1.5 });
+      addStatic(GEO.cone, { p: [lp.x, lp.y + 0.19, lp.z], s: [0.17, 0.13, 0.17], c: '#2a2036' });
+      addStatic(GEO.cone, { p: [lp.x, lp.y - 0.17, lp.z], s: [0.1, 0.07, 0.1], r: [Math.PI, 0, 0], c: '#2a2036' });
+      halos.push({ p: lp.clone(), s: 1.6, c: C(halo).multiplyScalar(0.75) }); stats.halos++;
+      halos.push({ p: new THREE.Vector3(lp.x, y + 0.05, lp.z), s: 2.6, c: C(halo).multiplyScalar(0.18) }); stats.halos++;
+      solidLog.push({ kind: 'lantaarn', x, z, y, r: 0.12, h: 2.3 });
+      cyl(x, z, 0.16, y - 1, y + 2.25, 'lantern');
     }
   }
 
@@ -1898,7 +2115,7 @@ export function buildLevel1(scene, env, lvOpts = {}) {   // lvOpts.debugStatic: 
       [0, -155, 13, 140, -8, 16], [0, -182, 10, 110, 8, 12], [0, -216, 8, 100, 0, 6], [0, -258, 16, 200, 0, 9]]) {
       const x = pathX(z) + ox, y = (z < CH0 && z > CH1 ? 8 : G(x, z)) + dy;
       const f = safe('createFireflies', () => env.createFireflies(scene, { count: n, center: new THREE.Vector3(x, y, z), radius: r, height: h, size: 0.2,
-        colors: [0xfff3a0, 0xffd84a, 0xff6ad5, 0xffb8f0, 0xc8ff7a] }));
+        colors: z > -20 ? [0xfff3a0, 0xffd84a, 0xffc070, 0xc9a8ff, 0xb07aff, 0x9fe8ff] : [0xfff3a0, 0xffd84a, 0xff6ad5, 0xffb8f0, 0xc8ff7a] }));   // dorpsrand: warm goud → violet
       if (f) fireflies.push(f);
     }
   }
@@ -1934,6 +2151,7 @@ export function buildLevel1(scene, env, lvOpts = {}) {   // lvOpts.debugStatic: 
       const { x, z, size, squash } = q;
       if (stoneSpots.some((st) => Math.hypot(x - st.x, z - st.z) < 1.2 + size)) continue;
       if (frogSpots.some((f) => Math.hypot(x - f.x, z - f.z) < 0.9 + size)) continue;
+      if (nearForestGate(x, z, size * 0.8)) { rng(); rng(); rng(); rng(); continue; }   // bospoort-steel (rng gelijk houden)
       // laagste grond onder de voet → niet zweven op een helling
       let gy = G(x, z);
       for (let k = 0; k < 4; k++) { const a = k * TAU / 4 + 0.4, h = groundH(x + Math.cos(a) * size * 0.7, z + Math.sin(a) * size * 0.7); if (h != null) gy = Math.min(gy, h); }

@@ -118,7 +118,7 @@ class StaticSet {
     // alles in één categorie (minder draw calls); cellen van 40 m zodat frustum-culling nog werkt
     const c = g.boundingSphere.center, cs = 40;
     cat = 'house';
-    const key = cat + '|' + (ds ? 1 : 0) + '|' + Math.floor((c.x + 60) / cs) + '|' + Math.floor((c.z + 6) / cs);
+    const key = cat + '|' + (ds ? 1 : 0) + '|' + Math.floor((c.x + 60) / cs) + '|' + Math.max(0, Math.floor((c.z + 6) / cs));
     let b = this.buckets.get(key);
     if (!b) { b = { cat, ds, list: [] }; this.buckets.set(key, b); }
     b.list.push(g); this.verts += g.attributes.position.count;
@@ -539,6 +539,57 @@ function makeCobbleTexture() {
 }
 
 // ---------------------------------------------------------------------------
+// Dorpspoort → Fluisterwoud
+// ---------------------------------------------------------------------------
+// padlijn van world.js (pathX) — het laantje buigt ten zuiden van z -2 mee met het bospad
+function laneX(z) { const k = smooth((-2 - z) / 14); return (6 * Math.sin(z * 0.02) + 2.5 * Math.sin(z * 0.05)) * k; }
+const GATE = { z: -6.15, stemX: 6.0 };   // poortpalen van de dorpsuitgang
+/** buis langs een kromme met verlopende straal r(t) (geïndexeerd; paint() maakt hem los) */
+function taperTube(pts, rFn, seg = 20, radial = 10) {
+  const curve = new THREE.CatmullRomCurve3(pts);
+  const g = new THREE.TubeGeometry(curve, seg, 1, radial, false);
+  const P = g.attributes.position, cp = new THREE.Vector3();
+  for (let i = 0; i <= seg; i++) {
+    curve.getPointAt(i / seg, cp); const r = rFn(i / seg);
+    for (let j = 0; j <= radial; j++) { const k = i * (radial + 1) + j; P.setXYZ(k, cp.x + (P.getX(k) - cp.x) * r, cp.y + (P.getY(k) - cp.y) * r, cp.z + (P.getZ(k) - cp.z) * r); }
+  }
+  g.computeVertexNormals();
+  return { g, curve };
+}
+/** kasseien-textuur met alfa = 'kassei-waarde' (per steen willekeurig, 0 in de voegen):
+ *  het laantje laat stenen één voor één weg (alfa < 1 - keep → discard) waar het overgaat in grind. */
+function makeLaneTexture() {
+  const S = 256, N = 8, cell = S / N;
+  const cr = document.createElement('canvas'); cr.width = cr.height = S; const g = cr.getContext('2d');
+  const ca = document.createElement('canvas'); ca.width = ca.height = S; const a = ca.getContext('2d');
+  g.fillStyle = '#2a2450'; g.fillRect(0, 0, S, S); a.fillStyle = '#000'; a.fillRect(0, 0, S, S);
+  const rnd = mulberry(5);
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    const x = (i + 0.5 + (rnd() - 0.5) * 0.35) * cell + (j % 2) * cell * 0.5, y = (j + 0.5 + (rnd() - 0.5) * 0.3) * cell;
+    const rx = cell * (0.36 + rnd() * 0.1), ry = cell * (0.3 + rnd() * 0.1), rot = (rnd() - 0.5) * 1.2;
+    const v = 0.65 + rnd() * 0.45, keepV = 0.3 + 0.68 * rnd();
+    for (const ox of [0, S, -S]) for (const oy of [0, S, -S]) {
+      const px = x + ox, py = y + oy;
+      if (px < -cell || px > S + cell || py < -cell || py > S + cell) continue;
+      const gr = g.createRadialGradient(px - rx * 0.3, py - ry * 0.35, 1, px, py, rx * 1.1);
+      gr.addColorStop(0, `rgb(${(200 * v) | 0},${(194 * v) | 0},${(236 * v) | 0})`); gr.addColorStop(1, `rgb(${(120 * v) | 0},${(112 * v) | 0},${(170 * v) | 0})`);
+      g.fillStyle = gr; g.beginPath(); g.ellipse(px, py, rx, ry, rot, 0, TAU); g.fill();
+      const ag = a.createRadialGradient(px, py, 1, px, py, rx);
+      const k = Math.round(255 * keepV), k2 = Math.round(255 * keepV * 0.7);
+      ag.addColorStop(0, `rgb(${k},${k},${k})`); ag.addColorStop(0.85, `rgb(${k2},${k2},${k2})`); ag.addColorStop(1, `rgb(${k2},${k2},${k2})`);
+      a.fillStyle = ag; a.beginPath(); a.ellipse(px, py, rx * 0.97, ry * 0.97, rot, 0, TAU); a.fill();
+    }
+  }
+  for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(60,170,150,${0.15 + rnd() * 0.25})`; g.beginPath(); g.arc(rnd() * S, rnd() * S, 1 + rnd() * 2, 0, TAU); g.fill(); }
+  const dc = g.getImageData(0, 0, S, S).data, da = a.getImageData(0, 0, S, S).data, out = new Uint8Array(S * S * 4);
+  for (let i = 0; i < S * S; i++) { out[i * 4] = dc[i * 4]; out[i * 4 + 1] = dc[i * 4 + 1]; out[i * 4 + 2] = dc[i * 4 + 2]; out[i * 4 + 3] = da[i * 4]; }
+  const t = new THREE.DataTexture(out, S, S, THREE.RGBAFormat);
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+  return t;
+}
+
+// ---------------------------------------------------------------------------
 // Afstand tot polylijn
 // ---------------------------------------------------------------------------
 function distSeg(px, pz, ax, az, bx, bz) {
@@ -706,38 +757,55 @@ export function buildVillage(scene, env, { createCharacter } = {}) {
   }
 
   // =========================================================================
-  // Grond
+  // Grond — hoofdvlak (dekkend) + zuidrand (z -6 … +6) die met vertex-alpha onregelmatig vervaagt
+  // in de bosgrond van world.js (geen harde rand, geen naad). De wereldgrond ligt daar op y 0, wij op +1.2 cm.
   // =========================================================================
+  const FRINGE_Z = 6;
+  /** 0 = onzichtbaar (bosgrond zichtbaar) … 1 = dorpsgrond. Altijd 0 op de dorpsrand z = -6. */
+  const groundAlpha = (x, z) => {
+    const base = (z + 5.4 - 1.6 * vnoise(x * 0.21 + 3, 1.7)) / 6.2 + 0.4 * (vnoise(x * 0.45 - 2, z * 0.45 + 5) - 0.5);
+    return smooth(base) * smooth((z + 6) / 0.9);
+  };
   {
-    const GX0 = -63, GX1 = 63, GZ0 = REGION.z0, GZ1 = 98, gw = GX1 - GX0, gd = GZ1 - GZ0;
-    const gg = new THREE.PlaneGeometry(gw, gd, gw, gd);
-    gg.rotateX(-Math.PI / 2); gg.translate((GX0 + GX1) / 2, 0, (GZ0 + GZ1) / 2);
-    const P = gg.attributes.position, UV = gg.attributes.uv, n = P.count;
-    const col = new Float32Array(n * 3);
-    const cA = C(0x252e6a), cB = C(0x30266c), cMoss = C(0x245a6c), cPath = C(0x5e4e90), cPl = C(0x4c4482), cPl2 = C(0x3a336a), cDark = C(0x18163c), cc = new THREE.Color(), c2 = new THREE.Color();
-    for (let i = 0; i < n; i++) {
-      const x = P.getX(i), z = P.getZ(i);
-      P.setY(i, groundH(x, z) + 0.012);
-      UV.setXY(i, x / 3, z / 3);
-      const nn = vnoise(x * 0.13, z * 0.13), n2 = vnoise(x * 0.5 + 7, z * 0.5 - 3);
-      cc.copy(cA).lerp(cB, nn); if (n2 > 0.55) cc.lerp(cMoss, (n2 - 0.55) * 1.7);
-      const ds = Math.hypot(x - SQ.x, z - SQ.z);
-      if (ds < 13.2) { c2.copy(cPl).lerp(cPl2, hash2(Math.floor(x * 1.2), Math.floor(z * 1.2)) * 0.8); cc.lerp(c2, smooth((13.2 - ds) / 1.4) * 0.92); }
-      let dp = 1e9; for (const p of allPaths) dp = Math.min(dp, distPoly(x, z, p));
-      cc.lerp(cPath, smooth((1.9 - dp) / 0.9) * (0.55 + 0.4 * n2));
-      for (const H of HOUSES) { const d = Math.hypot(x - H.x, z - H.z); if (d < H.r * 1.75) cc.lerp(cDark, smooth((H.r * 1.75 - d) / (H.r * 0.75)) * 0.5); }
-      cc.multiplyScalar(1.3);
-      col[i * 3] = cc.r; col[i * 3 + 1] = cc.g; col[i * 3 + 2] = cc.b;
-    }
-    gg.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    gg.computeVertexNormals();
     const gtex = makeGroundTexture();
-    const gm = new THREE.MeshStandardMaterial({ vertexColors: true, map: gtex, roughness: 0.96, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
-    const ground = new THREE.Mesh(gg, gm); ground.receiveShadow = true; ground.name = 'village_ground'; ground.matrixAutoUpdate = false;
-    root.add(ground); disposables.push(gg, gm, gtex);
+    const cA = C(0x252e6a), cB = C(0x30266c), cMoss = C(0x245a6c), cPath = C(0x5e4e90), cGrav = C(0x6a6290), cPl = C(0x4c4482), cPl2 = C(0x3a336a), cDark = C(0x18163c), cc = new THREE.Color(), c2 = new THREE.Color();
+    const mkGround = (GZ0, GZ1, fringe) => {
+      const GX0 = -63, GX1 = 63, gw = GX1 - GX0, gd = GZ1 - GZ0;
+      const gg = new THREE.PlaneGeometry(gw, gd, gw, gd);
+      gg.rotateX(-Math.PI / 2); gg.translate((GX0 + GX1) / 2, 0, (GZ0 + GZ1) / 2);
+      const P = gg.attributes.position, UV = gg.attributes.uv, n = P.count;
+      const col = new Float32Array(n * (fringe ? 4 : 3)), cs = fringe ? 4 : 3;
+      for (let i = 0; i < n; i++) {
+        const x = P.getX(i), z = P.getZ(i);
+        P.setY(i, groundH(x, z) + 0.012);
+        UV.setXY(i, x / 3, z / 3);
+        const nn = vnoise(x * 0.13, z * 0.13), n2 = vnoise(x * 0.5 + 7, z * 0.5 - 3);
+        cc.copy(cA).lerp(cB, nn); if (n2 > 0.55) cc.lerp(cMoss, (n2 - 0.55) * 1.7);
+        const ds = Math.hypot(x - SQ.x, z - SQ.z);
+        if (ds < 13.2) { c2.copy(cPl).lerp(cPl2, hash2(Math.floor(x * 1.2), Math.floor(z * 1.2)) * 0.8); cc.lerp(c2, smooth((13.2 - ds) / 1.4) * 0.92); }
+        let dp = 1e9; for (const p of allPaths) dp = Math.min(dp, distPoly(x, z, p));
+        c2.copy(cPath).lerp(cGrav, smooth(-z / 4));                      // dorpslaantje → grind richting de poort
+        cc.lerp(c2, smooth((1.9 - dp) / 0.9) * (0.55 + 0.4 * n2));
+        for (const H of HOUSES) { const d = Math.hypot(x - H.x, z - H.z); if (d < H.r * 1.75) cc.lerp(cDark, smooth((H.r * 1.75 - d) / (H.r * 0.75)) * 0.5); }
+        cc.multiplyScalar(1.3);
+        col[i * cs] = cc.r; col[i * cs + 1] = cc.g; col[i * cs + 2] = cc.b;
+        if (fringe) col[i * cs + 3] = groundAlpha(x, z);
+      }
+      gg.setAttribute('color', new THREE.BufferAttribute(col, cs));
+      gg.computeVertexNormals();
+      const gm = new THREE.MeshStandardMaterial({ vertexColors: true, map: gtex, roughness: 0.96, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
+        transparent: fringe, depthWrite: true });
+      const ground = new THREE.Mesh(gg, gm); ground.receiveShadow = true; ground.name = fringe ? 'village_ground_edge' : 'village_ground'; ground.matrixAutoUpdate = false;
+      if (fringe) ground.renderOrder = -1000;     // als eerste van de doorzichtige dingen (schrijft diepte)
+      root.add(ground); disposables.push(gg, gm);
+    };
+    mkGround(FRINGE_Z, 98, false);
+    mkGround(REGION.z0, FRINGE_Z, true);
+    disposables.push(gtex);
   }
   // stapstenen langs de paden (niet op het plein)
   for (const p of allPaths) {
+    if (p === allPaths[0]) continue;                       // poortlaantje: kasseien (zie 'Dorpspoort')
     for (let i = 0; i < p.length - 1; i++) {
       const [ax, az] = p[i], [bx, bz] = p[i + 1], L = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L;
       for (let s = 0.4; s < L; s += 0.9) {
@@ -1155,16 +1223,17 @@ export function buildVillage(scene, env, { createCharacter } = {}) {
   // wegwijzer + welkomstbord (tekst-atlas)
   const signGeos = [];
   const signTex = makeSignAtlas();
-  function signBoard(kind, w, h, m) {
-    const [u0, v0, u1, v1] = SIGN_UV[kind];
-    for (const back of kind === 'welcome' ? [false, true] : [false]) {
+  function signBoard(kind, w, h, m, backKind = kind === 'welcome' ? 'welcome' : null, pointer = kind !== 'welcome') {
+    for (const back of backKind ? [false, true] : [false]) {
+      const [u0, v0, u1, v1] = SIGN_UV[back ? backKind : kind];
       const g = new THREE.PlaneGeometry(w, h); const uv = g.attributes.uv;
-      for (let i = 0; i < uv.count; i++) { const u = uv.getX(i), v = uv.getY(i); uv.setXY(i, (back ? 1 - u : u) * (u1 - u0) + u0, 1 - ((1 - v) * (v1 - v0) + v0)); }
+      // (achterkant: het vlak is 180° gedraaid, dus u hoeft niet gespiegeld te worden — tekst leest van beide kanten goed)
+      for (let i = 0; i < uv.count; i++) { const u = uv.getX(i), v = uv.getY(i); uv.setXY(i, u * (u1 - u0) + u0, 1 - ((1 - v) * (v1 - v0) + v0)); }
       g.translate(0, 0, 0.045); if (back) g.rotateY(Math.PI);
       g.applyMatrix4(m); signGeos.push(g);
     }
     S.add(new THREE.BoxGeometry(w + 0.06, h + 0.06, 0.08), woodB, 0.02, { m });
-    if (kind !== 'welcome') S.add(new THREE.ConeGeometry(h * 0.62, 0.3, 3).rotateZ(-Math.PI / 2).scale(1, 1, 0.25).translate(w / 2 + 0.14, 0, 0), woodB, 0.02, { m });
+    if (pointer) S.add(new THREE.ConeGeometry(h * 0.62, 0.3, 3).rotateZ(-Math.PI / 2).scale(1, 1, 0.25).translate(w / 2 + 0.14, 0, 0), woodB, 0.02, { m });
   }
   {
     // welkomstbord aan de zuidrand
@@ -1186,6 +1255,113 @@ export function buildVillage(scene, env, { createCharacter } = {}) {
     S.add(new THREE.CylinderGeometry(0.07, 0.09, 1.9, 6).translate(0, 0.95, 0), woodB, 0.02, { m: mat4(bx, 0, bz, 0) });
     signBoard('bakkerij', 1.1, 0.3, mat4(bx, 1.6, bz, H4.door));
     solidCyl('bakerySign', bx, bz, 0.12, 1.9);
+  }
+  // =========================================================================
+  // Dorpsuitgang: twee stevige paddenstoel-poortpalen met een warm lantaarntje, vlaggetjes-slingers met
+  // lampjes langs het hekje, en een gekasseid laantje met stoeprandjes dat bij de uitgang uiteenvalt in grind.
+  // (De grote bospoort-boog staat verderop in world.js, waar de reuzenvogel uit het filmpje er hoog overheen
+  // vliegt; hier blijft alles < 3.1 m.) Botsvormen ≥ 8 m van het intro-punt.
+  // =========================================================================
+  {
+    const GZ = GATE.z, SX = GATE.stemX;
+    const stemFn = (p, n, c) => {
+      const a = Math.atan2(n.x, n.z), fib = 0.5 + 0.5 * Math.sin(a * 11 + p.y * 1.3);
+      c.set(0xf4ecff).lerp(C(0xcfc0ea), 0.25 * fib + 0.2 * vnoise(p.x * 2.2 + p.y * 0.6, p.z * 2.2 + p.y * 1.4));
+      c.lerp(C(0x3a9aa0), 0.55 * smooth((0.5 - p.y) / 0.5) * (0.6 + 0.4 * vnoise(p.x * 3, p.z * 3)));
+      return 0.05 + 0.05 * smooth((p.y - 1.2) / 1.2);
+    };
+    const capCol = [0xe0323f, 0x8a4cff];
+    [-1, 1].forEach((sd, i) => {
+      const x0 = sd * SX, top = V(x0 - sd * 0.12, 2.3, GZ);
+      const { g } = taperTube([V(x0, -0.15, GZ), V(x0 + sd * 0.05, 1.0, GZ + 0.03), top], (t) => 0.32 + 0.12 * (1 - t) + 0.12 * smooth((0.15 - t) / 0.15), 10, 12);
+      S.add(g, stemFn);
+      for (let k = 0; k < 4; k++) S.add(new THREE.ConeGeometry(0.15, 0.75, 6).rotateZ(Math.PI / 2 + 0.4).translate(-0.38, 0.06, 0), stemFn, 0, { m: mat4(x0, 0, GZ, k / 4 * TAU + i + Math.PI) });
+      S.add(new THREE.CylinderGeometry(0.4, 0.5, 0.2, 12, 1, true).translate(0, 1.55, 0), (p, n, c) => { c.set(0xfff3fa); return 0.1; }, 0, { m: mat4(x0 - sd * 0.06, 0, GZ), ds: true });
+      // hoedje met stippen (rood links, violet rechts — net als het welkomstbord)
+      const R0 = 1.05, cm = mat4(top.x, 2.36, GZ, i * 0.9, 1, 0, sd * 0.1), col = C(capCol[i]), colLo = col.clone().multiplyScalar(0.6);
+      S.add(new THREE.SphereGeometry(R0, 16, 6, 0, TAU, 0, Math.PI / 2).scale(1, 0.58, 1), (p, n, c) => { c.copy(colLo).lerp(col, smooth(p.y / 0.2)); return 0.2; }, 0, { m: cm });
+      S.add(new THREE.CircleGeometry(R0 * 0.98, 16).rotateX(Math.PI / 2), (p, n, c) => { const a = Math.atan2(p.x, p.z); c.set(0xffd6ec).lerp(C(0xc07ab0), (Math.sin(a * 24) * 0.5 + 0.5) * 0.5); return 0.4; }, 0, { m: cm });
+      const sr = mulberry(77 + i);
+      for (let k = 0; k < 7; k++) {
+        const th = sr() * TAU, ph = 0.2 + sr() * 1.1, sz = 0.11 + sr() * 0.08;
+        const nrm = V(Math.sin(ph) * Math.cos(th) / R0, Math.cos(ph) / (0.58 * R0), Math.sin(ph) * Math.sin(th) / R0).normalize();
+        S.add(new THREE.SphereGeometry(1, 7, 3), (p, n, c) => { c.set(0xfff6fb); return 0.3; }, 0,
+          { m: cm.clone().multiply(new THREE.Matrix4().compose(V(R0 * Math.sin(ph) * Math.cos(th), 0.58 * R0 * Math.cos(ph), R0 * Math.sin(ph) * Math.sin(th)), new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), nrm), V(sz, sz * 0.3, sz))) });
+      }
+      // warm lantaarntje aan een haakje, naar het laantje toe
+      const lx = x0 - sd * 0.62, ly = 1.62;
+      S.add(new THREE.CylinderGeometry(0.012, 0.012, 0.58, 3).translate(0, 2.08, 0), 0x2a2036, 0.02, { m: mat4(lx, 0, GZ) });
+      S.add(new THREE.CylinderGeometry(0.12, 0.09, 0.27, 6).translate(0, ly, 0), 0xffd06a, 2.0, { m: mat4(lx, 0, GZ) });
+      S.add(new THREE.ConeGeometry(0.17, 0.12, 6).translate(0, ly + 0.19, 0), 0x2a2036, 0.02, { m: mat4(lx, 0, GZ) });
+      S.add(new THREE.ConeGeometry(0.09, 0.07, 6).rotateX(Math.PI).translate(0, ly - 0.17, 0), 0x2a2036, 0.02, { m: mat4(lx, 0, GZ) });
+      halo(V(lx, ly, GZ), 0xffc060, 2.0, 0.6);
+      halo(V(x0, 0.4, GZ), 0xffb070, 3.2, 0.12, false);
+      // gloeiende baby-paddenstoeltjes aan de voet
+      for (let k = 0; k < 3; k++) {
+        const a = sd * Math.PI / 2 + (k - 1) * 0.9, rr = 0.75 + (k % 2) * 0.25, x = x0 + Math.sin(a) * rr, z = GZ + Math.cos(a) * rr;
+        const h = 0.14 + (k % 3) * 0.07, cc = [0xffb060, 0xff8ad0, 0xffd06a][k];
+        S.add(new THREE.CylinderGeometry(0.03, 0.045, h, 5).translate(0, h / 2, 0), 0xf2e8ff, 0.2, { m: mat4(x, 0, z) });
+        S.add(new THREE.SphereGeometry(0.08 + k * 0.02, 8, 3, 0, TAU, 0, Math.PI / 2).scale(1, 0.65, 1).translate(0, h, 0), cc, 1.4, { m: mat4(x, 0, z) });
+        halo(V(x, h + 0.06, z), cc, 0.8, 0.5);
+      }
+      solidCyl('gatePost', x0, GZ, 0.5, 2.6);
+    });
+    // vlaggetjes-slingers met lampjes: van de poortpalen langs het hekje
+    const FLAG = [0xff4fb8, 0x3ff0d0, 0xffc23a, 0x8a5cff, 0xff7a3a, 0x5fd8ff];
+    const garland = (a, b, sag, nFlags, phase = 0) => {
+      const pts = []; for (let k = 0; k <= 16; k++) { const t = k / 16; pts.push(a.clone().lerp(b, t).add(V(0, -sag * 4 * t * (1 - t), 0))); }
+      const cv = new THREE.CatmullRomCurve3(pts);
+      S.add(new THREE.TubeGeometry(cv, 20, 0.013, 3, false), 0xe8dcc8, 0.05);
+      for (let k = 0; k < nFlags; k++) {
+        const t = (k + 0.5) / nFlags, p = cv.getPointAt(t), tg = cv.getTangentAt(t), yaw = Math.atan2(tg.x, tg.z) + Math.PI / 2;
+        const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.13, 0, 0, 0.13, 0, -0.3, 0], 3)); fg.computeVertexNormals();
+        S.add(fg, FLAG[(k + phase) % FLAG.length], 0.28, { m: mat4(p.x, p.y - 0.01, p.z, yaw, 1, 0, 0.06 * Math.sin(k * 1.7)), ds: true });
+        if (k % 2 === 1) {
+          const bc = [0xfff0b0, 0xffc8f0, 0xffd890][(k >> 1) % 3];
+          S.add(new THREE.SphereGeometry(0.045, 6, 4), bc, 2.4, { m: mat4(p.x, p.y - 0.05, p.z) });
+          halo(V(p.x, p.y - 0.05, p.z), bc, 0.7, 0.7);
+        }
+      }
+    };
+    for (const sd of [-1, 1]) {
+      garland(V(sd * (SX + 0.55), 2.15, GZ), V(sd * 8.85, 1.02, -5.78), 0.3, 6, 1);
+      garland(V(sd * 8.85, 1.02, -5.78), V(sd * 11.05, 1.02, -5.4), 0.25, 6, 4);
+    }
+    // gekasseid laantje: van het plein tot net voorbij de poort; stenen laten één voor één los richting het bos
+    {
+      const Z0 = -9.2, Z1 = 0.9, HWL = 2.25, nu = 18, nz = 44;
+      const lg = new THREE.PlaneGeometry(1, 1, nu, nz); lg.rotateX(-Math.PI / 2);
+      const P = lg.attributes.position, UV = lg.attributes.uv, n = P.count;
+      const col = new Float32Array(n * 3), keep = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const u = P.getX(i) * 2 * (HWL + 0.25), z = Z0 + (P.getZ(i) + 0.5) * (Z1 - Z0), x = laneX(z) + u;
+        P.setXYZ(i, x, 0.015, z); UV.setXY(i, x / 1.5, z / 1.5);
+        const along = smooth((z + 8.6 + 2.2 * (vnoise(u * 0.9 + 4, z * 0.7) - 0.5)) / 6.2);
+        const side = smooth((HWL - Math.abs(u) - (1 - along) * 0.9 * vnoise(u * 1.3, z * 1.1 + 9)) / 0.45);
+        keep[i] = clamp(along * side * 1.04, 0, 1);
+        const k = (0.4 + 0.18 * vnoise(x * 0.35 + 3, z * 0.35)) * (0.85 + 0.15 * along);
+        col[i * 3] = k * 0.92; col[i * 3 + 1] = k * (0.86 + 0.06 * (1 - along)); col[i * 3 + 2] = k;
+      }
+      lg.setAttribute('color', new THREE.BufferAttribute(col, 3)); lg.setAttribute('aKeep', new THREE.BufferAttribute(keep, 1));
+      lg.computeVertexNormals();
+      const ltex = makeLaneTexture();
+      const lm = new THREE.MeshStandardMaterial({ map: ltex, vertexColors: true, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -3 });
+      lm.onBeforeCompile = (sh) => {
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aKeep;\nvarying float vKeep;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvKeep = aKeep;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vKeep;')
+          .replace('#include <map_fragment>', '#include <map_fragment>\nif (diffuseColor.a < 1.0 - vKeep) discard;\ndiffuseColor.a = 1.0;');
+      };
+      lm.customProgramCacheKey = () => 'village_lane';
+      const lane = new THREE.Mesh(lg, lm); lane.receiveShadow = true; lane.name = 'village_lane'; lane.matrixAutoUpdate = false;
+      root.add(lane); disposables.push(lg, lm, ltex);
+      // stoeprandjes langs het laantje (laag, overstapbaar)
+      for (const sd of [-1, 1]) for (let z = 0.2; z > -6.9; z -= 0.5) {
+        if (z < -5.6 && hash2(z * 7, sd) < 0.35) continue;
+        const x = laneX(z) + sd * (HWL + 0.12);
+        S.add(new THREE.DodecahedronGeometry(0.2, 0).scale(1.25, 0.5, 0.95), stoneFn(0x7a72a8), 0, { m: mat4(x, 0.035, z, hash2(z, sd) * 0.6 - 0.3 + Math.PI / 2), cat: 'flat' });
+      }
+    }
   }
   {
     const sg = mergeGeometries(signGeos, false); signGeos.forEach((g) => g.dispose());
@@ -1419,13 +1595,55 @@ export function buildVillage(scene, env, { createCharacter } = {}) {
   });
 
   // =========================================================================
+  // Zuidrand bij de poort: rustiek hekje vanaf de paddenstoelstelen, haag van struiken, bloemen en
+  // paddenstoelen die naar buiten toe dichter en wilder wordt en overgaat in de bosrand (geen harde lijn).
+  // Alles met botsvorm blijft ≥ 8 m van het intro-punt; doorlopen kan alleen door de poort (hekje is laag:
+  // overspringen mag).
+  // =========================================================================
+  {
+    const GZ = GATE.z, hr = mulberry(4711);
+    for (const sd of [-1, 1]) {
+      fenceLine(sd * 6.72, -6.12, sd * 8.85, -5.78);
+      fenceLine(sd * 8.85, -5.78, sd * 11.05, -5.4);
+      // haag: struiken net binnen (noord) en buiten (zuid) het hekje, naar buiten toe groter
+      const HEDGE = [[7.4, -5.05, 1.0, 0], [8.7, -5.05, 1.15, 1], [10.0, -4.75, 1.25, 0], [11.2, -4.65, 1.45, 1], [12.25, -5.25, 1.7, 0], [13.2, -4.6, 1.6, 1],
+        [9.6, -6.55, 1.1, 1], [11.9, -6.25, 1.5, 0], [7.6, -6.75, 0.9, 0]];
+      HEDGE.forEach(([hx, hz, bs, v], k) => {
+        const x = sd * hx + (sd < 0 ? 0.15 : 0), z = hz + (sd < 0 ? -0.1 : 0.05);
+        place('bush' + v, () => safeEnv(() => env.createBush({ size: 1.4, color: [0x3aff7a, 0x3ad8ff, 0xb07aff][v], seed: 90 + v })), mat4(x, groundH(x, z), z, k * 1.9 + sd, bs), true, 0.6);
+        solidCyl('hedgeBush', x, z, 0.45 * bs, 1.0 * bs);
+      });
+      // bloemen en paddenstoelen in de haag (naar buiten toe groter)
+      const FL = [[7.7, -4.35, 0.85, 0], [12.7, -3.6, 1.25, 1], [10.6, -6.9, 1.1, 2]];
+      FL.forEach(([fx, fz, fs, v]) => {
+        const x = sd * fx, z = fz;
+        place('flower' + v, () => safeEnv(() => env.createFlower({ size: 2.6, color: flowerC[v], seed: 70 + v })), mat4(x, groundH(x, z), z, fx + sd, fs), true, 0.8);
+        solidCyl('hedgeFlower', x, z, 0.12 * fs + 0.05, 2.4 * fs);
+      });
+      for (const [mx, mz, ms, v] of [[11.6, -3.4, 0.62, sd > 0 ? 1 : 3], [13.9, -6.2, 0.95, sd > 0 ? 2 : 0]]) {
+        const x = sd * mx, z = mz;
+        const e = place('mush' + v, () => safeEnv(mushV[v]), mat4(x, groundH(x, z), z, mx * sd, ms), true, 0.8);
+        solidCyl('hedgeMushroom', x, z, Math.max(0.06, (e.ud.capRadius ?? 2.2) * 0.22) * 1.3 * ms + 0.08, (e.ud.height ?? 4) * ms);
+      }
+      // varens (doorloopbaar): dun bij het laantje, dicht bij de haag
+      for (let k = 0; k < 16; k++) {
+        const x = sd * (3.9 + hr() * 9.2), z = -5.9 + hr() * 7.5;
+        const dens = smooth((-z + 2.5) / 7) * smooth((Math.abs(x) - 3.6) / 2.5);
+        if (hr() > dens || Math.hypot(x, z) < 5.2) continue;
+        place('fern' + (k % 2), () => safeEnv(() => env.createFern({ size: 1.7, color: [0x2a1f7a, 0x1f4a6a][k % 2], seed: 80 + (k % 2) })), mat4(x, groundH(x, z), z, hr() * TAU, 0.55 + hr() * 0.6 * dens), false, 0.5);
+      }
+    }
+    KEEP.push([0, GZ, 7]);
+  }
+
+  // =========================================================================
   // Rand: dicht oerwoud van reuzenbomen, paddenstoelen, varens en rotsen + onzichtbare muren
   // =========================================================================
   {
     const ring = [];
     for (let z = -4; z <= 92; z += 4.2) { ring.push([-56.5 + R(-1, 1), z + R(-1, 1)]); ring.push([56.5 + R(-1, 1), z + R(-1, 1)]); }
     for (let x = -54; x <= 54; x += 4.2) ring.push([x + R(-1, 1), 91.5 + R(-1, 1)]);
-    for (let x = 15; x <= 54; x += 4.2) { ring.push([x + R(-1, 1), -4.5 + R(-0.5, 0.5)]); ring.push([-x + R(-1, 1), -4.5 + R(-0.5, 0.5)]); }
+    for (let x = 15.5; x <= 54; x += 4.2) { ring.push([x + R(-1, 1), -4.3 + R(-0.9, 0.9)]); ring.push([-x + R(-1, 1), -4.3 + R(-0.9, 0.9)]); }
     ring.forEach(([x, z], i) => {
       const y = groundH(x, z), k = i % 5;
       if (k === 0 || k === 3) {
@@ -1469,9 +1687,9 @@ export function buildVillage(scene, env, { createCharacter } = {}) {
       gb.push(paint(g, (p, n, c) => { const u = p.y / 0.42; c.set(0x24506a).lerp(C(0x5fe8d0), u); return u * u * 0.9; }, 0));
     }
     const geo = mergeGeometries(gb, false); gb.forEach((g) => g.dispose());
-    const N = 900, im = new THREE.InstancedMesh(geo, mats.ds, N);
+    const N = 1080, im = new THREE.InstancedMesh(geo, mats.ds, N);
     let c = 0; const tint = new THREE.Color();
-    for (let tries = 0; c < N && tries < N * 20; tries++) {
+    for (let tries = 0; c < 900 && tries < 900 * 20; tries++) {
       const x = R(-54, 54), z = R(-3, 90);
       if (Math.hypot(x - SQ.x, z - SQ.z) < 12.6) continue;
       let ok = true; for (const H of HOUSES) if (Math.hypot(x - H.x, z - H.z) < H.r * 1.1) { ok = false; break; }
@@ -1480,6 +1698,16 @@ export function buildVillage(scene, env, { createCharacter } = {}) {
       if (Math.hypot(x - POND.x, z - POND.z) < POND_R + 0.3) continue;
       im.setMatrixAt(c, mat4(x, groundH(x, z), z, R(0, TAU), R(0.7, 1.6)));
       im.setColorAt(c, tint.setHSL(0.5 + R(-0.12, 0.15), 0.6, R(0.45, 0.75)));
+      c++;
+    }
+    // extra gras richting de poort: wordt naar het zuiden (bos) toe dichter; laantje blijft vrij
+    const gr2 = mulberry(5150);
+    for (let tries = 0; c < N && tries < 2400; tries++) {
+      const x = (gr2() * 2 - 1) * 14, z = -6 + gr2() * 10;
+      const dens = smooth((-z + 3) / 8) * smooth((Math.abs(x - laneX(z)) - 2.6) / 1.5);
+      if (gr2() > dens * 0.9) continue;
+      im.setMatrixAt(c, mat4(x, groundH(x, z), z, gr2() * TAU, 0.7 + gr2() * 0.8));
+      im.setColorAt(c, tint.setHSL(0.55 + (gr2() - 0.5) * 0.25, 0.6, 0.45 + gr2() * 0.3));
       c++;
     }
     im.count = c; im.castShadow = false; im.receiveShadow = true; im.computeBoundingSphere(); im.name = 'village_grass';
@@ -1492,7 +1720,7 @@ export function buildVillage(scene, env, { createCharacter } = {}) {
       mb.push(paint(new THREE.SphereGeometry(0.045 + k * 0.01, 6, 2, 0, TAU, 0, Math.PI / 2).scale(1, 0.7, 1).translate(ox, h, oz), 0xffffff, 1.1));
     }
     const mg = mergeGeometries(mb, false); mb.forEach((g) => g.dispose());
-    const M = 260, mm = new THREE.InstancedMesh(mg, mats.fs, M);
+    const M = 260, mm = new THREE.InstancedMesh(mg, mats.fs, M + 70);
     let m = 0;
     for (const H of HOUSES) for (let k = 0; k < 7 && m < M; k++) {
       const a = R(0, TAU); if (H.enter && Math.abs(angDiff(a, H.door)) < 0.6) continue;
@@ -1506,6 +1734,13 @@ export function buildVillage(scene, env, { createCharacter } = {}) {
       const x = x0 + nx * sd * R(1.5, 2.2), z = z0 + nz * sd * R(1.5, 2.2);
       if (Math.hypot(x - SQ.x, z - SQ.z) < 12 || Math.abs(x) > 54) continue;
       mm.setMatrixAt(m, mat4(x, groundH(x, z), z, R(0, TAU), R(0.8, 1.8))); mm.setColorAt(m++, tint.set(MUSH[m % 6]).lerp(C(0xffffff), 0.2));
+    }
+    // mini-paddenstoeltjes langs de stoeprandjes en het hekje bij de poort (meer naar het bos toe)
+    const mr2 = mulberry(808);
+    for (let k = 0; k < 70 && m < M + 70; k++) {
+      const sd = mr2() < 0.5 ? -1 : 1, z = -6.4 + Math.pow(mr2(), 1.6) * 6.5, along = mr2() < 0.55;
+      const x = along ? laneX(z) + sd * (2.65 + mr2() * 0.6) : sd * (6.8 + mr2() * 5.5), zz = along ? z : -5.2 - mr2() * 1.5;
+      mm.setMatrixAt(m, mat4(x, groundH(x, zz), zz, mr2() * TAU, 0.7 + mr2() * 0.9)); mm.setColorAt(m++, tint.set(MUSH[k % 6]).lerp(C(0xffffff), 0.25));
     }
     mm.count = m; mm.castShadow = false; mm.receiveShadow = true; mm.computeBoundingSphere(); mm.name = 'village_minimush';
     root.add(mm); extraInst.push(mm); disposables.push(mg);

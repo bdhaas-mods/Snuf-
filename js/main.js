@@ -622,17 +622,7 @@ const _dir = new THREE.Vector3();
 function placeCamera(dt, snap) {
   const p = game.player, c = game.camera;
   const sn = game.sniff;
-  if (sn && sn.anim >= 0 && sn.stand) {
-    // snuif-scène: close-up van opzij, laag bij het tafeltje
-    const T = sn.anim, push = Math.min(1, T / 1.8);
-    const want = tmpV2.copy(sn.stand).addScaledVector(sn.side, 1.55 - push * 0.45).add(tmpV.set(0, 0.95 - push * 0.2, 0));
-    want.x += (sn.spot.x - sn.stand.x) * 0.3; want.z += (sn.spot.z - sn.stand.z) * 0.3;
-    cam.pos.lerp(want, 1 - Math.exp(-dt * 6));
-    cam.look.lerp(tmpV.set((sn.stand.x + sn.spot.x) / 2, 0.75, (sn.stand.z + sn.spot.z) / 2), 1 - Math.exp(-dt * 8));
-    c.position.copy(cam.pos);
-    if (game.shake > 0) { c.position.x += (Math.random() - 0.5) * game.shake * 0.4; c.position.y += (Math.random() - 0.5) * game.shake * 0.4; }
-    c.lookAt(cam.look); return;
-  }
+  if (sn && sn.anim >= 0 && sn.stand) { sniffCamera(dt); return; }
   // focus-hoogte: op de grond volgen, in de lucht pas als Snuf boven/onder een band komt (rustig bij springen)
   const want = p.grounded || p.talkingTo || state !== 'play' ? p.pos.y : clamp(cam.focusY, p.pos.y - 1.5, p.pos.y);
   cam.focusY = snap ? p.pos.y : damp(cam.focusY, want, p.grounded ? 7 : 5, dt);
@@ -871,7 +861,9 @@ function updatePlayer(dt) {
   p.ch.root.position.copy(p.pos);
   p.ch.root.rotation.y = p.yaw;
   p.ch.root.visible = p.inv > 0 ? Math.sin(performance.now() / 50) > -0.4 : true;
-  p.ch.update(dt, { speed: hs, grounded: p.grounded, vy: p.vel.y, flip: p.flip, talking: talking && p.talkingTo?.snufSpeaks, hurt: p.hurt, wave: false, carried: false, celebrate: state === 'win' });
+  const scn = g.sniff && g.sniff.anim >= 0 ? g.sniff : null;
+  if (scn && scn.rootPos) { p.ch.root.position.copy(scn.rootPos); p.ch.root.rotation.y = scn.curYaw; }   // scène: wortel van vorig frame (wereld-doelen voor de wanten)
+  p.ch.update(dt, { speed: scn ? scn.walk : hs, grounded: scn ? true : p.grounded, vy: p.vel.y, flip: p.flip, talking: talking && p.talkingTo?.snufSpeaks, hurt: p.hurt, wave: false, carried: false, celebrate: state === 'win', pose: scn ? scn.pose : null });
 }
 
 function loseHeart(dir, fell) {
@@ -1039,7 +1031,8 @@ function updatePortals(dt) {
 // ---------- Het snuif-tafeltje (18+) ----------
 // In huisje H5 staat een laag tafeltje met een lijntje wit poeder. Snuf snuift het op ('SNUIF!')
 // en belandt in een magische trip: kleuren draaien, alles glinstert en hij rent en springt veel sneller.
-const TRIP_TIME = 40, DOWN_TIME = 20, SNIFF_RESPAWN = 45, SCENE_TIME = 4.2;
+const TRIP_TIME = 40, DOWN_TIME = 20, SNIFF_RESPAWN = 45, SCENE_TIME = 6.5;
+const LINE_HALF = 0.17, LINE_Y = 0.424, LINE_Z = 0.19, NOTE_LEN = 0.14, STAND_D = 0.64;
 function setupSniff(g) {
   const ints = g.level.interiors || [];
   const box = ints.find(b => b.id === 'H5') || ints[ints.length - 1];
@@ -1063,66 +1056,376 @@ function setupSniff(g) {
   const top = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.06, 20), wood); top.position.y = 0.38; grp.add(top);
   const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 0.36, 10), wood); leg.position.y = 0.18; grp.add(leg);
   const tray = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.012, 0.2), new THREE.MeshStandardMaterial({ color: 0x1a1a24, roughness: 0.15, metalness: 0.6 }));
-  tray.position.y = 0.417; grp.add(tray);
-  const line = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.012, 0.025), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.25, roughness: 1 }));
-  line.position.y = 0.428; grp.add(line);
-  // gerold briefje ernaast
-  const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.12, 8), new THREE.MeshStandardMaterial({ color: 0x8fbf7a }));
-  roll.rotation.z = Math.PI / 2; roll.position.set(0.12, 0.43, 0.08); grp.add(roll);
+  tray.position.set(0, 0.417, LINE_Z); grp.add(tray);
+  // lijntje = platgedrukte rups poeder; geometrie loopt van x=0 tot x=1 (zodat hij vanaf de briefjes-punt kan krimpen)
+  const lineGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 10, 1).rotateZ(Math.PI / 2).translate(0.5, 0, 0);
+  const line = new THREE.Mesh(lineGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.3, roughness: 1 }));
+  line.position.set(-LINE_HALF, LINE_Y, LINE_Z); line.scale.set(LINE_HALF * 2, 0.016, 0.028); grp.add(line);
+  // gerold briefje ernaast (rekwisiet op tafel) + een los exemplaar in de wereld voor de scène
+  const noteMat = new THREE.MeshStandardMaterial({ map: noteTexture(), roughness: 0.75, side: THREE.DoubleSide });
+  const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.12, 10, 1, true), noteMat);
+  roll.rotation.z = Math.PI / 2; roll.position.set(0.12, 0.437, -0.02); grp.add(roll);
   grp.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
   g.scene.add(grp);
+  const note = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 12, 1, true), noteMat);
+  note.visible = false; note.castShadow = true; g.scene.add(note);
   g.level.colliders.push({ type: 'cyl', x: spot.x, z: spot.z, r: 0.42, y0: 0, y1: 0.41, tag: 'sniffTable' });
-  g.sniff = { grp, line, spot, ready: true, respawn: 0, anim: -1 };
+  g.sniff = { grp, line, roll, note, puffs: makePuffs(g.scene), spot, room: box, ready: true, respawn: 0, anim: -1, pose: null, walk: 0 };
   g.trip = 0;
+}
+// bankbiljet-textuur (groen, randje, ovaal, '50')
+function noteTexture() {
+  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64; const x = cv.getContext('2d');
+  const gr = x.createLinearGradient(0, 0, 128, 0); gr.addColorStop(0, '#5f9a52'); gr.addColorStop(0.5, '#9fd08a'); gr.addColorStop(1, '#5f9a52');
+  x.fillStyle = gr; x.fillRect(0, 0, 128, 64);
+  x.strokeStyle = '#2f5a2a'; x.lineWidth = 4; x.strokeRect(3, 3, 122, 58);
+  x.fillStyle = '#d9f0c0'; x.beginPath(); x.ellipse(40, 32, 16, 20, 0, 0, Math.PI * 2); x.fill();
+  x.fillStyle = '#2f5a2a'; x.font = 'bold 26px sans-serif'; x.fillText('50', 70, 42);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+// kleine poeder-wolkjes (1 draw call, alleen zichtbaar als er deeltjes leven)
+function makePuffs(scene) {
+  const N = 90, pos = new Float32Array(N * 3), colA = new Float32Array(N * 3), vel = new Float32Array(N * 3), life = new Float32Array(N), max = new Float32Array(N);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(colA, 3));
+  const cv = document.createElement('canvas'); cv.width = cv.height = 32; const x = cv.getContext('2d');
+  const rg = x.createRadialGradient(16, 16, 0, 16, 16, 16); rg.addColorStop(0, '#fff'); rg.addColorStop(0.5, 'rgba(255,255,255,0.6)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = rg; x.fillRect(0, 0, 32, 32);
+  const mat = new THREE.PointsMaterial({ size: 0.022, map: new THREE.CanvasTexture(cv), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; pts.visible = false; pts.renderOrder = 7; scene.add(pts);
+  let next = 0, alive = 0;
+  return {
+    emit(p, vx, vy, vz, l) {
+      const i = next; next = (next + 1) % N;
+      pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z; vel[i * 3] = vx; vel[i * 3 + 1] = vy; vel[i * 3 + 2] = vz;
+      life[i] = max[i] = l; pts.visible = true; alive = 1;
+    },
+    update(dt) {
+      if (!alive) return;
+      let any = 0; const dr = Math.exp(-dt * 3);
+      for (let i = 0; i < N; i++) {
+        if (life[i] <= 0) { colA[i * 3] = colA[i * 3 + 1] = colA[i * 3 + 2] = 0; continue; }
+        life[i] -= dt; any = 1;
+        vel[i * 3] *= dr; vel[i * 3 + 1] = vel[i * 3 + 1] * dr + 0.15 * dt; vel[i * 3 + 2] *= dr;
+        pos[i * 3] += vel[i * 3] * dt; pos[i * 3 + 1] += vel[i * 3 + 1] * dt; pos[i * 3 + 2] += vel[i * 3 + 2] * dt;
+        const k = Math.max(0, life[i] / max[i]) * 0.9; colA[i * 3] = colA[i * 3 + 1] = colA[i * 3 + 2] = k;
+      }
+      geo.attributes.position.needsUpdate = geo.attributes.color.needsUpdate = true;
+      if (!any) { alive = 0; pts.visible = false; }
+    },
+  };
 }
 function sniffNear(g) {
   const s = g.sniff, p = g.player;
   return !!(s && s.ready && s.anim < 0 && !p.talkingTo && p.grounded && Math.hypot(p.pos.x - s.spot.x, p.pos.z - s.spot.z) < 1.6);
+}
+// is dit camerapunt vrij (binnen het ronde huisje, niet in een meubel)?
+function sniffCamFree(s, q) {
+  const r = s.room; if (r) {
+    const cx = r.center ? r.center.x : (r.min.x + r.max.x) / 2, cz = r.center ? r.center.z : (r.min.z + r.max.z) / 2;
+    const rad = r.radius ?? Math.min(r.max.x - r.min.x, r.max.z - r.min.z) / 2;
+    if (Math.hypot(q.x - cx, q.z - cz) > rad - 0.32) return false;
+    if (q.y > r.max.y - 0.25) return false;
+  }
+  for (const c of game.level.colliders) {
+    if (c.tag === 'villager' || c.tag === 'sniffTable') continue;
+    if (c.type === 'cyl') { if (q.y > c.y0 - 0.1 && q.y < c.y1 + 0.12 && Math.hypot(q.x - c.x, q.z - c.z) < c.r + 0.12) return false; }
+    else if (c.type === 'box') { if (q.x > c.min.x - 0.12 && q.x < c.max.x + 0.12 && q.z > c.min.z - 0.12 && q.z < c.max.z + 0.12 && q.y > c.min.y - 0.1 && q.y < c.max.y + 0.12) return false; }
+  }
+  return true;
+}
+// camera-shots van de scène (wereldposities) voor een gegeven opstelling
+function sniffShots(s, out) {
+  const C = s.spot, f = s.fwd, d = s.dirS;
+  const E = tmpV3.copy(C).addScaledVector(d, LINE_HALF).setY(LINE_Y); E.z += LINE_Z;
+  out.side.copy(s.stand).addScaledVector(d, 1.2).addScaledVector(f, 0.5).setY(0.86);
+  out.close.copy(C).addScaledVector(f, 0.42).addScaledVector(d, 0.12).setY(0.6);
+  out.front.copy(C).addScaledVector(f, 0.45).addScaledVector(d, 0.45).setY(0.86);
+  out.wide.copy(C).addScaledVector(f, 0.55).addScaledVector(d, 0.3).setY(0.92);
+  return out;
+}
+const tmpV3 = new THREE.Vector3(), _sA = new THREE.Vector3(), _sB = new THREE.Vector3(), _sN = new THREE.Vector3(), _sT = new THREE.Vector3(),
+  _sD = new THREE.Vector3(), _sUp = new THREE.Vector3(0, 1, 0), _sQ = new THREE.Quaternion(), _sQ2 = new THREE.Quaternion();
+const _shots = { side: new THREE.Vector3(), close: new THREE.Vector3(), front: new THREE.Vector3(), wide: new THREE.Vector3() };
+// opstelling kiezen: Snuf staat aan een lange kant van het lijntje (±z), snuift naar de ruimste kant (±x)
+function sniffSetup(s, p) {
+  let best = null, bestSc = 1e9;
+  for (const zs of [1]) for (const xs of [1, -1]) {      // het spiegeltje ligt aan de +z rand van het tafeltje
+    s.stand = new THREE.Vector3(s.spot.x, 0, s.spot.z + zs * STAND_D);
+    s.fwd = new THREE.Vector3(0, 0, -zs); s.dirS = new THREE.Vector3(xs, 0, 0);
+    sniffShots(s, _shots);
+    let sc = (Math.sign(p.pos.z - s.spot.z || 1) === zs ? 0 : 4);
+    for (const k of ['side', 'close', 'front', 'wide']) {
+      const q = _shots[k];
+      if (!sniffCamFree(s, q)) sc += k === 'close' ? 20 : 8;
+      // meubels vlak vóór de lens (tussen camera en Snuf) kosten punten
+      const vx = s.stand.x - q.x, vz = s.stand.z - q.z, vl = Math.hypot(vx, vz) || 1;
+      for (const c of game.level.colliders) {
+        if (c.tag === 'villager' || c.tag === 'sniffTable' || /_wall|_door/.test(c.tag || '')) continue;
+        const cx = c.type === 'cyl' ? c.x : c.min ? (c.min.x + c.max.x) / 2 : null, cz = c.type === 'cyl' ? c.z : c.min ? (c.min.z + c.max.z) / 2 : null;
+        if (cx === null || (c.type === 'cyl' ? c.y1 : c.max.y) < 0.3) continue;
+        const ax = cx - q.x, az = cz - q.z, al = Math.hypot(ax, az);
+        if (al < 1.8 && (ax * vx + az * vz) / (al * vl) > 0.6) sc += 3;
+      }
+    }
+    if (!sniffCamFree(s, tmpV.copy(s.stand).setY(0.6))) sc += 30;
+    if (window.__sniffDir) sc += xs === window.__sniffDir ? 0 : 1000;   // test-hook
+    if (sc < bestSc) { bestSc = sc; best = [zs, xs]; }
+  }
+  const [zs, xs] = best;
+  s.stand.set(s.spot.x, p.pos.y, s.spot.z + zs * STAND_D);
+  s.fwd.set(0, 0, -zs); s.dirS.set(xs, 0, 0);
+  s.yaw = Math.atan2(s.fwd.x, s.fwd.z);
+  // rechts van Snuf (+X van het karakter) in de wereld; welke hand houdt het briefje (de kant van de camera)
+  const rx = Math.cos(s.yaw), rz = -Math.sin(s.yaw);
+  s.nh = rx * s.dirS.x + rz * s.dirS.z > 0 ? -1 : 1;   // briefjes-hand aan de kant waar het snuiven begint (weg van de close-up camera)
+  s.side = s.dirS.clone();
+  s.physStand = s.stand.clone().addScaledVector(s.fwd, -0.16);   // waar de botsingen hem willen hebben
+  // staat hij aan de verkeerde kant van het tafeltje: eerst eromheen lopen
+  const rel = tmpV.subVectors(p.pos, s.spot);
+  s.via = rel.dot(s.fwd) > -0.25 ? new THREE.Vector3(s.spot.x + (rel.x >= 0 ? 0.95 : -0.95), p.pos.y, s.spot.z + 0.25) : null;
+}
+const sst = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+// scène-tijdlijn (s)
+const SN = { walk: 0.7, look: 1.7, bend: 2.3, snort: 3.55, snap: 3.8, sniffs: 4.5, wipe: 5.0, shake: 5.55 };
+function sniffPose(s, T, t) {
+  const P = s.pose || (s.pose = { w: 1, gL: [0, 0, 0, 0, 0, 0], gR: [0, 0, 0, 0, 0, 0], nL: [0, 0, 0], nR: [0, 0, 0] });
+  const nh = s.nh, gH = nh > 0 ? P.gR : P.gL, gO = nh > 0 ? P.gL : P.gR;   // gH = briefjes-hand, gO = andere hand
+  const nOff = nh > 0 ? P.nR : P.nL, oOff = nh > 0 ? P.nL : P.nR;
+  const set6 = (a, x, y, z, rx, ry, rz) => { a[0] = x; a[1] = y; a[2] = z; a[3] = rx; a[4] = ry; a[5] = rz; };
+  const mix6 = (a, k, x, y, z, rx, ry, rz) => { a[0] += (x - a[0]) * k; a[1] += (y - a[1]) * k; a[2] += (z - a[2]) * k; a[3] += (rx - a[3]) * k; a[4] += (ry - a[4]) * k; a[5] += (rz - a[5]) * k; };
+  P.w = Math.min(1, T / 0.25);
+  P.lx = 0; P.lz = 0; P.tw = 0; P.udy = 0; P.hrx = 0; P.hry = 0; P.hrz = 0; P.mo = 0; P.eye = 1; P.eyeS = 1; P.brow = 0; P.sy = 0;
+  P.nLw = P.nRw = 0;
+  // 1) rollen: briefje tussen de wanten (wanten wrijven tegen elkaar in), hoofd kijkt naar de handen
+  const rub = Math.sin(t * 17), w = nh;
+  set6(gH, w * 0.2, 0.74 + 0.02 * rub, 0.5 + 0.05 * rub, -0.6, 0, -w * 1.2);
+  set6(gO, -w * 0.2, 0.74 - 0.02 * rub, 0.5 - 0.05 * rub, -0.6, 0, w * 1.2);
+  P.hrx = 0.28; P.lx = 0.05; P.udy = -0.02;
+  // stiekem links/rechts kijken (ogen samengeknepen, wenkbrauwen omlaag)
+  const lk = sst(0.75, 0.95, T) * (1 - sst(1.45, 1.65, T));
+  const dir = sst(0.95, 1.2, T) * 2 - 1;                        // eerst links (-1) dan rechts (+1)
+  P.hry = lk * dir * -0.85; P.tw = lk * dir * -0.18; P.hrx -= lk * 0.3;
+  P.eye = 1 - 0.5 * lk; P.brow = -0.035 * lk; P.udy -= 0.04 * lk;
+  if (T < SN.walk) { P.hrx = 0.05; P.eye = 1; }
+  // 2) voorover buigen: briefjes-hand naar het neusgat, andere hand drukt het andere neusgat dicht
+  const kb = sst(SN.look, SN.bend - 0.1, T);
+  P.lx += (0.5 - P.lx) * kb; P.hrx += (0.03 - P.hrx) * kb; P.udy += (0 - P.udy) * kb; P.hry *= 1 - kb; P.tw *= 1 - kb;
+  P.eye += (0.75 - P.eye) * kb; P.brow += (-0.02 - P.brow) * kb;
+  P[nh > 0 ? 'nLw' : 'nRw'] = sst(SN.look + 0.15, SN.bend, T);
+  P.udy += kb * (s.ns - 1) * 0.15;                       // hoe dikker de neus, hoe hoger het hoofd (neusgat blijft boven de punt)
+  P.wR = P.wL = s.grip; P.wRw = P.wLw = 0; P[nh > 0 ? 'wRw' : 'wLw'] = kb;
+  oOff[0] = -nh * 0.15; oOff[1] = -0.06; oOff[2] = 0.03;
+  gH[3] += (-1.3 - gH[3]) * kb; gH[5] += (-nh * 1.6 - gH[5]) * kb;
+  gO[3] += (-1.0 - gO[3]) * kb; gO[5] += (nh * 1.9 - gO[5]) * kb;
+  // 3) SNUIF: hoofd glijdt mee (via de wortel), ogen dicht geknepen, lijf trilt
+  const ks = sst(SN.bend, SN.bend + 0.12, T) * (1 - sst(SN.snort - 0.05, SN.snort + 0.08, T));
+  P.eye += (0.12 - P.eye) * ks; P.mo += -0.35 * ks; P.brow += 0.03 * ks;
+  P.hrz += ks * Math.sin(t * 31) * 0.025; P.hry += ks * (s.u - 0.5) * -0.35 * nh;
+  // 4) hoofd naar achteren (boing!), ogen wijd open, armen schieten uit
+  const kp = sst(SN.snort - 0.04, SN.snort + 0.1, T);   // (elke volgende fase mengt over de vorige heen)
+  P.lx += (-0.3 - P.lx) * kp; P.hrx += (-0.5 - P.hrx) * kp; P.udy += (0.02 - P.udy) * kp; P.hrz *= 1 - kp;
+  P.eye += (1.15 - P.eye) * kp; P.eyeS += 0.4 * kp; P.brow += (0.07 - P.brow) * kp; P.mo += (0.7 - P.mo) * kp; P.hry *= 1 - kp;
+  P.nLw *= 1 - kp; P.nRw *= 1 - kp; P.wLw *= 1 - kp; P.wRw *= 1 - kp;
+  mix6(gH, kp, nh * 0.42, 1.0, 0.3, -1.5, 0, -nh * 1.2); mix6(gO, kp, -nh * 0.42, 1.0, 0.3, -1.5, 0, nh * 1.2);
+  // 5) snuf-snuf: korte schokjes omhoog, ogen knijpen mee
+  const kf = sst(SN.snap + 0.02, SN.snap + 0.22, T);
+  const sn1 = Math.exp(-Math.pow((T - 3.95) / 0.05, 2)), sn2 = Math.exp(-Math.pow((T - 4.22) / 0.05, 2));
+  const jerk = sn1 + sn2;
+  P.lx += (-0.06 - P.lx) * kf; P.hrx += (-0.12 - 0.22 * jerk - P.hrx) * kf; P.udy += (0 - P.udy) * kf;
+  P.eye += (1.0 - 0.8 * jerk - P.eye) * kf; P.eyeS += (1.1 - P.eyeS) * kf; P.mo += (-0.3 - P.mo) * kf; P.brow += (0.02 + 0.04 * jerk - P.brow) * kf;
+  mix6(gH, kf, nh * 0.3, 0.5, 0.2, -0.3, 0, -nh * 0.5); mix6(gO, kf, -nh * 0.3, 0.5, 0.2, -0.3, 0, nh * 0.5);
+  // 6) neus afvegen met de rug van de want (andere hand), hoofd draait weg
+  const kw = sst(SN.sniffs - 0.08, SN.sniffs + 0.08, T) * (1 - sst(SN.wipe - 0.06, SN.wipe + 0.06, T));
+  if (kw > 0) {
+    const u = sst(SN.sniffs + 0.02, SN.wipe - 0.06, T);
+    P[nh > 0 ? 'nLw' : 'nRw'] = kw;
+    oOff[0] = nh * (0.3 - 0.62 * u); oOff[1] = -0.16 + 0.03 * Math.sin(u * Math.PI); oOff[2] = 0.07 + 0.05 * Math.sin(u * Math.PI);
+    gO[3] += (-1.4 - gO[3]) * kw; gO[4] += (nh * 0.8 - gO[4]) * kw; gO[5] += (nh * 0.4 - gO[5]) * kw;
+    P.hry += kw * nh * (0.25 - 0.5 * u) * -1; P.hrz += kw * nh * 0.12; P.eye += (0.4 - P.eye) * kw; P.mo += (-0.4 - P.mo) * kw;
+  }
+  // 7) hoofd schudden als een natte hond
+  const kh = sst(SN.wipe, SN.wipe + 0.06, T) * (1 - sst(SN.shake - 0.05, SN.shake + 0.05, T));
+  if (kh > 0) {
+    const tau = T - SN.wipe, env = Math.sin(Math.min(1, tau / 0.55) * Math.PI);
+    P.hrz += kh * Math.sin(tau * 2 * Math.PI * 7) * 0.5 * env; P.hry += kh * Math.sin(tau * 2 * Math.PI * 7 + 1.2) * 0.32 * env;
+    P.lz += kh * Math.sin(tau * 2 * Math.PI * 7 + 0.4) * 0.07 * env; P.eye += (0.15 - P.eye) * kh; P.mo += (0.3 - P.mo) * kh;
+  }
+  // 8) STRAK: kaarsrecht, armen stijf langs het lijf, ogen enorm, grote grijns
+  const kk = sst(SN.shake - 0.02, SN.shake + 0.12, T);
+  if (kk > 0) {
+    const tr = Math.sin(t * 47) * 0.02;
+    P.sy += (0.13 - P.sy) * kk; P.lx += (-0.1 - P.lx) * kk; P.hrx += (-0.16 + tr - P.hrx) * kk; P.hrz += (tr - P.hrz) * kk; P.hry *= 1 - kk; P.lz *= 1 - kk;
+    P.eye += (1.25 - P.eye) * kk; P.eyeS += (1.45 - P.eyeS) * kk; P.brow += (0.08 - P.brow) * kk; P.mo += (1.0 - P.mo) * kk;
+    mix6(gH, kk, nh * 0.36, 0.4 + tr, 0.04, 0, 0, -nh * 0.2); mix6(gO, kk, -nh * 0.36, 0.4 - tr, 0.04, 0, 0, nh * 0.2);
+  }
+  return P;
+}
+// neus-veer: schaal + snelheid (squash & stretch), substappen voor stabiliteit
+function noseSpring(s, target, dt) {
+  const n = Math.max(1, Math.ceil(dt / (1 / 120))), h = dt / n;
+  for (let i = 0; i < n; i++) { s.nv += ((target - s.ns) * 170 - s.nv * 7.5) * h; s.ns += s.nv * h; }
+}
+function placeNote(s, a, b, r, spin) {
+  const n = s.note; _sD.subVectors(b, a); const L = Math.max(1e-4, _sD.length());
+  n.position.addVectors(a, b).multiplyScalar(0.5);
+  _sQ.setFromUnitVectors(_sUp, _sD.multiplyScalar(1 / L)); _sQ2.setFromAxisAngle(_sUp, spin);
+  n.quaternion.multiplyQuaternions(_sQ, _sQ2); n.scale.set(r, L, r);
+}
+function setLine(s, tip) {   // tip = positie van de briefjes-punt langs de lijn (lokale x), rest ligt aan de eind-kant
+  const d = s.dirS ? s.dirS.x : 1;
+  const a = d > 0 ? tip : -LINE_HALF, b = d > 0 ? LINE_HALF : tip;
+  s.line.visible = b - a > 0.004; s.line.position.x = a; s.line.scale.x = Math.max(0.001, b - a);
+}
+function startSniffScene(g, s, p) {
+  s.anim = 0; s.ready = false; $('sniffB').hidden = true;
+  sniffSetup(s, p);
+  s.from = p.pos.clone(); s.u = 0; s.tipX = 0; s.ns = 1; s.nv = 0; s.red = 0; s.off = new THREE.Vector3(); s.ev = {};
+  s.spin = 0; s.noteR = 0.022; s.toss = null; s.cut = 1; s.curYaw = p.yaw; s.grip = new THREE.Vector3();
+  s.roll.visible = false; s.note.visible = true;
+  p.vel.set(0, 0, 0); p.ch.root.rotation.order = 'YXZ';
+  $('ctl').classList.add('scene'); letterbox(true); clearHint(); hideSay();
+}
+function endSniffScene(g, s, p) {
+  s.anim = -1; s.pose = null; s.walk = 0; s.rootPos = null;
+  s.note.visible = false; s.roll.visible = true;
+  p.pos.x = s.physStand.x; p.pos.z = s.physStand.z; p.vel.set(0, 0, 0);
+  p.ch.root.rotation.x = p.ch.root.rotation.z = 0;
+  g.camera.fov = fovFor(innerWidth / innerHeight); g.camera.updateProjectionMatrix();
+  // gameplay-camera achter Snuf, kijkend naar de tafel-kant weg
+  cam.yaw = s.yaw + Math.PI; cam.look.copy(p.pos).setY(p.pos.y + 1.05);
+  $('ctl').classList.remove('scene'); letterbox(false);
+  startTrip();
+}
+function sniffScene(dt, t) {
+  const g = game, s = g.sniff, p = g.player, ch = p.ch;
+  s.anim += dt; const T = s.anim, ev = s.ev;
+  const once = k => (ev[k] ? false : (ev[k] = true));
+  // --- wortel: naar de tafel lopen, daarna (visueel) bijsturen zodat het neusgat precies boven de punt hangt ---
+  const kw = sst(0, SN.walk, T);
+  p.yaw = s.yaw; p.vel.set(0, 0, 0);
+  p.pos.x += (s.physStand.x - p.pos.x) * Math.min(1, dt * 6); p.pos.z += (s.physStand.z - p.pos.z) * Math.min(1, dt * 6);
+  s.walk = T < SN.walk ? 1.6 * Math.sin(Math.PI * Math.min(1, T / SN.walk)) : 0;
+  const root = ch.root;
+  if (s.via) { if (kw < 0.5) root.position.copy(s.from).lerp(s.via, kw * 2); else root.position.copy(s.via).lerp(s.stand, kw * 2 - 1); }
+  else root.position.copy(s.from).lerp(s.stand, kw);
+  root.position.y = p.pos.y;
+  // eerst in de looprichting kijken, de laatste stapjes naar het tafeltje draaien
+  let yawT = s.yaw;
+  if (kw < 0.8) { const tx = (s.via && kw < 0.5 ? s.via : s.stand); const dx = tx.x - root.position.x, dz = tx.z - root.position.z; if (dx * dx + dz * dz > 0.02) yawT = Math.atan2(dx, dz); }
+  s.curYaw += angDiff(s.curYaw, yawT) * Math.min(1, dt * 10); p.yaw = s.curYaw;
+  root.rotation.set(0, s.curYaw, 0, 'YXZ');
+  // snuif-voortgang langs de lijn (0..1), iets traag-snel-traag
+  const u0 = clamp((T - SN.bend - 0.05) / (SN.snort - SN.bend - 0.15), 0, 1);
+  s.u = u0 < 0.5 ? 2 * u0 * u0 * 0.6 + u0 * 0.4 : 1 - (2 * (1 - u0) * (1 - u0) * 0.6 + (1 - u0) * 0.4);
+  const C = s.spot, d = s.dirS.x;
+  const tipX = d * (-LINE_HALF + 2 * LINE_HALF * s.u);   // lokale x van de briefjes-punt
+  const tip = _sT.set(C.x + tipX, LINE_Y + 0.006, C.z + LINE_Z);
+  // neusgat zoeken met de wortel op zijn plek; daarna het verschil (horizontaal) als verschuiving
+  const nostril = ch.getAnchor(s.nh > 0 ? 'nostrilR' : 'nostrilL', _sN);
+  const kb = sst(SN.look, SN.bend - 0.05, T) * (1 - sst(SN.snort - 0.02, SN.snort + 0.18, T));
+  const want = _sA.copy(tip).addScaledVector(s.fwd, -0.03);
+  const ox = (want.x - nostril.x) * kb, oz = (want.z - nostril.z) * kb, oy = clamp(tip.y + 0.095 - nostril.y, -0.06, 0.06) * kb;
+  root.position.x += ox; root.position.z += oz; root.position.y += oy;
+  nostril.x += ox; nostril.z += oz; nostril.y += oy;
+  // eindpose: terugschuiven naar de plek waar de botsingen hem hebben willen
+  const kr = sst(SN.shake, SCENE_TIME, T);
+  if (kr > 0) { root.position.x += (s.physStand.x - s.stand.x) * kr; root.position.z += (s.physStand.z - s.stand.z) * kr; }
+  // trillen na het snuiven
+  if (T > SN.snort) { const a = T > SN.shake ? 0.018 : 0.008; root.position.x += (Math.random() - 0.5) * a; root.position.z += (Math.random() - 0.5) * a; }
+  (s.rootPos ||= new THREE.Vector3()).copy(root.position);
+  // --- lijn krimpt precies tot waar de punt is ---
+  if (T > SN.bend) { s.tipX = tipX; setLine(s, tipX); }
+  // --- briefje ---
+  const hA = ch.getAnchor(s.nh > 0 ? 'handR' : 'handL', _sA), oA = ch.getAnchor(s.nh > 0 ? 'handL' : 'handR', _sB);
+  hA.x += ox; hA.y += oy; hA.z += oz; oA.x += ox; oA.y += oy; oA.z += oz;
+  s.noteR += (0.013 - s.noteR) * (1 - Math.exp(-dt * (T > SN.walk ? 1.6 : 0.3)));   // strakker oprollen
+  s.spin += dt * (T < SN.look ? 14 * Math.sign(Math.sin(t * 17 + 1.6)) : 0);
+  if (T < SN.snort) {
+    // tussen de wanten (rollen) → van neusgat naar de punt op de lijn
+    const mid = tmpV3.addVectors(hA, oA).multiplyScalar(0.5), ax = _sD.subVectors(hA, oA);
+    const al = ax.length() || 1; ax.multiplyScalar(NOTE_LEN / 2 / al);
+    const a1 = tmpV2.copy(mid).sub(ax), b1 = tmpV.copy(mid).add(ax);
+    const kn = sst(SN.look + 0.15, SN.bend - 0.05, T);
+    // na de buiging: bovenkant in het neusgat, onderkant op de punt (een ietsje in het poeder)
+    const nd = _sQv.subVectors(nostril, tip).normalize();
+    const top = a1.lerp(nd.multiplyScalar(NOTE_LEN).add(tip), kn), bot = b1.lerp(tip, kn);
+    placeNote(s, top, bot, s.noteR, s.spin);
+    // de want knijpt het briefje bovenaan vast, van de buitenkant (zodat punt + lijn zichtbaar blijven)
+    s.grip.copy(bot).lerp(top, 0.8).addScaledVector(s.fwd, -0.045)
+      .add(tmpV3.set(Math.cos(s.curYaw) * s.nh * 0.015, 0, -Math.sin(s.curYaw) * s.nh * 0.015));
+  } else {
+    // weggeschoten: tolt in een boogje terug op het tafeltje
+    if (!s.toss) s.toss = { p0: s.note.position.clone(), t0: T, spin: 0 };
+    const k = Math.min(1, (T - s.toss.t0) / 0.45);
+    const end = tmpV3.copy(C).add(tmpV2.set(0.12, 0.437, -0.02));
+    const pos = tmpV2.copy(s.toss.p0).lerp(end, k); pos.y += Math.sin(Math.PI * k) * 0.25;
+    s.toss.spin += dt * 25 * (1 - k);
+    const ax = tmpV.set(Math.cos(s.toss.spin), Math.sin(s.toss.spin) * (1 - k), 0).normalize().multiplyScalar(NOTE_LEN / 2);
+    placeNote(s, _sA.copy(pos).sub(ax), _sB.copy(pos).add(ax), s.noteR, 0);
+  }
+  // --- poeder-deeltjes: worden de neus in gezogen ---
+  if (T > SN.bend && T < SN.snort - 0.05) {
+    s.pAcc = (s.pAcc || 0) + dt * 70;
+    while (s.pAcc > 1) {
+      s.pAcc -= 1; const r = Math.random();
+      if (r < 0.75) { const sp = 2.2 + Math.random(); s.puffs.emit(tmpV.set(tip.x + d * (0.005 + Math.random() * 0.02), tip.y, tip.z + (Math.random() - 0.5) * 0.02), (nostril.x - tip.x) * sp, (nostril.y - tip.y) * sp, (nostril.z - tip.z) * sp, 0.32); }
+      else s.puffs.emit(tmpV.set(tip.x, tip.y + 0.004, tip.z), (Math.random() - 0.5) * 0.12, 0.02 + Math.random() * 0.06, (Math.random() - 0.5) * 0.12, 0.5);
+    }
+  }
+  s.puffs.update(dt);
+  // --- neus: opblazen tijdens het snuiven, BOING bij de snap, pulseren bij snuf-snuf, leeglopen ---
+  let nt = 1;
+  if (T > SN.look) nt = 1.25 * sst(SN.look, SN.bend, T) + (1 - sst(SN.look, SN.bend, T));
+  if (T > SN.bend) nt = 1.25 + 1.2 * s.u + Math.sin(t * 24) * 0.05 * s.u;
+  if (T > SN.snort) nt = 1.85;
+  if (T > SN.snap + 0.1) nt = 1.7;
+  if (T > SN.sniffs) nt = 1.5;
+  if (T > SN.wipe) nt = 1.35;
+  if (T > SN.shake) nt = 1.3 - 0.1 * sst(SN.shake, SCENE_TIME, T);
+  if (T > SN.snort && once('snap')) { s.nv += 16; audio.sfx('bounce'); g.shake = Math.max(g.shake, 0.18); s.cut = 1; }
+  if (T > 3.93 && once('sn1')) { s.nv += 7; audio.sfx('spit'); nostrilPuff(s, ch); }
+  if (T > 4.2 && once('sn2')) { s.nv += 8; audio.sfx('spit'); nostrilPuff(s, ch); }
+  noseSpring(s, nt, dt);
+  const q = clamp(s.nv * 0.035, -0.35, 0.35);
+  let sx = s.ns * (1 - q * 0.45), sy = s.ns * (1 - q * 0.35), sz = s.ns * (1 + q);
+  const kwp = sst(SN.sniffs, SN.sniffs + 0.1, T) * (1 - sst(SN.wipe - 0.1, SN.wipe, T));     // afvegen: neus plat naar opzij
+  sx *= 1 + 0.25 * kwp; sz *= 1 - 0.2 * kwp;
+  if (T > SN.wipe && T < SN.shake) { const tau = T - SN.wipe; const wob = Math.sin(tau * 2 * Math.PI * 7 - 0.6) * 0.18 * Math.sin(Math.min(1, tau / 0.55) * Math.PI); sx *= 1 + wob; sy *= 1 - wob * 0.5; }
+  s.red += ((T > SN.bend ? 0.2 + 0.6 * s.u : 0) + (T > SN.snort ? 0.75 - 0.35 * sst(SN.snort, SCENE_TIME, T) : 0) - s.red) * (1 - Math.exp(-dt * 5));
+  ch.setNose(sx, sy, sz, s.red);
+  // --- pose voor de volgende update ---
+  s.pose = sniffPose(s, T, t);
+  // --- geluiden / tekst / effecten ---
+  if (T > 0.8 && once('psst')) showSay('Snuf', 'Psst… niemand kijkt toch?', false);
+  if (T > SN.look && once('hide1')) hideSay();
+  if (T > SN.bend && once('snort')) { audio.sfx('sniff'); showSay('Snuf', 'SNNNNNNRRRRRFFF!!!', false); }
+  if (T > SN.bend + 0.55 && once('snort2')) audio.sfx('sniff');
+  if (T > SN.snap && once('snf')) showSay('Snuf', 'snf! snf!', false);
+  if (T > SN.wipe && once('shake')) { audio.sfx('whoosh'); hideSay(); }
+  if (T > SN.shake && once('strak')) {
+    g.shake = 0.5; flashWhite();
+    showSay('Snuf', 'WOAAAAH! IK STA HELEMAAL STRAK!', false);
+    g.sparkles?.burst?.(tmpV.copy(root.position).setY(root.position.y + 0.9), 70, [0xffffff, 0xff5ad8, 0xffd84a, 0x5fffd0]);
+  }
+  if (T > SCENE_TIME) endSniffScene(g, s, p);
+}
+const _sQv = new THREE.Vector3();
+function nostrilPuff(s, ch) {
+  for (const k of ['nostrilL', 'nostrilR']) {
+    const n = ch.getAnchor(k, _sQv);
+    for (let i = 0; i < 7; i++) s.puffs.emit(n, (Math.random() - 0.5) * 0.35 + s.fwd.x * 0.25, -0.05 + Math.random() * 0.15, (Math.random() - 0.5) * 0.35 + s.fwd.z * 0.25, 0.45);
+  }
 }
 const _fogBase = new THREE.Color(), _tmpC = new THREE.Color();
 function updateSniff(dt, t) {
   const g = game, s = g?.sniff; if (!s) return;
   const p = g.player, near = sniffNear(g);
   const sb = $('sniffB'); if (sb.hidden === near) sb.hidden = !near;
-  if (near && input.sniff) {
-    input.sniff = false;
-    s.anim = 0; s.ready = false; sb.hidden = true;
-    p.yaw = Math.atan2(s.spot.x - p.pos.x, s.spot.z - p.pos.z); p.vel.set(0, 0, 0);
-    // Snuf netjes voor het tafeltje zetten
-    const dx = p.pos.x - s.spot.x, dz = p.pos.z - s.spot.z, dl = Math.hypot(dx, dz) || 1;
-    s.stand = new THREE.Vector3(s.spot.x + dx / dl * 0.62, p.pos.y, s.spot.z + dz / dl * 0.62);
-    s.side = new THREE.Vector3(-dz / dl, 0, dx / dl);
-    p.ch.root.rotation.order = 'YXZ';
-    try { s.noteProp = s.noteProp || s.grp.children[s.grp.children.length - 1]; p.ch.attach?.('handR', s.noteClone ||= s.noteProp.clone()); s.noteProp.visible = false; } catch {}
-    $('ctl').classList.add('scene'); letterbox(true); clearHint(); hideSay();
-  }
+  if (near && input.sniff) { input.sniff = false; startSniffScene(g, s, p); }
   input.sniff = false;
-  if (s.anim >= 0) {
-    s.anim += dt;
-    const T = s.anim;
-    p.pos.lerp(s.stand, Math.min(1, dt * 8)); p.vel.set(0, 0, 0);
-    p.yaw = Math.atan2(s.spot.x - p.pos.x, s.spot.z - p.pos.z);
-    // voorover buigen → snuiven → hoofd naar achteren → trillen
-    const lean = T < 0.6 ? T / 0.6 * 0.55 : T < 2.0 ? 0.55 + Math.sin(T * 30) * 0.015 : T < 2.25 ? 0.55 - (T - 2.0) / 0.25 * 0.85 : -0.3 * Math.max(0, 1 - (T - 2.25) / 1.2);
-    s.lean = lean;
-    if (T > 0.7 && !s.snd) { s.snd = true; audio.sfx('sniff'); }
-    const k = Math.min(1, Math.max(0, (T - 0.7) / 1.2));
-    s.line.scale.x = Math.max(0.001, 1 - k); s.line.position.x = -0.17 * k;
-    if (T > 0.7 && T < 1.9 && Math.random() < 0.8) g.sparkles?.burst?.(tmpV.set(s.spot.x - 0.17 * k, 0.44, s.spot.z), 2, [0xffffff, 0xff9ae6]);
-    if (T > 2.0 && !s.jerk) {
-      s.jerk = true; g.shake = 0.5; flashWhite();
-      showSay('Snuf', 'WOAAAAH! IK STA HELEMAAL STRAK!', false);
-      g.sparkles?.burst?.(tmpV.copy(p.pos).setY(p.pos.y + 1.1), 70, [0xffffff, 0xff5ad8, 0xffd84a, 0x5fffd0]);
-    }
-    if (T > 2.25) { p.ch.root.position.x += (Math.random() - 0.5) * 0.06; p.ch.root.position.z += (Math.random() - 0.5) * 0.06; }
-    if (T > SCENE_TIME) {
-      s.anim = -1; s.snd = s.jerk = false; s.lean = 0;
-      try { p.ch.detach?.('handR'); s.noteProp.visible = true; } catch {}
-      $('ctl').classList.remove('scene'); letterbox(false);
-      startTrip();
-    }
-  }
-  if (!s.ready && s.anim < 0) { s.respawn += dt; if (s.respawn > SNIFF_RESPAWN && g.trip <= 0 && !(g.down > 0)) { s.respawn = 0; s.ready = true; s.line.scale.x = 1; s.line.position.x = 0; } }
+  if (s.anim >= 0) sniffScene(dt, t);
+  if (!s.ready && s.anim < 0) { s.respawn += dt; if (s.respawn > SNIFF_RESPAWN && g.trip <= 0 && !(g.down > 0)) { s.respawn = 0; s.ready = true; s.line.visible = true; s.line.position.x = -LINE_HALF; s.line.scale.x = LINE_HALF * 2; } }
   if (g.trip > 0) {
     g.trip -= dt;
     // regenboog-spoor achter Snuf
@@ -1135,6 +1438,11 @@ function updateSniff(dt, t) {
     p.ch.root.position.x += (Math.random() - 0.5) * 0.05; p.ch.root.position.z += (Math.random() - 0.5) * 0.05;
     p.ch.root.rotation.z = Math.sin(t * 38) * 0.05;
     if (Math.random() < dt * 1.5) g.shake = Math.max(g.shake, 0.12);
+    // neus blijft iets dikker en trekt af en toe (snuf!)
+    s.twitch = Math.max(0, (s.twitch || 0) - dt * 5); if (Math.random() < dt * 0.5) s.twitch = 1;
+    const nk = Math.min(1, (TRIP_TIME - g.trip) / 1.5);
+    const tw = s.twitch * Math.sin(s.twitch * 18) * 0.12;
+    p.ch.setNose?.((1.2 - 0.1 * nk) * (1 + tw), (1.2 - 0.1 * nk) * (1 - tw * 0.5), (1.2 - 0.1 * nk) * (1 + tw), 0.4 - 0.15 * nk);
     if (g.trip <= 0) endTrip();
   }
   if (g.down > 0) {
@@ -1142,11 +1450,54 @@ function updateSniff(dt, t) {
     // downer: hangend, traag, alles grauw
     p.ch.root.rotation.order = 'YXZ'; p.ch.root.rotation.x = 0.22 + Math.sin(t * 0.8) * 0.04; p.ch.root.rotation.z = Math.sin(t * 0.6) * 0.04;
     $('tripChip').textContent = 'DOWNER… ' + Math.ceil(g.down) + 's';
+    const k = Math.max(0, g.down / DOWN_TIME);
+    p.ch.setNose?.(1 + 0.08 * k, 1 + 0.08 * k, 1 + 0.08 * k, 0.45 * k);   // pijnlijk rode neus die langzaam bijtrekt
     if (Math.random() < dt * 0.12) say('Snuf', ['Ugh… alles is zo grijs.', 'Mijn neus doet pijn…', 'Ik wil gewoon even liggen.', 'Waarom deed ik dat nou…'][Math.random() * 4 | 0], 2600);
     if (g.down <= 0) endDown();
   }
-  if (s.anim >= 0) { p.ch.root.rotation.order = 'YXZ'; p.ch.root.rotation.x = s.lean || 0; }
-  else if (!(g.down > 0) && p.ch.root.rotation.x) { p.ch.root.rotation.x = 0; p.ch.root.rotation.z = 0; }
+  if (s.anim < 0 && !(g.down > 0) && !(g.trip > 0) && p.ch.root.rotation.x) { p.ch.root.rotation.x = 0; p.ch.root.rotation.z = 0; }
+}
+// camera tijdens de snuif-scène: zijshot → inzoomen tot extreme close-up laag over het tafelblad → cut naar voren → whip naar wijd
+const _cL = new THREE.Vector3(), _cP = new THREE.Vector3();
+function sniffCamera(dt) {
+  const s = game.sniff, c = game.camera, T = s.anim, ch = game.player.ch;
+  sniffShots(s, _shots);
+  const head = ch.getAnchor('head', _cL), nose = ch.getAnchor('nose', tmpV3);
+  let fov = 46, rate = 5, lookRate = 7;
+  const P = _cP;
+  if (T < SN.look) {
+    // medium zijshot, langzaam inschuiven
+    P.copy(_shots.side).addScaledVector(s.dirS, -0.3 * sst(SN.walk * 0.5, SN.look, T)).setY(0.88 - 0.08 * sst(0, SN.look, T));
+    _sA.copy(head).lerp(_sB.copy(s.spot).setY(0.5), 0.35).setY(0.62);
+    rate = T < SN.walk ? 3.5 : 4;
+  } else if (T < SN.snort) {
+    // push-in naar een extreme close-up: neus + briefje + lijn, laag over het tafelblad
+    const k = sst(SN.look, SN.bend + 0.05, T);
+    P.copy(_shots.side).addScaledVector(s.dirS, -0.3).setY(0.8).lerp(_shots.close, k);
+    P.addScaledVector(s.fwd, 0.14 * s.u).addScaledVector(s.dirS, 0.22 * s.u);   // meeschuiven met het hoofd, iets terug als de neus groeit
+    _sA.copy(s.note.position).lerp(nose, 0.5 + 0.2 * k);
+    _sA.y = Math.max(_sA.y, LINE_Y + 0.03) + 0.02 * k;
+    fov = 46 - 6 * k; rate = 3 + 5 * k; lookRate = 6 + 6 * k;
+  } else if (T < SN.shake) {
+    // CUT: medium front-shot over de tafel heen, op het hoofd
+    P.copy(_shots.front);
+    _sA.copy(head).lerp(nose, 0.4); _sA.y += 0.04;
+    fov = 44; rate = 6; lookRate = 10;
+  } else {
+    // whip naar een wijder shot voor het STRAK-moment
+    P.copy(_shots.wide);
+    _sA.copy(head).setY(head.y - 0.08);
+    fov = 50; rate = 9; lookRate = 12;
+  }
+  // nooit door muren / meubels: richting het kijkpunt schuiven tot het vrij is
+  for (let i = 0; i < 10 && !sniffCamFree(s, P); i++) P.lerp(_sA, 0.15);
+  if (s.dbgCam) { P.fromArray(s.dbgCam.p); _sA.fromArray(s.dbgCam.l); fov = s.dbgCam.fov || 50; s.cut = 1; }   // test-hook
+  if (s.cut) { s.cut = 0; cam.pos.copy(P); cam.look.copy(_sA); c.fov = fov; }
+  else { cam.pos.lerp(P, 1 - Math.exp(-dt * rate)); cam.look.lerp(_sA, 1 - Math.exp(-dt * lookRate)); }
+  c.fov += (fov - c.fov) * (1 - Math.exp(-dt * 6)); c.updateProjectionMatrix();
+  c.position.copy(cam.pos);
+  if (game.shake > 0) { c.position.x += (Math.random() - 0.5) * game.shake * 0.25; c.position.y += (Math.random() - 0.5) * game.shake * 0.25; }
+  c.lookAt(cam.look);
 }
 function startTrip() {
   const g = game; g.trip = TRIP_TIME; g._fogSaved ??= g.scene.fog?.color.clone();
@@ -1172,7 +1523,7 @@ function endDown() {
   const g = game; g.down = 0; audio.setTrip?.('none');
   $('c').classList.remove('down'); $('tripChip').hidden = true; $('tripChip').classList.remove('down');
   g.heroLight.color.set(0xffd6ff); g.heroLight.intensity = 6;
-  g.player.ch.root.rotation.x = 0; g.player.ch.root.rotation.z = 0;
+  g.player.ch.root.rotation.x = 0; g.player.ch.root.rotation.z = 0; g.player.ch.setNose?.(1, 1, 1, 0);
   toast('Pfoe… weer de oude Snuf.', 1500);
 }
 function flashWhite() { const h = $('hurt'); h.style.boxShadow = 'inset 0 0 0 100vmax #ffffffcc'; h.style.opacity = 1; setTimeout(() => { h.style.opacity = 0; setTimeout(() => h.style.boxShadow = '', 300); }, 160); }
@@ -1180,7 +1531,7 @@ function stopTripVisuals(keepChip) {
   const c = $('c');
   if (!keepChip) { c.classList.remove('down'); $('tripChip').classList.remove('down'); if (game) game.down = 0; audio.setTrip?.('none'); }
   if (c.classList.contains('trip')) { c.classList.remove('trip'); c.classList.add('tripFade'); setTimeout(() => c.classList.remove('tripFade'), 2100); }
-  if (!keepChip) $('tripChip').hidden = true;
+  if (!keepChip) { $('tripChip').hidden = true; game?.player?.ch?.setNose?.(1, 1, 1, 0); }
   if (game?.camera) resize();
 }
 function tripCamera(dt, t) {
@@ -1286,9 +1637,16 @@ $('soundB').onclick = () => { audio.start(); audio.setMuted(!audio.muted); sound
 // ---------- Hoofdlus ----------
 const clock = new THREE.Clock();
 let tAll = 0;
+let manualTick = false;   // test-hook: __snuf.manual(true) + __snuf.tick(dt) stapt het spel deterministisch
 function frame() {
   requestAnimationFrame(frame);
-  const dt = Math.min(clock.getDelta(), 1 / 20); tAll += dt;
+  const dt = Math.min(clock.getDelta(), 1 / 20);
+  if (!manualTick) tick(dt);
+  adaptQuality(dt);
+  renderer.render(view.scene, view.camera);
+}
+function tick(dt) {
+  tAll += dt;
   if (state === 'title' || state === 'map') { try { menu?.update(dt, tAll); } catch (e) { console.warn(e); } }
   if (game && (state === 'play' || state === 'intro' || state === 'win' || state === 'over')) {
     const g = game;
@@ -1329,8 +1687,6 @@ function frame() {
       g.heroLight.position.set(pp.x, pp.y + 2.2, pp.z + 0.6);
     }
   }
-  adaptQuality(dt);
-  renderer.render(view.scene, view.camera);
 }
 
 // Automatische kwaliteit: haperde het beeld, dan scherpte en schaduwen omlaag
@@ -1409,4 +1765,5 @@ addEventListener('pointerdown', () => audio.start(), { once: true });
 
 // Handig voor testen
 window.__snuf = { get game() { return game; }, get state() { return state; }, input, cam, startLevel, enterMenu, renderer, get view() { return view; }, loseHeart: (d, f) => loseHeart(d, f),
+  manual: on => { manualTick = !!on; }, tick: (dt = 1 / 30, n = 1) => { for (let i = 0; i < n; i++) tick(dt); renderer.render(view.scene, view.camera); },
   snap: () => { const y = cam.yaw, pi = cam.pitch; snapCamera(); cam.yaw = y; cam.pitch = pi; placeCamera(1, true); } };
