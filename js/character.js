@@ -5,6 +5,14 @@
 // en elk karakter gebruikt ÉÉN materiaal (ruwheid / gloed / antenne-buiging staan per vertex in `aMat`).
 // => 12 draw calls per karakter (torso, sjaalpunt, hoofd, hoed+antenne, 2 ogen, wenkbrauwen, mond,
 //    2 wanten, 2 laarzen). De antenne veert in de vertex-shader (geen extra draw call).
+//
+// Acties (dorp): character.update(dt, { speed, action, actionT?, sit? })
+//   action: null | 'saw' | 'reach' | 'carry' | 'eat' | 'sit' | 'chop' | 'sweep' | 'wave'  (blend ~0.3 s, ease-in-out)
+//   actionT: optionele cyclusfase (1 = één cyclus) om karakters te synchroniseren (zaag-maatje: +0.5)
+//   sit: true = zitten combineerbaar met een andere actie (bv. eten aan tafel)
+//   speed > 0 houdt de looppas in de laarzen; de wanten houden de actie-pose (bv. mandje dragen tijdens lopen)
+// character.attach(slot, obj) / detach(slot): slots 'handL' | 'handR' | 'back' | 'head'
+// makeProp(name): 'saw' | 'basket' | 'berry' | 'broom' | 'axe' | 'peg' | 'bowl'  (1 draw call per rekwisiet)
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { GLB_B64 } from './model.js';
@@ -83,6 +91,122 @@ const _q = new THREE.Quaternion();
 function damp(cur, target, k, dt) { return cur + (target - cur) * (1 - Math.exp(-k * dt)); }
 function clamp01(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
 function clampA(x, a) { return x < -a ? -a : x > a ? a : x; }
+function sstep(e0, e1, x) { const k = clamp01((x - e0) / (e1 - e0)); return k * k * (3 - 2 * k); }
+function frac(x) { return x - Math.floor(x); }
+
+// ---------------------------------------------------------------------------
+// ACTIES (dorpsleven): zagen, was ophangen, mandje dragen, eten, zitten, hakken, vegen
+// Elke actie levert een pose in een vaste rij getallen (geen allocaties per frame).
+// Posities in model-eenheden (absoluut, voeten = 0; ×0.6 = meters bij schaal 0.6).
+// ---------------------------------------------------------------------------
+const BROOM_LEN = 0.62;   // meters (volwassene): greep -> punt van de borstel
+const ACTIONS = ['saw', 'reach', 'carry', 'eat', 'sit', 'chop', 'sweep'];
+const ARATE = { saw: 1.0, reach: 0.36, carry: 0.5, eat: 0.42, sit: 0.3, chop: 0.55, sweep: 0.75 };   // cycli per seconde
+const A_GL = 0, A_GR = 6, A_SL = 12, A_SR = 18,     // handschoen L/R (abs pos + rot), schoen L/R (additief)
+  A_GP = 24, A_GW = 30,                              // greep-frame (pos + euler YXZ) en gewicht (tweehandig)
+  A_LX = 31, A_LZ = 32, A_TW = 33, A_UDY = 34,       // bovenlijf: voorover, zijwaarts, draaien, omhoog/omlaag
+  A_HRX = 35, A_HRY = 36, A_MO = 37, A_BH = 38,      // hoofd knik/draai, mond open, bes verstopt (opgegeten)
+  A_TSQ = 39, A_CHEW = 40, A_N = 41;
+const _pose = new Float32Array(A_N);
+const _acc = new Float32Array(A_N);
+function pGlove(o, b, x, y, z, rx, ry, rz) { o[b] = x; o[b + 1] = y; o[b + 2] = z; o[b + 3] = rx; o[b + 4] = ry; o[b + 5] = rz; }
+function pGrip(o, x, y, z, rx, ry, rz) { o[A_GP] = x; o[A_GP + 1] = y; o[A_GP + 2] = z; o[A_GP + 3] = rx; o[A_GP + 4] = ry; o[A_GP + 5] = rz; o[A_GW] = 1; }
+
+// u = fase in de cyclus (0..1), t = tijd, ph = looppas-fase, wLeg = loop-gewicht
+function actionPose(name, u, t, ph, wLeg, o) {
+  o.fill(0);
+  const c = TAU * u;
+  const bobL = Math.sin(t * 2.4 + 1.2) * 0.012, bobR = Math.sin(t * 2.4 + 2.4) * 0.012;
+  if (name === 'saw') {
+    // trekzaag laag voor het lijf: duwen/trekken (± z), lijf gaat mee in het ritme
+    const s = Math.sin(c), gy = 0.45 + 0.03 * Math.abs(Math.cos(c)), gz = 0.68 + 0.24 * s;
+    pGrip(o, 0, gy, gz, 0, 0, 0);
+    pGlove(o, A_GL, -0.115, gy + 0.05, gz - 0.02, -1.2, 0, 0.3);
+    pGlove(o, A_GR, 0.115, gy + 0.05, gz - 0.02, -1.2, 0, -0.3);
+    o[A_LX] = 0.3 + 0.16 * s; o[A_UDY] = -0.1 + 0.035 * Math.cos(2 * c); o[A_TW] = 0.06 * s;
+    o[A_HRX] = 0.14 - 0.06 * s; o[A_MO] = -0.4;
+    o[A_SL] = -0.03; o[A_SL + 2] = -0.12; o[A_SR] = 0.03; o[A_SR + 2] = 0.07;
+    o[A_SL + 3] = -0.1 * s; o[A_SR + 3] = 0.06 * s;
+  } else if (name === 'reach') {
+    // was ophangen: om de beurt een want hoog (knijpen = knijper vastzetten), op de tenen
+    let tip = 0, eR = 0, eL = 0;
+    for (let i = 0; i < 2; i++) {
+      const side = i === 0 ? -1 : 1;
+      const v = frac(u + (i === 0 ? 0.5 : 0)) * 2;          // 0..1 = omhoog-fase, 1..2 = beneden (pakken)
+      const e = v < 1 ? sstep(0, 0.28, v) * (1 - sstep(0.72, 1, v)) : 0;
+      const hold = v < 1 ? sstep(0.25, 0.32, v) * (1 - sstep(0.62, 0.7, v)) : 0;
+      const low = v >= 1 ? 1 : 0;
+      const x = side * (0.3 - 0.17 * e + 0.16 * Math.sin(Math.PI * e)), y = 0.5 + 1.15 * e + hold * 0.03 * Math.sin(t * 17) + low * 0.025 * Math.sin(t * 7 + i),
+        z = 0.4 + 0.34 * e * e;
+      const rx = -0.35 - 2.4 * e, rz = -side * (0.3 + 0.3 * hold * Math.sin(t * 13));
+      pGlove(o, i === 0 ? A_GL : A_GR, x, y, z, rx, 0, rz);
+      if (i === 0) eL = e; else eR = e;
+      tip = Math.max(tip, e);
+    }
+    o[A_UDY] = 0.07 * tip; o[A_HRX] = -0.3 * tip - 0.04; o[A_LX] = -0.07 * tip;
+    o[A_TW] = 0.14 * (eR - eL); o[A_LZ] = 0.07 * (eR - eL); o[A_HRY] = 0.1 * (eR - eL);
+    o[A_SL + 1] = o[A_SR + 1] = 0.04 * tip; o[A_SL + 3] = o[A_SR + 3] = 0.45 * tip;
+  } else if (name === 'carry') {
+    // mandje voor de buik, wanten aan de zijkanten van de rand
+    const sway = 0.06 * Math.sin(ph) * wLeg + 0.03 * Math.sin(t * 1.3);
+    const gy = 0.56 + 0.012 * Math.sin(t * 2.4), gz = 0.53;
+    pGrip(o, 0, gy, gz, 0, 0, sway);
+    pGlove(o, A_GL, -0.245, gy + 0.035 - sway * 0.25, gz + 0.01, -0.3, 0, 0.45);
+    pGlove(o, A_GR, 0.245, gy + 0.035 + sway * 0.25, gz + 0.01, -0.3, 0, -0.45);
+    o[A_LX] = -0.06; o[A_HRX] = 0.1;
+  } else if (name === 'eat') {
+    // rechterwant brengt een besje naar de mond, hap, kauwen
+    const e = sstep(0.18, 0.4, u) * (1 - sstep(0.52, 0.72, u));
+    const arc = Math.sin(Math.PI * e) * 0.1;
+    pGlove(o, A_GR, 0.23 - 0.14 * e, 0.5 + 0.47 * e, 0.42 + 0.06 * e + arc, -0.3 - 1.2 * e, 0, -0.35 + 1.1 * e);
+    pGlove(o, A_GL, -0.22, 0.47 + bobL, 0.4, -0.35, 0, 0.5);
+    const open = sstep(0.28, 0.4, u) * (1 - sstep(0.44, 0.47, u));
+    const chew = sstep(0.46, 0.5, u) * (1 - sstep(0.9, 1.0, u));
+    o[A_MO] = 0.9 * open + chew * (0.05 + 0.3 * Math.max(0, Math.sin(t * 15)));
+    o[A_CHEW] = chew;
+    o[A_BH] = sstep(0.44, 0.47, u) * (1 - sstep(0.76, 0.8, u));
+    o[A_HRX] = 0.12 * (1 - e) - 0.1 * e + chew * 0.035 * Math.sin(t * 15);
+    o[A_LX] = -0.03; o[A_HRY] = 0.05 * chew * Math.sin(t * 2);
+  } else if (name === 'sit') {
+    // wanten rustig op schoot
+    pGlove(o, A_GL, -0.2, 0.37 + bobL, 0.36, -0.55, 0, 0.75);
+    pGlove(o, A_GR, 0.2, 0.37 + bobR, 0.36, -0.55, 0, -0.75);
+  } else if (name === 'chop') {
+    // bijl: rustig optillen boven het hoofd, even wachten, hard omlaag, trillen
+    let e;
+    if (u < 0.45) e = sstep(0, 0.45, u);
+    else if (u < 0.56) e = 1 + 0.07 * Math.sin((u - 0.45) / 0.11 * Math.PI);
+    else if (u < 0.62) { const x = (u - 0.56) / 0.06; e = 1 - x * x; }
+    else e = 0;
+    const imp = u >= 0.62 ? Math.exp(-(u - 0.62) * 22) : 0;
+    const em = Math.min(e, 1);
+    const gy = 0.5 + 1.2 * e, gz = 0.64 + 0.32 * Math.sin(Math.PI * em) - 0.04 * em, rx = 1.45 - 2.2 * e;
+    pGrip(o, 0, gy, gz, rx, 0, 0);
+    const dy = Math.cos(rx), dz = Math.sin(rx);
+    pGlove(o, A_GR, 0.035, gy + dy * 0.07, gz + dz * 0.07, rx - 1.5, 0, -0.15);
+    pGlove(o, A_GL, -0.035, gy - dy * 0.09, gz - dz * 0.09, rx - 1.5, 0, 0.15);
+    o[A_LX] = 0.32 * (1 - em) - 0.14 * em + imp * 0.06 * Math.sin(t * 55);
+    o[A_UDY] = -0.04 - 0.07 * imp + 0.03 * em;
+    o[A_HRX] = 0.2 * (1 - em) - 0.22 * em;
+    o[A_MO] = 0.6 * sstep(0.3, 0.5, u) * (1 - sstep(0.57, 0.62, u)) - 0.3 * imp;
+    o[A_SL] = -0.05; o[A_SR] = 0.05; o[A_SL + 2] = -0.07; o[A_SR + 2] = 0.04;
+    o[A_SL + 1] = 0.03 * em; o[A_SR + 1] = 0.03 * em;
+  } else if (name === 'sweep') {
+    // bezem schuin naar voren, borstel op de grond, zij-tot-zij vegen
+    const sn = Math.sin(c), psi = 0.6 * sn;
+    const gx = 0.1 * sn, gy = 0.66, gz = 0.4;
+    const L = BROOM_LEN / 0.6;           // lengte greep->borstelpunt in model-eenheden
+    const ca = clampA((gy - 0.02) / L, 0.98), al = Math.acos(ca), sa = Math.sin(al);
+    pGrip(o, gx, gy, gz, -al, psi, 0);
+    const Dx = sa * Math.sin(psi), Dy = -ca, Dz = sa * Math.cos(psi);   // richting langs de steel (omlaag)
+    pGlove(o, A_GR, gx + Dx * 0.15 + 0.03, gy + Dy * 0.15 + 0.03, gz + Dz * 0.15, -1.0, psi, -0.3);
+    pGlove(o, A_GL, gx - Dx * 0.13 - 0.03, gy - Dy * 0.13 + 0.03, gz - Dz * 0.13, -1.2, psi, 0.3);
+    o[A_TW] = 0.25 * sn; o[A_LX] = 0.14; o[A_LZ] = -0.04 * sn; o[A_HRX] = 0.12; o[A_HRY] = 0.15 * sn;
+    o[A_UDY] = -0.03 + 0.02 * Math.abs(Math.cos(c));
+    o[A_SL] = -0.03; o[A_SR] = 0.03; o[A_SR + 2] = 0.06; o[A_SL + 2] = -0.04;
+    o[A_SL + 1] = Math.max(0, -sn) * 0.03; o[A_SR + 1] = Math.max(0, sn) * 0.03;
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Samengevoegde groeps-geometrie (gecached per tint-combinatie; gedeeld tussen karakters)
@@ -232,6 +356,42 @@ export function createCharacter(opts = {}) {
   const shoeL = pivotGroup('shoeL', body, BP);
   const shoeR = pivotGroup('shoeR', body, BP);
 
+  // ---- bevestigingspunten voor rekwisieten (attach/detach) ----
+  // Rekwisieten zijn gemaakt in METERS voor een volwassene (schaal 0.6); slot-schaal 1/0.6 compenseert,
+  // zodat een kind (schaal 0.38) automatisch een kleiner mandje/bezempje vasthoudt.
+  // Frame van elk slot: +X = lokale +X van het karakter (kant van handR/glove_R), +Y = omhoog, +Z = vooruit (kijkrichting).
+  const SLOT_S = 1 / 0.6;
+  const slots = {};
+  function mkSlot(name, parent, x, y, z) {
+    const g = new THREE.Group(); g.name = 'slot_' + name;
+    g.position.set(x, y, z); g.scale.setScalar(SLOT_S);
+    parent.add(g); slots[name] = g; g.userData.obj = null;
+    return g;
+  }
+  const slotHandL = mkSlot('handL', body, 0, 0, 0);
+  const slotHandR = mkSlot('handR', body, 0, 0, 0);
+  mkSlot('back', torso, 0, 0.12, -0.27);                         // op de rug (rekwisiet steekt uit naar -Z)
+  mkSlot('head', cap, 0, 1.82 - CAP_PIVOT.y, 0.02 - CAP_PIVOT.z); // boven op de hoed
+  // handpalm-punt t.o.v. het want-draaipunt (binnenkant, iets onder het midden)
+  const PALM_L = new THREE.Vector3(0.05, -0.06, 0.05), PALM_R = new THREE.Vector3(-0.05, -0.06, 0.05);
+  const gripQ = new THREE.Quaternion(), gripE = new THREE.Euler(0, 0, 0, 'YXZ'), gripP = new THREE.Vector3();
+  const leanE = new THREE.Euler(), leanP = new THREE.Vector3(0, 0.45, 0);    // draaipunt bovenlijf (buik)
+
+  function attach(slot, obj) {
+    const g = slots[slot];
+    if (!g) throw new Error('attach: onbekend slot ' + slot);
+    if (g.userData.obj) g.remove(g.userData.obj);
+    g.userData.obj = obj || null;
+    if (obj) g.add(obj);
+    return obj;
+  }
+  function detach(slot) {
+    const g = slots[slot];
+    if (!g || !g.userData.obj) return null;
+    const o = g.userData.obj; g.remove(o); g.userData.obj = null;
+    return o;
+  }
+
   // ---- animatie-toestand ----
   const st = {
     t: Math.random() * 10,
@@ -250,6 +410,9 @@ export function createCharacter(opts = {}) {
     // wereld-beweging van de hoed (voor traagheid)
     hasPrev: false, px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: 0, ax: 0, ay: 0, az: 0,
     prevSpeed: 0,
+    // acties
+    aw: { saw: 0, reach: 0, carry: 0, eat: 0, sit: 0, chop: 0, sweep: 0 },
+    actClock: Math.random() * 10, wSit: 0, wLeg: 0,
   };
   const emis = new THREE.Color();
 
@@ -283,11 +446,19 @@ export function createCharacter(opts = {}) {
     st.wAir = damp(st.wAir, !grounded && !carried ? 1 : 0, grounded ? 18 : 10, dt);
     st.jf = damp(st.jf, clamp01(0.5 + vy / 8), 8, dt);          // 1 = omhoog, 0 = vallen
     st.wTalk = damp(st.wTalk, s.talking ? 1 : 0, 8, dt);
-    st.wWave = damp(st.wWave, s.wave ? 1 : 0, 7, dt);
+    st.wWave = s.wave || s.action === 'wave' ? Math.min(1, st.wWave + dt / 0.3) : Math.max(0, st.wWave - dt / 0.3);   // ramp + smoothstep
     st.wCarry = damp(st.wCarry, carried ? 1 : 0, 6, dt);
     st.wCeleb = damp(st.wCeleb, s.celebrate ? 1 : 0, 7, dt);
     st.wTuck = damp(st.wTuck, flip >= 0 ? 1 : 0, 16, dt);
     st.hurt = damp(st.hurt, s.hurt || 0, 20, dt);
+    // loop-gewicht: al bij wandeltempo een echte pas (rennen voegt lean/bounce toe via wRun)
+    st.wLeg = damp(st.wLeg, grounded && !carried ? clamp01(speed / 0.6) : 0, 10, dt);
+    // acties: zacht in- en uitblenden (lineaire ramp van 0.3 s, daarna smoothstep = ease-in-out)
+    const act = s.action || null;
+    const aw = st.aw, rs = dt / 0.3;
+    for (let i = 0; i < ACTIONS.length; i++) { const n = ACTIONS[i]; aw[n] = act === n ? Math.min(1, aw[n] + rs) : Math.max(0, aw[n] - rs); }
+    st.wSit = act === 'sit' || s.sit ? Math.min(1, st.wSit + rs) : Math.max(0, st.wSit - rs);
+    st.actClock += dt;
 
     // landing-squash en afzet-stretch detecteren
     if (grounded && !st.wasGrounded && !carried) {
@@ -299,15 +470,18 @@ export function createCharacter(opts = {}) {
     st.lastVy = vy;
     st.landT += dt; st.takeT += dt;
 
-    // looppas-fase loopt mee met snelheid (± 1.5 m per volledige cyclus)
-    st.phase += dt * TAU * (0.6 + Math.max(speed, 0) / 1.6) * (0.25 + 0.75 * st.wRun);
+    // looppas-fase: wandelen = pas-frequentie passend bij paslengte (geen glijdende voeten), rennen = cartoon-tempo
+    const spd = Math.max(speed, 0);
+    const fWalk = Math.min(spd / (4 * 0.26 * scale), 4.5), fRun = 0.6 + spd / 1.6;
+    st.phase += dt * TAU * (fWalk + (fRun - fWalk) * clamp01((spd - 1.5) / 3));
     const ph = st.phase;
     const sp = Math.sin(ph), cp = Math.cos(ph);
 
     const wRun = st.wRun, wAir = st.wAir * (1 - st.wTuck), wCarry = st.wCarry, wTuck = st.wTuck;
-    const wIdle = (1 - wRun) * (1 - st.wAir) * (1 - wCarry);
+    const wLeg = Math.max(st.wLeg, wRun), wWalk = wLeg * (1 - wRun);
+    const wIdle = (1 - wLeg) * (1 - st.wAir) * (1 - wCarry);
     const up = st.jf * wAir, fall = (1 - st.jf) * wAir;
-    const wCeleb = st.wCeleb * (1 - st.wAir), wWave = st.wWave * (1 - wCarry);
+    const wCeleb = st.wCeleb * (1 - st.wAir), wWave = sstep(0, 1, st.wWave) * (1 - wCarry);
 
     // --- wereld-traagheid van de hoed (uit de vorige frame-matrix; allocatie-vrij) ---
     let fx = 0, fy = 0, fz = 0;
@@ -330,6 +504,36 @@ export function createCharacter(opts = {}) {
       fx = _v.x; fy = _v.y; fz = _v.z;
     }
 
+    // --- acties: poses gewogen optellen (in _acc) ---
+    _acc.fill(0);
+    const wAct = (1 - st.wAir) * (1 - wCarry);
+    let wArm = 0;
+    const hasT = typeof s.actionT === 'number';
+    for (let i = 0; i < ACTIONS.length; i++) {
+      const n = ACTIONS[i];
+      const w = sstep(0, 1, aw[n]) * wAct;
+      if (w < 1e-3) continue;
+      const u = hasT && n === act ? frac(s.actionT) : frac(st.actClock * ARATE[n]);
+      actionPose(n, u, t, ph, wLeg, _pose);
+      for (let k = 0; k < A_N; k++) _acc[k] += w * _pose[k];
+      wArm += w;
+    }
+    // zitten (actie 'sit' of s.sit = true, combineerbaar met bv. 'eat'): lijf omlaag, voeten naar voren
+    const wSit = sstep(0, 1, st.wSit) * wAct;
+    if (wSit > 1e-3) {
+      _acc[A_UDY] += -0.12 * wSit; _acc[A_LX] += -0.08 * wSit; _acc[A_TSQ] += 0.05 * wSit; _acc[A_HRX] += 0.03 * wSit;
+      for (let i = 0; i < 2; i++) {
+        const b = i === 0 ? A_SL : A_SR, side = i === 0 ? -1 : 1;
+        _acc[b] += side * 0.05 * wSit; _acc[b + 2] += 0.3 * wSit; _acc[b + 1] += 0.01 * wSit;
+        _acc[b + 3] += (-0.4 + 0.18 * Math.sin(t * 2.2 + i * Math.PI)) * wSit;
+      }
+      // zittend eten: de hap-hand zakt mee met de mond
+      const we = sstep(0, 1, aw.eat) * wAct;
+      if (we > 1e-3) _acc[A_GR + 1] += -0.12 * wSit * we * sstep(0.15, 0.4, _acc[A_GR + 1] / Math.max(we, 1e-3) - 0.5);
+      if (we > 1e-3) { _acc[A_GL + 1] += -0.04 * wSit * we; }
+    }
+    const legKeep = 1 - wSit;   // zittend geen looppas
+
     // --- squash / lean / wiebel (draaipunt voeten) ---
     let sq = 0;
     if (st.landT < 0.6) sq = st.landAmp * Math.exp(-st.landT * 9) * Math.cos(st.landT * 22);
@@ -340,16 +544,17 @@ export function createCharacter(opts = {}) {
     squash.scale.set(sxz, sy, sxz);
     const hurtW = st.hurt;
     squash.rotation.set(
-      wRun * (0.2 + 0.03 * Math.sin(ph * 2)) + fall * 0.08,
+      wRun * (0.2 + 0.03 * Math.sin(ph * 2)) + wWalk * 0.04 + fall * 0.08,
       0,
-      Math.sin(t * 38) * 0.22 * hurtW + wRun * sp * 0.05 + wCarry * Math.sin(t * 2.2) * 0.25
+      Math.sin(t * 38) * 0.22 * hurtW + wRun * sp * 0.05 + wWalk * sp * 0.045 + wCarry * Math.sin(t * 2.2) * 0.25
     );
 
     // --- body: bob, hop, salto ---
     const idleBob = Math.sin(t * 2.4) * 0.03;
     const runBounce = Math.abs(Math.sin(ph)) * 0.09 - 0.03;
     const celebHop = Math.abs(Math.sin(t * 7)) * 0.3;
-    body.position.y = BODY_PIVOT_Y + idleBob * wIdle + runBounce * wRun + celebHop * wCeleb
+    const walkBounce = (Math.abs(Math.sin(ph)) * 0.05 - 0.015) * wWalk * legKeep;
+    body.position.y = BODY_PIVOT_Y + idleBob * wIdle + runBounce * wRun + walkBounce + celebHop * wCeleb
       + wCarry * Math.sin(t * 3.1) * 0.04;
     if (flip >= 0) {
       // ease-in-out salto, één volle draai voorover
@@ -362,8 +567,14 @@ export function createCharacter(opts = {}) {
 
     // --- torso: ademen ---
     const breathe = 1 + Math.sin(t * 2.4 + 0.6) * 0.018 * (1 - wRun * 0.5);
-    torso.scale.set(breathe, 1 + (breathe - 1) * 0.6, breathe);
-    torso.rotation.set(0, wRun * sp * 0.12, 0);
+    const tsq = _acc[A_TSQ];
+    torso.scale.set(breathe * (1 + tsq * 0.6), (1 + (breathe - 1) * 0.6) * (1 - tsq), breathe * (1 + tsq * 0.6));
+    // bovenlijf-houding van acties (voorover / opzij / draaien rond de buik) + omhoog/omlaag
+    const lx = _acc[A_LX], lz = _acc[A_LZ], tw = _acc[A_TW], udy = _acc[A_UDY];
+    leanE.set(lx, tw, lz);
+    _v.copy(TP).sub(leanP).applyEuler(leanE).add(leanP).sub(BP); _v.y += udy;
+    torso.position.copy(_v);
+    torso.rotation.set(lx, tw + (0.08 * wLeg + 0.04 * wRun) * sp * legKeep, lz);
 
     // --- sjaal-staart: veer (zwaait naar achteren met snelheid, slingert na) ---
     const swingTarget = wRun * 0.25 - wAir * (st.jf - 0.5) * 1.0 - wCarry * 0.4;
@@ -380,13 +591,15 @@ export function createCharacter(opts = {}) {
     if (st.talkTimer <= 0) { st.talkTimer = 0.07 + Math.random() * 0.1; st.talkTarget = Math.random(); }
     st.talkV = damp(st.talkV, st.talkTarget, 25, dt);
     const talk = st.wTalk;
+    const wNoAct = clamp01(1 - wArm);
     head.rotation.set(
       Math.sin(t * 2.4 - 0.5) * 0.04 * wIdle + talk * (st.talkV - 0.4) * 0.18 - wRun * 0.12
-        + up * -0.1 + fall * 0.15 + wCarry * -0.2 + wCeleb * -0.2,
-      Math.sin(t * 0.7) * 0.15 * wIdle * (1 - talk) + talk * Math.sin(t * 1.3) * 0.1,
-      Math.sin(t * 1.1) * 0.05 * wIdle + talk * Math.sin(t * 2.3) * 0.06 + wCeleb * Math.sin(t * 7) * 0.12
+        + up * -0.1 + fall * 0.15 + wCarry * -0.2 + wCeleb * -0.2 + lx + _acc[A_HRX],
+      Math.sin(t * 0.7) * 0.15 * wIdle * (1 - talk) * wNoAct + talk * Math.sin(t * 1.3) * 0.1 + tw * 0.6 + _acc[A_HRY],
+      Math.sin(t * 1.1) * 0.05 * wIdle + talk * Math.sin(t * 2.3) * 0.06 + wCeleb * Math.sin(t * 7) * 0.12 + lz
     );
-    head.position.set(0, head.userData.rest.y + runBounce * 0.3 * wRun, head.userData.rest.z);
+    _v.copy(HP).sub(leanP).applyEuler(leanE).add(leanP).sub(BP);
+    head.position.set(_v.x, _v.y + udy + runBounce * 0.3 * wRun, _v.z);
 
     // --- hoed: verende wiebel (kantelt tegen versnelling in, platt bij landen) ---
     const cX = spring('capX', 'capXV', -wRun * 0.05, 150, 8, -fz * 0.22, dt);
@@ -403,8 +616,9 @@ export function createCharacter(opts = {}) {
     uAnt.value.set(clampA(aX + Math.sin(t * 1.7) * 0.008 * wIdle, 0.14), clampA(aY, 0.05), clampA(aZ + Math.sin(t * 1.3 + 1) * 0.008 * wIdle, 0.14));
 
     // mond: praten / verbaasd / blij
-    const open = talk * (0.5 + st.talkV * 1.3) + (wCarry + hurtW) * 0.9 + wCeleb * 0.5;
-    mouth.scale.set(1 - open * 0.12, 1 + open, 1 + open * 0.2);
+    const chew = _acc[A_CHEW];
+    const open = Math.max(-0.5, talk * (0.5 + st.talkV * 1.3) + (wCarry + hurtW) * 0.9 + wCeleb * 0.5 + _acc[A_MO]);
+    mouth.scale.set(1 - open * 0.12 + chew * 0.06 * Math.sin(t * 15 + 1), 1 + open, 1 + open * 0.2);
 
     // knipperen (2-5 s)
     st.blinkT -= dt;
@@ -438,8 +652,8 @@ export function createCharacter(opts = {}) {
       // praten: gebaren
       dy += talk * Math.max(0, Math.sin(t * 3.1 + i * 2)) * 0.15 * wIdle; dz += talk * 0.08;
       rz += talk * side * Math.sin(t * 2.7 + i) * 0.2;
-      // rennen: zwaaien
-      dz += runSwing * 0.3 * wRun; dy += (0.05 + Math.abs(runSwing) * 0.06) * wRun; rx += -runSwing * 0.6 * wRun;
+      // lopen/rennen: zwaaien
+      dz += runSwing * (0.15 + 0.15 * wRun) * wLeg; dy += (0.05 + Math.abs(runSwing) * 0.06) * wRun; rx += -runSwing * (0.3 + 0.3 * wRun) * wLeg;
       dx += -side * 0.03 * wRun;
       // afzet: handen even naar beneden (anticipatie) en dan omhoog
       dy += -pop * 0.12;
@@ -461,8 +675,33 @@ export function createCharacter(opts = {}) {
         dy += w * 1.1; dx += w * -0.05; dz += w * 0.05;
         rz += w * (-0.3 + Math.sin(t * 10) * 0.6); rx += w * -0.3;
       }
+      // actie-pose (absoluut) vervangt de basis-armbeweging naar rato van het actie-gewicht
+      if (wArm > 1e-3) {
+        const b = i === 0 ? A_GL : A_GR, P = g.userData.pivot, k = 1 - wArm;
+        dx = dx * k + _acc[b] - wArm * P.x; dy = dy * k + _acc[b + 1] - wArm * P.y; dz = dz * k + _acc[b + 2] - wArm * P.z;
+        rx = rx * k + _acc[b + 3]; ry = ry * k + _acc[b + 4]; rz = rz * k + _acc[b + 5];
+      }
       place(g, dx, dy, dz, rx, ry, rz);
     }
+
+    // --- rekwisiet-slots in de handen ---
+    // volgt de handpalm; bij tweehandige acties (zaag/mand/bijl/bezem) schuift handR naar het greep-frame
+    for (let i = 0; i < 2; i++) {
+      const g = i === 0 ? gloveL : gloveR, sl = i === 0 ? slotHandL : slotHandR;
+      sl.quaternion.copy(g.quaternion);
+      sl.position.copy(i === 0 ? PALM_L : PALM_R).applyQuaternion(g.quaternion).add(g.position);
+    }
+    const gw = _acc[A_GW];
+    if (gw > 1e-3) {
+      const iw = 1 / gw;
+      gripP.set(_acc[A_GP] * iw - BP.x, _acc[A_GP + 1] * iw - BP.y, _acc[A_GP + 2] * iw - BP.z);
+      gripE.set(_acc[A_GP + 3] * iw, _acc[A_GP + 4] * iw, _acc[A_GP + 5] * iw);
+      gripQ.setFromEuler(gripE);
+      const k = Math.min(gw, 1);
+      slotHandR.position.lerp(gripP, k);
+      slotHandR.quaternion.slerp(gripQ, k);
+    }
+    slotHandR.scale.setScalar(SLOT_S * Math.max(1e-3, 1 - _acc[A_BH]));   // besje 'opgegeten'
 
     // --- schoenen ---
     for (let i = 0; i < 2; i++) {
@@ -472,8 +711,10 @@ export function createCharacter(opts = {}) {
       let dx = 0, dy = 0, dz = 0, rx = 0, ry = 0, rz = 0;
       // idle: lichte zweef + wipwap
       dy += Math.max(0, Math.sin(t * 2.4 + i * 1.5)) * 0.015 * wIdle;
-      // rennen: pas
-      dz += s2 * 0.32 * wRun; dy += Math.max(0, c2) * 0.2 * wRun; rx += (c2 > 0 ? -s2 * 0.5 : s2 * 0.2) * wRun;
+      // lopen/rennen: pas (wandelen: kortere, lagere pas)
+      const wl = wLeg * legKeep;
+      dz += s2 * (0.26 + 0.06 * wRun) * wl; dy += Math.max(0, c2) * (0.12 + 0.08 * wRun) * wl;
+      rx += (c2 > 0 ? -s2 * 0.5 : s2 * 0.2) * wl;
       // springen: ingetrokken
       dy += up * 0.18; dz += up * (i === 0 ? 0.08 : -0.05); rx += up * 0.4;
       // vallen: bungelen, licht peddelen
@@ -486,6 +727,9 @@ export function createCharacter(opts = {}) {
       dx += side * wCarry * 0.05;
       // landen: voeten iets uit elkaar bij squash
       dx += side * Math.max(0, sq) * 0.06;
+      // acties (additief): stand, tenen, zitten
+      const b = i === 0 ? A_SL : A_SR;
+      dx += _acc[b]; dy += _acc[b + 1]; dz += _acc[b + 2]; rx += _acc[b + 3]; ry += _acc[b + 4]; rz += _acc[b + 5];
       place(g, dx, dy, dz, rx, ry, rz);
     }
 
@@ -510,5 +754,175 @@ export function createCharacter(opts = {}) {
   const height = _box.getSize(_v).y * scale;
 
   update(0, {});
-  return { root, height, update, setFlash, dispose };
+  return { root, height, update, setFlash, dispose, attach, detach };
+}
+
+// ---------------------------------------------------------------------------
+// REKWISIETEN voor het dorp: makeProp(name) -> THREE.Mesh (1 draw call, gedeelde geometrie + materiaal)
+// Gemaakt in METERS voor een volwassene (schaal 0.6) in het frame van het hand-slot:
+//   +X = lokale +X van het karakter (handR-kant), +Y = omhoog, +Z = vooruit. Gebruik: ch.attach('handR', makeProp('saw')).
+//   'saw'    oorsprong = dwarshandvat bij de wanten; blad (1.3 m) ligt horizontaal naar +Z, tanden aan de −X-kant,
+//            tweede handvat op z = 1.38 m (voor een zaag-maatje).            -> action 'saw'
+//   'basket' oorsprong = midden van de rand; mandje hangt eronder (Ø 0.22 m, 0.12 m diep), gloeiende besjes -> 'carry'
+//   'berry'  oorsprong = midden van het besje (Ø 6 cm)                         -> 'eat' (verdwijnt bij de hap)
+//   'broom'  oorsprong = greep; steel naar −Y, borstelpunt 0.62 m onder de greep -> 'sweep'
+//   'axe'    oorsprong = greep onderaan de steel; steel naar +Y (0.5 m), snede naar +Z -> 'chop'
+//   'peg'    oorsprong = midden van de wasknijper (6 cm)                      -> 'reach' (handL/handR)
+//   'bowl'   houten schaaltje vol besjes, oorsprong = midden van de bodem (voor op tafel)
+// ---------------------------------------------------------------------------
+let _propMat = null;
+const _propGeo = new Map();
+function propMaterial() {
+  if (_propMat) return _propMat;
+  _propMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0 });
+  _propMat.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'attribute float aGlow;\nvarying float vGlow;\n' + sh.vertexShader
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vGlow = aGlow;');
+    sh.fragmentShader = 'varying float vGlow;\n' + sh.fragmentShader
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance += diffuseColor.rgb * vGlow;
+        roughnessFactor = mix(roughnessFactor, 0.3, clamp(vGlow * 2.0, 0.0, 1.0));`);
+  };
+  _propMat.customProgramCacheKey = () => 'snuf-prop-v1';
+  return _propMat;
+}
+// bouwer: verzamelt losse primitieven (met kleur/gloed/transform) tot één geometrie
+function propBuilder() {
+  const parts = [];
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p = new THREE.Vector3();
+  const api = {
+    add(geo, color, glow = 0, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1, jitter = 0) {
+      const g = geo.index ? geo.toNonIndexed() : geo;
+      m4.compose(p.set(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), sc.set(sx, sy, sz));
+      g.applyMatrix4(m4);
+      parts.push([g, new THREE.Color(color), glow, jitter]);
+      return api;
+    },
+    build() {
+      let n = 0; for (const [g] of parts) n += g.getAttribute('position').count;
+      const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), glw = new Float32Array(n);
+      let o = 0;
+      for (const [g, c, gl, jit] of parts) {
+        const P = g.getAttribute('position'), N = g.getAttribute('normal');
+        for (let i = 0; i < P.count; i++) {
+          pos[(o + i) * 3] = P.getX(i); pos[(o + i) * 3 + 1] = P.getY(i); pos[(o + i) * 3 + 2] = P.getZ(i);
+          nor[(o + i) * 3] = N.getX(i); nor[(o + i) * 3 + 1] = N.getY(i); nor[(o + i) * 3 + 2] = N.getZ(i);
+          // jitter: per driehoek een lichte kleurvariatie (handgemaakt, low-poly)
+          const j = jit ? 1 + jit * (Math.sin(((o + i) / 3 | 0) * 12.9898) * 0.5) : 1;
+          col[(o + i) * 3] = c.r * j; col[(o + i) * 3 + 1] = c.g * j; col[(o + i) * 3 + 2] = c.b * j;
+          glw[o + i] = gl;
+        }
+        o += P.count; g.dispose();
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      geo.setAttribute('aGlow', new THREE.BufferAttribute(glw, 1));
+      geo.computeBoundingBox(); geo.computeBoundingSphere();
+      return geo;
+    },
+  };
+  return api;
+}
+const BERRY_COLS = [0xff4fa8, 0x7a5cff, 0x4fd2ff, 0xff6a6a, 0xb45cff, 0x3ff0d0];
+function addBerryPile(b, cx, cy, cz, r, count, seed) {
+  // kleine gloeiende besjes in een heuveltje (deterministisch)
+  let k = seed;
+  const rnd = () => { k = (k * 16807) % 2147483647; return k / 2147483647; };
+  for (let i = 0; i < count; i++) {
+    const a = i * 2.39996 + rnd() * 0.4, rr = r * Math.sqrt((i + 0.5) / count);
+    const x = cx + Math.cos(a) * rr, z = cz + Math.sin(a) * rr;
+    const y = cy + (1 - (rr / r) ** 2) * r * 0.55 + rnd() * 0.006;
+    const br = 0.016 + rnd() * 0.007;
+    b.add(new THREE.IcosahedronGeometry(br, 1), BERRY_COLS[i % BERRY_COLS.length], 0.75, x, y, z);
+  }
+  // een paar blaadjes
+  b.add(new THREE.ConeGeometry(0.022, 0.07, 4, 1), 0x3fae5a, 0.1, cx + r * 0.5, cy + r * 0.35, cz - r * 0.3, 1.2, 0.4, 0.5, 1, 1, 0.25);
+  b.add(new THREE.ConeGeometry(0.02, 0.06, 4, 1), 0x2f9a6a, 0.1, cx - r * 0.55, cy + r * 0.3, cz + r * 0.25, -1.1, -0.6, -0.4, 1, 1, 0.25);
+}
+const PROP_BUILD = {
+  saw(b) {
+    const wood = 0x9a5a2e, woodD = 0x6e3c1e, steel = 0xc9d4e2;
+    const L = 1.3, z0 = 0.06;
+    b.add(new THREE.CylinderGeometry(0.02, 0.02, 0.24, 7), wood, 0, 0, 0, 0, 0, 0, Math.PI / 2);          // handvat (dwars)
+    b.add(new THREE.BoxGeometry(0.04, 0.03, 0.08), woodD, 0, 0, 0, 0.035);                                  // klemblok
+    b.add(new THREE.CylinderGeometry(0.02, 0.02, 0.24, 7), wood, 0, 0, 0, z0 + L + 0.02, 0, 0, Math.PI / 2); // tweede handvat
+    b.add(new THREE.BoxGeometry(0.04, 0.03, 0.08), woodD, 0, 0, 0, z0 + L - 0.015);
+    // blad: horizontaal, bolle buik in het midden (tandenkant −X na rotatie)
+    const shape = new THREE.Shape();
+    shape.moveTo(0, -0.03);
+    shape.quadraticCurveTo(L * 0.5, -0.05, L, -0.03);
+    shape.lineTo(L, 0.03);
+    // tanden
+    const nT = 26;
+    for (let i = nT; i >= 0; i--) {
+      const zz = (i / nT) * L, bulge = 0.03 + 0.05 * Math.sin(Math.PI * i / nT);
+      shape.lineTo(zz, bulge + ((i & 1) ? 0.018 : 0));
+    }
+    const bl = new THREE.ExtrudeGeometry(shape, { depth: 0.006, bevelEnabled: false });
+    // shape-x -> prop z, shape-y -> prop x, extrude -> y
+    bl.rotateX(Math.PI / 2); bl.rotateY(-Math.PI / 2);
+    b.add(bl, steel, 0.12, 0, 0.003, z0);
+  },
+  basket(b) {
+    const wick = 0xc98a45, wickD = 0x9a6230;
+    const seg = 12;
+    // gevlochten wand: open cilinder in banden (afwisselende tinten)
+    for (let i = 0; i < 4; i++) {
+      const y0 = -0.12 + i * 0.03, r0 = 0.08 + i * 0.0075, r1 = r0 + 0.0075;
+      b.add(new THREE.CylinderGeometry(r1, r0, 0.03, seg, 1, true), i & 1 ? wick : wickD, 0, 0, y0 + 0.015, 0, 0, (i & 1) * Math.PI / seg, 0, 1, 1, 1, 0.12);
+    }
+    b.add(new THREE.CircleGeometry(0.08, seg), wickD, 0, 0, -0.12, 0, Math.PI / 2);                 // bodem (buiten)
+    b.add(new THREE.CircleGeometry(0.08, seg), wickD, 0, 0, -0.118, 0, -Math.PI / 2);               // bodem (binnen)
+    b.add(new THREE.TorusGeometry(0.11, 0.012, 5, 16), wick, 0, 0, 0, 0, Math.PI / 2);                // rand
+    b.add(new THREE.TorusGeometry(0.022, 0.008, 4, 8), wickD, 0, 0.115, -0.01, 0, 0, Math.PI / 2);    // oortjes
+    b.add(new THREE.TorusGeometry(0.022, 0.008, 4, 8), wickD, 0, -0.115, -0.01, 0, 0, Math.PI / 2);
+    addBerryPile(b, 0, -0.01, 0, 0.095, 22, 7);
+  },
+  berry(b) {
+    b.add(new THREE.IcosahedronGeometry(0.03, 1), 0xff4fa8, 0.8, 0, 0, 0);
+    b.add(new THREE.ConeGeometry(0.012, 0.03, 4), 0x3fae5a, 0.1, 0, 0.032, 0);
+    b.add(new THREE.ConeGeometry(0.014, 0.04, 4, 1), 0x2f9a6a, 0.05, 0.016, 0.034, 0, 0, 0, -1.1, 1, 1, 0.3);
+  },
+  broom(b) {
+    const wood = 0xa8703a, straw = 0xf0c45a, band = 0x7a4cff;
+    const below = BROOM_LEN - 0.18;
+    b.add(new THREE.CylinderGeometry(0.016, 0.018, below + 0.27, 6), wood, 0, 0, (0.27 - below) / 2, 0);
+    b.add(new THREE.SphereGeometry(0.024, 6, 4), wood, 0, 0, 0.27, 0);
+    b.add(new THREE.CylinderGeometry(0.034, 0.03, 0.04, 8), band, 0.15, 0, -below + 0.005, 0);        // paars bandje
+    b.add(new THREE.CylinderGeometry(0.03, 0.12, 0.18, 10, 1), straw, 0, 0, -below - 0.09, 0, 0, 0, 0, 1, 1, 0.45, 0.18);
+    b.add(new THREE.CylinderGeometry(0.12, 0.12, 0.004, 10), 0xd9a63e, 0, 0, -below - 0.18, 0, 0, 0, 0, 1, 1, 0.45);
+  },
+  axe(b) {
+    const wood = 0x9a5a2e, steel = 0xc9d4e2, steelD = 0x7f8a9c;
+    b.add(new THREE.CylinderGeometry(0.017, 0.02, 0.56, 6), wood, 0, 0, 0.23, 0);
+    b.add(new THREE.SphereGeometry(0.024, 6, 4), wood, 0, 0, -0.05, 0);
+    // kop: blok + wigvormige snede naar +Z
+    b.add(new THREE.BoxGeometry(0.05, 0.09, 0.07), steelD, 0, 0, 0.45, -0.005);
+    // driehoekig prisma: punt in de steel, brede snede (0.13 m) naar voren
+    b.add(new THREE.CylinderGeometry(0.075, 0.075, 0.016, 3), steel, 0.15, 0, 0.45, 0.07, Math.PI, 0, Math.PI / 2);
+  },
+  peg(b) {
+    const wood = 0xe9c48f;
+    b.add(new THREE.BoxGeometry(0.012, 0.065, 0.014), wood, 0, -0.008, 0, 0, 0, 0, 0.08);
+    b.add(new THREE.BoxGeometry(0.012, 0.065, 0.014), wood, 0, 0.008, 0, 0, 0, 0, -0.08);
+    b.add(new THREE.TorusGeometry(0.008, 0.003, 4, 8), 0x9aa6b8, 0, 0, 0.004, 0, 0, Math.PI / 2);
+  },
+  bowl(b) {
+    const wood = 0xb0743c;
+    const pts = [];
+    for (let i = 0; i <= 6; i++) { const a = i / 6 * Math.PI / 2; pts.push(new THREE.Vector2(0.03 + Math.sin(a) * 0.07, 0.055 - Math.cos(a) * 0.055)); }
+    b.add(new THREE.LatheGeometry(pts, 12), wood, 0, 0, 0, 0);
+    b.add(new THREE.TorusGeometry(0.1, 0.008, 4, 14), 0x8a5a2e, 0, 0, 0.055, 0, Math.PI / 2);
+    addBerryPile(b, 0, 0.04, 0, 0.085, 16, 3);
+  },
+};
+export function makeProp(name) {
+  if (!PROP_BUILD[name]) throw new Error('makeProp: onbekend rekwisiet ' + name);
+  if (!_propGeo.has(name)) { const b = propBuilder(); PROP_BUILD[name](b); _propGeo.set(name, b.build()); }
+  const m = new THREE.Mesh(_propGeo.get(name), propMaterial());
+  m.name = 'prop_' + name;
+  m.castShadow = name !== 'berry' && name !== 'peg';
+  return m;
 }
