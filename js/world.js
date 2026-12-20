@@ -1912,6 +1912,7 @@ export function buildLevel1(scene, env, lvOpts = {}) {   // lvOpts.debugStatic: 
     const padGeos = [], sparkN = 70;
     const spPos = [], spPar = [], spCol = [];
     for (const d of PORTAL_DEFS) {
+      if (d.name !== 'Zwammendorp') continue;   // tussendoor-portalen eruit (geen sluiproutes meer): alleen terug naar het dorp
       const gy = G(d.fx, d.fz), py = G(d.px, d.pz), col = new THREE.Color(d.color);
       const nX = Math.sin(d.yaw), nZ = Math.cos(d.yaw);       // normaal van het poortje (naar het pad)
       const tX = Math.cos(d.yaw), tZ = -Math.sin(d.yaw);      // langs het vlak van het poortje

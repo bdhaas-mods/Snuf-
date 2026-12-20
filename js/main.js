@@ -3670,7 +3670,7 @@ function adaptQuality(dt) {
 
 // ---------- Laadscherm: blijft net iets langer staan, balk loopt rustig vol, tips wisselen ----------
 const BOOT_T0 = performance.now();
-const LOAD_TIPS = ['Tip: tik twee keer op SPRING voor een salto!', 'Tip: veeg rechts over het scherm om rond te kijken.', 'Tip: de portaaltjes brengen je verder het bos in.',
+const LOAD_TIPS = ['Tip: tik twee keer op SPRING voor een salto!', 'Tip: veeg rechts over het scherm om rond te kijken.', 'Tip: het portaal aan het eind brengt je terug naar het dorp.',
   'Tip: verzamel bolletjes, die heb je nodig in het dorp.', 'Tip: praat met iedereen in Zwammendorp.', 'Tip: houd je telefoon op zijn kant.'];
 async function loadLinger(t0, minS) {
   if (TESTMODE) return;
