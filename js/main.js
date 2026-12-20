@@ -270,6 +270,11 @@ function setMode(m) {
 $('ageYes').onclick = () => { audio.start(); audio.sfx('click'); setMode('adult'); };
 $('ageNo').onclick = () => { audio.start(); audio.sfx('click'); setMode('kids'); };
 $('ageB').onclick = () => { audio.sfx('click'); $('ageQ').hidden = false; };
+$('noseB').onclick = () => {
+  audio.sfx('orb'); noseBase = 1; noseMul = 1; store.set('nose', 1);
+  try { game?.player?.ch.setNose?.(1, 1, 1, 0); } catch {}
+  $('noseB').textContent = '👃 Neus is weer normaal!'; setTimeout(() => { $('noseB').textContent = '👃 Neus weer klein'; }, 1800);
+};
 $('agePauseB').onclick = () => { audio.sfx('click'); $('ageQ').hidden = false; };
 function fallbackMenu() {
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1a1248);
@@ -3070,7 +3075,7 @@ function heavyness(g) { return Math.min(3, (1 + 0.12 * usesTotal) * (1 + 0.3 * M
 const afterK = H => clamp((H - 1) / 1.6, 0, 1);
 function noteUse(g, kind) {
   usesTotal++; store.set('uses', usesTotal);
-  noseBase = Math.min(3, noseBase * 1.12); store.set('nose', noseBase);
+  noseBase = noseBase * 1.12; store.set('nose', noseBase);
   g.noseBounce = 1; recentUses.push(tAll);
   for (const k of ['down', 'kater', 'munch']) if (g[k] > 0) { g.katerDebt = (g.katerDebt || 0) + g[k]; g.debtK = Math.max(g.debtK || 0, g[k + 'K'] || 0); g[k] = 0; g[k + 'K'] = 0; }
   g.comboPeak = Math.max(g.comboPeak || 0, comboLevel(g));

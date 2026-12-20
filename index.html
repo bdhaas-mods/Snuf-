@@ -215,6 +215,7 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 #blowTake:disabled,#blowYes:disabled{opacity:.5}
 /* leeftijd */
 #ageQ{z-index:70}
+@media (max-height:500px){#pause .card{display:grid;grid-template-columns:1fr 1fr;column-gap:10px;max-width:560px}#pause .card h2,#pause .card p,#pause #resumeB{grid-column:1/-1}#pause .card .big{margin:5px 0}}
 #ageQ .card h2{font-size:30px}
 #ageB{position:fixed;left:calc(12px + env(safe-area-inset-left));bottom:calc(10px + env(safe-area-inset-bottom));z-index:31;background:#ffffffcc;border:2px solid var(--ink);border-radius:999px;min-height:36px;padding:0 12px;font-size:13px}
 @media (max-height:500px){#takeB{width:58px;height:58px;right:calc(190px + env(safe-area-inset-right));bottom:calc(28px + env(safe-area-inset-bottom));font-size:12px}#bagB{font-size:17px}}
@@ -223,7 +224,7 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 <div class="screen" id="bag" hidden><div class="card"><h2>Rugzak 🎒</h2><p id="bagEmpty">Nog leeg. Neem iets mee onderweg!</p><div id="bagList"></div><button class="big" id="bagClose">Dicht</button></div></div>
 <div class="screen" id="ageQ" hidden><div class="card"><h2>Ben je 18 jaar of ouder?</h2><p>Er zijn twee versies van Snuf: een voor volwassenen en een kinderversie vol toversnoep.</p><button class="big" id="ageYes">Ja, ik ben 18+</button><button class="big alt" id="ageNo">Nee</button></div></div>
 <button id="ageB" hidden>Leeftijd wijzigen</button>
-<div class="screen" id="pause" hidden><div class="card"><h2>Pauze</h2><p>Even op adem komen in het Fluisterwoud.</p><button class="big" id="resumeB">Verder spelen</button><button class="big alt" id="soundB">Geluid: aan</button><button class="big alt" id="fsPauseB">Volledig scherm</button><button class="big alt" id="mapB">Naar de kaart</button><button class="big alt" id="agePauseB">Leeftijd wijzigen</button></div></div>
+<div class="screen" id="pause" hidden><div class="card"><h2>Pauze</h2><p>Even op adem komen in het Fluisterwoud.</p><button class="big" id="resumeB">Verder spelen</button><button class="big alt" id="noseB">👃 Neus weer klein</button><button class="big alt" id="soundB">Geluid: aan</button><button class="big alt" id="fsPauseB">Volledig scherm</button><button class="big alt" id="mapB">Naar de kaart</button><button class="big alt" id="agePauseB">Leeftijd wijzigen</button></div></div>
 <div class="screen" id="over" hidden><div class="card"><h2>Oei, Snuf!</h2><p>Je levens zijn op. De monstertjes lachen je uit… maar Pip rekent op je!</p><button class="big" id="retryB">Opnieuw vanaf checkpoint</button><button class="big alt" id="overMapB">Naar de kaart</button></div></div>
 <div class="screen" id="win" hidden><div class="card"><h2>Level 1 gehaald!</h2><p id="winT">Je hebt de Reuzenboom bereikt.</p><div class="stats"><div><b id="wsTime">0</b><span>tijd</span></div><div><b id="wsOrbs">0</b><span>bolletjes</span></div><div><b id="wsKo">0</b><span>monsters</span></div></div><button class="big" id="winMapB">Naar de kaart</button></div></div>
 
@@ -259,7 +260,7 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 })();
 </script>
 <script type="module" src="js/main.js" onerror="snufFail('Een onderdeel van het spel kon niet geladen worden. Controleer je internet.')"></script>
-<div id="appver" style="position:fixed;left:8px;bottom:4px;font-size:11px;opacity:.55;color:#fff;pointer-events:none;z-index:70">versie 24</div>
+<div id="appver" style="position:fixed;left:8px;bottom:4px;font-size:11px;opacity:.55;color:#fff;pointer-events:none;z-index:70">versie 25</div>
 <script>if("serviceWorker" in navigator){let r=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!r){r=true;location.reload();}});addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(g=>g.update()).catch(()=>{}));}</script>
 </body>
 </html>
