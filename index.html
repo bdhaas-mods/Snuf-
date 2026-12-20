@@ -181,6 +181,9 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 #smokeFx:not(.on) i{animation-play-state:paused}
 @keyframes wisp{0%{transform:translate(-85vw,0) scale(.8,1)}50%{transform:translate(20vw,-6vh) scale(1.2,.8)}100%{transform:translate(125vw,3vh) scale(.9,1.1)}}
 #cloudFx{position:fixed;inset:-12%;pointer-events:none;z-index:6;opacity:0;background:radial-gradient(ellipse at 50% 55%,rgba(238,236,248,.97) 0,rgba(222,220,238,.9) 28%,rgba(205,202,225,.6) 52%,rgba(205,202,225,0) 74%),radial-gradient(circle at 22% 35%,rgba(230,228,245,.8),rgba(230,228,245,0) 35%),radial-gradient(circle at 78% 30%,rgba(230,228,245,.75),rgba(230,228,245,0) 33%)}
+#schijf{position:fixed;left:0;right:0;top:30%;text-align:center;font-weight:800;font-size:clamp(26px,7vw,52px);color:#fff;text-shadow:0 4px 0 #1d1240,0 0 30px #5fff8a,0 0 60px #ffd84a;pointer-events:none;z-index:21;opacity:0;transform:scale(.5)}
+#schijf.on{animation:schijf 3.2s ease-out forwards}
+@keyframes schijf{0%{opacity:0;transform:scale(.4) rotate(-8deg)}12%{opacity:1;transform:scale(1.25) rotate(4deg)}22%{transform:scale(1) rotate(-2deg)}80%{opacity:1}100%{opacity:0;transform:scale(1.1)}}
 #sub{position:fixed;left:50%;bottom:calc(122px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(560px,calc(100% - 250px));display:flex;flex-direction:column;align-items:center;gap:3px;pointer-events:none;z-index:12}
 #sub span{font-style:italic;font-size:15px;line-height:1.25;color:#fff;text-align:center;text-shadow:0 1px 3px #000,0 0 8px #000;background:#120c3566;border-radius:10px;padding:1px 10px;opacity:0;transition:opacity .6s}
 #sub span.on{opacity:.88}
@@ -193,7 +196,7 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 </style>
 <div id="smokeFx"><i></i><i></i><i></i><i></i></div>
 <div id="cloudFx"></div>
-<div id="sub"><span id="subG"></span><span id="subS"></span></div>
+<div id="schijf"></div><div id="sub"><span id="subG"></span><span id="subS"></span></div>
 <div id="chillPop">chill ✌</div>
 <div class="screen" id="blowQ" hidden><div class="card"><h2 id="blowQh">Blowende Bas</h2><p id="blowQp">“Eeyyy… moet je?”</p><button class="big" id="blowYes">Ja, flinke hijs!</button><button class="big alt" id="blowTake">Eentje voor onderweg</button><button class="big alt" id="blowNo">Nee, laat maar</button></div></div>
 <style>
@@ -211,6 +214,7 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 .bagRow span{flex:1;display:flex;flex-direction:column;line-height:1.15}
 .bagRow small{opacity:.75;font-size:13px}
 .useB{flex:none;min-height:44px;min-width:92px;border-radius:999px;border:3px solid var(--ink);background:var(--gold);font-size:15px;padding:0 10px;box-shadow:0 3px 0 var(--ink)}
+.useB.warn{background:#ff4d6d;color:#fff;font-size:12px;max-width:150px;white-space:normal;line-height:1.1}
 .useB:disabled{background:#ffffff40;color:#fff;box-shadow:none;font-size:12px;max-width:140px;white-space:normal;line-height:1.1}
 #blowTake:disabled,#blowYes:disabled{opacity:.5}
 /* leeftijd */
@@ -260,7 +264,7 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 })();
 </script>
 <script type="module" src="js/main.js" onerror="snufFail('Een onderdeel van het spel kon niet geladen worden. Controleer je internet.')"></script>
-<div id="appver" style="position:fixed;left:8px;bottom:4px;font-size:11px;opacity:.55;color:#fff;pointer-events:none;z-index:70">versie 26</div>
+<div id="appver" style="position:fixed;left:8px;bottom:4px;font-size:11px;opacity:.55;color:#fff;pointer-events:none;z-index:70">versie 27</div>
 <script>if("serviceWorker" in navigator){let r=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!r){r=true;location.reload();}});addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(g=>g.update()).catch(()=>{}));}</script>
 </body>
 </html>

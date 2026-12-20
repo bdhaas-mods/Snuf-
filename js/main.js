@@ -106,7 +106,7 @@ const TXT = {
     selfSniff: ['Tik tik tik…', 'SNNNNRRRF!!', 'WOAAAH! STRAK!'], selfPill: 'Glk!',
 
     // ---- combo's, nieuwe zinnetjes ----
-    comboNames: ['', '', 'DUBBEL', 'KOSMISCH', 'GALACTISCH', 'BUITENAARDS'],
+    comboNames: ['', '', 'DUBBEL', 'KOSMISCH', 'GALACTISCH', 'SCHIJF VAN 5'], max5: 'Max 5 tegelijk, mattie', warn6: '⚠ Nog eentje en je gaat plat!', schijf: 'JE HEBT DE SCHIJF VAN 5! 🥦',
     effSays: {
       trip: ['Ik ben zo strak als een gitaarsnaar, mattie!', 'Mijn neus heeft zijn eigen hartslag!', 'Wie heeft de wereld op dubbele snelheid gezet?', 'Ik kan het gras horen groeien. Het groeit TE LANGZAAM.',
         'Ewa, ik ren sneller dan mijn eigen schaduw!', 'Ik moet iets doen. Alles. Nu. Tegelijk!', 'Mijn tanden zijn aan het dansen…', 'Ik ben de koning van het Fluisterwoud, wollah!'],
@@ -159,7 +159,7 @@ const TXT = {
     pillNoun: 'snoepje', bagFirst: 'In je rugzak! 🎒',
     selfSniff: ['Een bruisbonbon…', 'HAP! Bzzzzzz!', 'WOEHOE! SUIKERRUSH!'], selfPill: 'Mmm, hap!',
 
-    comboNames: ['', '', 'SUPER', 'MEGA', 'GIGA', 'REGENBOOG'],
+    comboNames: ['', '', 'SUPER', 'MEGA', 'GIGA', 'SCHIJF VAN 5'], max5: 'Max 5 snoepjes tegelijk!', warn6: '⚠ Nog eentje en je valt in slaap!', schijf: 'DE SCHIJF VAN 5! 🍬',
     effSays: {
       trip: ['Het bruist tot in mijn tenen!', 'Ik ben sneller dan een raket!', 'Wie wil er een wedstrijdje doen?!', 'Mijn neus kriebelt van de bubbels!', 'Ik kan wel tien rondjes rennen!', 'Bzzzz! Ik ben een hommel!', 'Alles gaat zo snel, hihi!', 'Ik ben de snelste paddenstoel ooit!'],
       pill: ['Boing boing, ik ben een stuiterbal!', 'Ik zweef als een zeepbel!', 'Hihi, zelfs mijn sjaal moet lachen!', 'Mijn laarzen zijn van veertjes!', 'Wie heeft de zwaartekracht uitgezet?', 'Dit snoepje is magisch!'],
@@ -445,7 +445,7 @@ async function startLevelInner() {
   g.camIndex = safe(() => buildCamIndex(g.scene, L));
   g.npcs = []; g.monsters = [];
   g.stats = { t: 0, orbs: 0, ko: 0 };
-  g.pills = {}; g.trip = 0; g.high = 0; g.down = 0; g.kater = 0; g.munch = 0; g.katerDebt = 0; g.debtK = 0;
+  g.pills = {}; g.extra = []; g.trip = 0; g.high = 0; g.down = 0; g.kater = 0; g.munch = 0; g.katerDebt = 0; g.debtK = 0;
   g.shake = 0;
   await loadLinger(lvlT0, 5);
   progress(1, 'Klaar!');
@@ -942,7 +942,7 @@ function updatePlayer(dt) {
   if (p.grounded && p.groundRef?.vel) { p.pos.x += p.groundRef.vel.x * dt; p.pos.z += p.groundRef.vel.z * dt; p.pos.y += Math.max(0, p.groundRef.vel.y * dt); }
 
   // zwaartekracht (sneller vallen voelt strakker)
-  const grav = P.gravity * (p.vel.y < 0 ? 1.25 : 1) * (g.pills?.groen > 0 ? 0.33 : 1);
+  const grav = P.gravity * (p.vel.y < 0 ? 1.25 : 1) * effGrav(g);
   p.vel.y -= grav * dt; if (p.vel.y < -30) p.vel.y = -30;
   p.prevY = p.pos.y;
   const wasGrounded = p.grounded;
@@ -1617,7 +1617,7 @@ function updateSniff(dt, t) {
     const nk = Math.min(1, (TRIP_TIME - g.trip) / 1.5);
     const tw = s.twitch * Math.sin(s.twitch * 18) * 0.12;
     p.ch.setNose?.((1.2 - 0.1 * nk) * (1 + tw), (1.2 - 0.1 * nk) * (1 - tw * 0.5), (1.2 - 0.1 * nk) * (1 + tw), 0.4 - 0.15 * nk);
-    if (g.trip <= 0) endTrip();
+    if (g.trip <= 0 && !promoteDose(g, 'trip')) endTrip();
   }
   if (g.down > 0) {
     g.down -= dt;
@@ -1674,7 +1674,7 @@ function sniffCamera(dt) {
   c.lookAt(cam.look);
 }
 function startTrip() {
-  const g = game; g.trip = TRIP_TIME; noteUse(g, 'trip'); g._fogSaved ??= g.scene.fog?.color.clone();
+  const g = game; if (g.trip > 0) (g.extra ||= []).push({ kind: 'trip', k: null, t: TRIP_TIME }); else g.trip = TRIP_TIME; noteUse(g, 'trip'); g._fogSaved ??= g.scene.fog?.color.clone();
   audio.sfx('trip'); audio.setTrip?.(KIDS() ? 'happy' : 'trip'); hideSay(); clearHint();
   $('c').classList.remove('tripFade'); $('c').classList.add('trip');
   $('tripChip').hidden = false;
@@ -1747,7 +1747,7 @@ function setupDealer(g) {
   // klein lampje: groene gloed in het steegje
   const glow = new THREE.PointLight(KIDS() ? 0xff7ad9 : 0x39ff6a, 3, 6, 2); glow.position.set(spot.x, 1.6, spot.z); g.scene.add(glow);
   if (KIDS()) safe(() => candyCart(g, spot));
-  g.dealer = n; g.spent = 0; g.bonus = 2;   // 2 bolletjes cadeau om het te proberen
+  g.dealer = n; g.spent = 0; g.bonus = 20;   // 20 bolletjes startkapitaal
 }
 // snoepkar van Snoep-Sam (kinderversie): roze kar, gestreepte luifel, snoeppotten — achter Sam, weg van het plein
 function candyCart(g, spot) {
@@ -1795,7 +1795,7 @@ function openShop(n) {
     b.onclick = () => { audio.sfx('click'); buyPill(k); };
     $('shopList').appendChild(b);
   }
-  $('shopMsg').textContent = w < PILL_PRICE ? TX().shopBroke : TX().shopAsk;
+  $('shopMsg').textContent = (comboLevel(g) >= MAX_DOSES ? TX().warn6 + ' ' : '') + (w < PILL_PRICE ? TX().shopBroke : TX().shopAsk);
   $('shop').hidden = false; state = 'shop';
 }
 function closeShop(msg) {
@@ -1810,7 +1810,8 @@ function buyPill(k) {
 }
 function takePill(k) {
   const g = game, p = PILLS[k]; g.pills ||= {};
-  g.pills[k] = PILL_TIME; noteUse(g, 'pill');
+  if (g.pills[k] > 0) (g.extra ||= []).push({ kind: 'pill', k, t: PILL_TIME }); else g.pills[k] = PILL_TIME;
+  noteUse(g, 'pill');
   audio.sfx('orb'); audio.sfx('trip');
   g.sparkles?.burst?.(tmpV.copy(g.player.pos).setY(g.player.pos.y + 1), 60, [parseInt(p.kleur.slice(1), 16), 0xffffff]);
   toast(p.naam + '!', 1600);
@@ -1824,7 +1825,7 @@ function updatePill(dt, t) {
     g.pills[k] -= dt;
     if (Math.random() < 0.5) g.sparkles?.burst?.(tmpV.set(g.player.pos.x, g.player.pos.y + 0.3, g.player.pos.z), 1, [parseInt(PILLS[k].kleur.slice(1), 16)]);
     if (k === 'roze' && Math.random() < dt * 0.5) audio.sfx('talk', { pitch: 1.8 + Math.random() });
-    if (g.pills[k] <= 0) {
+    if (g.pills[k] <= 0 && !promoteDose(g, 'pill', k)) {
       delete g.pills[k];
       const H = heavyness(g);
       if (startAfter(g, 'kater', Math.min(60, 10 * H), afterK(H))) toast(TX().katerToast, 1400);
@@ -2206,7 +2207,7 @@ function basLines(g) {
 function openBlow(n) {
   const g = game, X = TX();
   $('blowQh').textContent = X.qTitle; $('blowQp').textContent = X.qText; $('blowNo').textContent = X.qNo;
-  $('blowYes').textContent = canHijs(g) ? X.qYes : X.qYes + ' (' + (KIDS() ? 'eerst uitbuiken' : 'eerst landen') + ')'; $('blowYes').disabled = !canHijs(g);
+  $('blowYes').textContent = canHijs(g) ? X.qYes + (comboLevel(g) >= MAX_DOSES ? ' ' + X.warn6 : '') : X.qYes + ' (' + (KIDS() ? 'eerst uitbuiken' : 'eerst landen') + ')'; $('blowYes').disabled = !canHijs(g);
   $('blowTake').textContent = canTake(g) ? X.qTake : X.qTake + ' (net gehad)'; $('blowTake').disabled = !canTake(g);
   $('blowQ').hidden = false; state = 'shop'; endAllPointers(); clearHint();
   try { $('blowYes').focus({ preventScroll: true }); } catch {}
@@ -2556,8 +2557,10 @@ function updateTimeScale(g, dt) {
   return ts;
 }
 function startHigh(g) {
-  const b = g.blow; noteUse(g, 'high');
-  g.high = HIGH_TIME; b.stretchK = 1; b.faceT = 2; b.reactT = 0; b.voiceT = 2.5; b.sayT = 10; b.pulseT = 5; b.puffT = 3;
+  const b = g.blow;
+  if (g.high > 0) (g.extra ||= []).push({ kind: 'high', k: null, t: HIGH_TIME });
+  noteUse(g, 'high');
+  if (!(g.high > 0)) g.high = HIGH_TIME; b.stretchK = 1; b.faceT = 2; b.reactT = 0; b.voiceT = 2.5; b.sayT = 10; b.pulseT = 5; b.puffT = 3;
   if (!b.faces) b.faces = makeFaces(g.scene);
   $('c').classList.remove('munch'); $('c').classList.add('high'); $('smokeFx').classList.add('on');
   $('tripChip').hidden = false; $('tripChip').classList.remove('down'); $('tripChip').classList.add('high');
@@ -2699,7 +2702,7 @@ function updateHigh(dt, t) {
     // af en toe een rookwolkje uit Snuf
     b.puffT -= dt; if (b.puffT <= 0) { b.puffT = 4 + Math.random() * 3; mouthOf(p.ch, _bC); if (KIDS()) g.sparkles?.burst?.(_bC, 12, [0xff9ae6, 0x9ad8ff, 0xffffff]); else exhaleFrom(b.smoke, _bC, _bF.set(Math.sin(p.yaw), 0.6, Math.cos(p.yaw)).normalize(), 10, 0.6, false); }
     if (Math.random() < dt * 3) g.sparkles?.burst?.(tmpV.set(p.pos.x, p.pos.y + 0.5, p.pos.z), 1, [0x5fff8a, 0xffd84a, 0xd2382a]);
-    if (g.high <= 0) startMunch(g);
+    if (g.high <= 0 && !promoteDose(g, 'high')) startMunch(g);
   } else {
     b.stretch = Math.max(0, b.stretch - dt * 1.5);
     if (g.munch > 0) {
@@ -2798,7 +2801,8 @@ function renderBag() {
     const tx = document.createElement('span'); tx.innerHTML = '<b></b><small></small>';
     tx.firstChild.textContent = bagName(k) + '  ×' + bag[k]; tx.lastChild.textContent = bagInfo(k);
     const why = useBlock(g, k), bt = document.createElement('button'); bt.className = 'useB';
-    bt.textContent = why ? why : 'Gebruik'; bt.disabled = !!why;
+    bt.textContent = why ? why : comboLevel(g) >= MAX_DOSES ? TX().warn6 : 'Gebruik'; bt.disabled = !!why;
+    if (!why && comboLevel(g) >= MAX_DOSES) bt.classList.add('warn');
     bt.onclick = () => { audio.sfx('click'); useItem(k); };
     row.append(ic, tx, bt); list.appendChild(row);
   }
@@ -3069,7 +3073,33 @@ function selfCamera(dt, t) {
 // blijvend groter (krimpt heel langzaam als je nuchter speelt) en de kater daarna zwaarder. Te gek = even plat.
 let usesTotal = store.get('uses', 0), noseBase = store.get('nose', 1);
 const recentUses = [];
-function comboLevel(g) { let n = (g.trip > 0 ? 1 : 0) + (g.high > 0 ? 1 : 0); if (g.pills) for (const k in g.pills) n++; return n; }
+function comboLevel(g) { let n = (g.trip > 0 ? 1 : 0) + (g.high > 0 ? 1 : 0); if (g.pills) for (const k in g.pills) n++; return n + (g.extra ? g.extra.length : 0); }
+const MAX_DOSES = 5;
+// hoeveel doses van één soort er actief zijn (basis + extra's)
+function doseCount(g, kind, k) {
+  let n = kind === 'trip' ? (g.trip > 0 ? 1 : 0) : kind === 'high' ? (g.high > 0 ? 1 : 0) : (g.pills?.[k] > 0 ? 1 : 0);
+  if (g.extra) for (const d of g.extra) if (d.kind === kind && d.k === (k ?? null)) n++;
+  return n;
+}
+// basis-dosis op: neem een lopende extra van dezelfde soort over (dan nog geen nasleep)
+function promoteDose(g, kind, k) {
+  const ex = g.extra; if (!ex) return false;
+  for (let i = 0; i < ex.length; i++) {
+    const d = ex[i]; if (d.kind !== kind || d.k !== (k ?? null)) continue;
+    ex.splice(i, 1);
+    if (kind === 'trip') g.trip = d.t; else if (kind === 'high') g.high = d.t; else g.pills[k] = d.t;
+    return true;
+  }
+  return false;
+}
+// extra doses tellen af; een uitgewerkte extra geeft alleen wat kater-schuld
+function updateExtras(dt) {
+  const g = game, ex = g?.extra; if (!ex || !ex.length) return;
+  for (let i = ex.length - 1; i >= 0; i--) {
+    ex[i].t -= dt;
+    if (ex[i].t <= 0) { const d = ex.splice(i, 1)[0]; const H = heavyness(g); startAfter(g, d.kind === 'trip' ? 'down' : d.kind === 'high' ? 'munch' : 'kater', 6 * H, afterK(H)); }
+  }
+}
 // hoe zwaar de nasleep wordt: groeit met elk gebruik deze sessie en met de hoogste combo
 function heavyness(g) { return Math.min(3, (1 + 0.12 * usesTotal) * (1 + 0.3 * Math.max(0, (g.comboPeak || 1) - 1))); }
 const afterK = H => clamp((H - 1) / 1.6, 0, 1);
@@ -3077,6 +3107,7 @@ function noteUse(g, kind) {
   usesTotal++; store.set('uses', usesTotal);
   noseBase = noseBase * 1.12; store.set('nose', noseBase);
   g.noseBounce = 1; recentUses.push(tAll);
+  if (comboLevel(g) > MAX_DOSES) g.platPending = true;   // de 6e erbij: Snuf gaat plat
   for (const k of ['down', 'kater', 'munch']) if (g[k] > 0) { g.katerDebt = (g.katerDebt || 0) + g[k]; g.debtK = Math.max(g.debtK || 0, g[k + 'K'] || 0); g[k] = 0; g[k + 'K'] = 0; }
   g.comboPeak = Math.max(g.comboPeak || 0, comboLevel(g));
   g.sayFxT = 4;
@@ -3085,30 +3116,28 @@ function noteUse(g, kind) {
 // komt één gecombineerde downer/kater/trek (max 120 s, kinderversie max 40 s), zwaarder naarmate de schuld groter is.
 function startAfter(g, type, dur, k) {
   if (comboLevel(g) > 0) { g.katerDebt = (g.katerDebt || 0) + dur; g.debtK = Math.max(g.debtK || 0, k); return false; }
-  const debt = g.katerDebt || 0, total = Math.min(KIDS() ? 40 : 120, dur + debt);
+  const debt = g.katerDebt || 0, total = Math.min(10, dur + debt);   // nooit langer dan 10 s; de schuld maakt hem wel zwaarder
   g[type] = Math.max(g[type] || 0, total); g[type + 'K'] = KIDS() ? 0 : clamp(Math.max(k, g.debtK || 0) + debt / 120, 0, 1);
   g.katerDebt = 0; g.debtK = 0;
   if (debt > 1) setTimeout(() => { if (game === g && (g[type] > 0)) say('Snuf', pickT('debtSays'), 3400); }, 2600);
   return true;
 }
 function effSpeed(g) {
-  let m = 1;
-  if (g.trip > 0) m *= 2.3;
-  if (g.pills?.roze > 0) m *= 1.4;
-  if (g.high > 0) m *= 0.92;
+  // alle boosts vermenigvuldigen (elke dosis telt), met een plafond zodat het bestuurbaar blijft
+  let m = Math.pow(2.3, doseCount(g, 'trip')) * Math.pow(1.4, doseCount(g, 'pill', 'roze'));
+  if (g.high > 0) m *= 0.95;
   if (g.down > 0) m *= KIDS() ? 0.8 : lerp(0.55, 0.38, g.downK || 0);
   if (g.kater > 0) m *= KIDS() ? 0.9 : lerp(0.78, 0.55, g.katerK || 0);
   if (g.munch > 0) m *= lerp(0.8, 0.6, g.munchK || 0);
-  return clamp(m, 0.3, 3);
+  return clamp(m, 0.3, 4);
 }
 function effJump(g) {
-  let m = 1;
-  if (g.trip > 0) m *= 1.15;
-  if (g.pills?.blauw > 0) m *= 1.6;
+  let m = Math.pow(1.15, doseCount(g, 'trip')) * Math.pow(1.6, doseCount(g, 'pill', 'blauw'));
   if (g.down > 0) m *= 0.8;
   if (g.kater > 0 && !KIDS()) m *= lerp(0.95, 0.8, g.katerK || 0);
-  return clamp(m, 0.5, 2);
+  return clamp(m, 0.5, 2.6);
 }
+const effGrav = g => Math.max(0.2, Math.pow(0.33, doseCount(g, 'pill', 'groen')));
 // neus: Snufs setNose wordt omwikkeld zodat elke aanroep meeschaalt met de blijvende neusgroei (+ stuiter bij gebruik)
 let noseMul = 1;
 function wrapNose(ch) {
@@ -3164,11 +3193,18 @@ function postDispose() { post.rt?.dispose(); post.rt = null; post.amt = 0; }
 
 // ---- centraal: kleurfilter, chip, audio, zinnetjes, neus, plat-gaan (elke frame, echte tijd) ----
 let fxFilter = '', fxAudio = '', fxAudioT = 0, fxChip = '';
+function schijfVan5(g) {
+  const el = $('schijf'); el.textContent = TX().schijf; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+  clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), 3200);
+  audio.sfx('win'); audio.sfx('checkpoint'); flashWhite(); g.shake = Math.max(g.shake, 0.3);
+  g.sparkles?.burst?.(tmpV.copy(g.player.pos).setY(g.player.pos.y + 1.2), 120, [0x5fff8a, 0xffd84a, 0xff5ad8, 0x5fd8ff, 0xffffff]);
+}
 function updateFx(dt, t) {
   const g = game; if (!g?.player) return;
   const p = g.player, lvl = comboLevel(g), K = KIDS(), X = TX(), b = g.blow;
   const after = g.down > 0 || g.kater > 0 || g.munch > 0, scene = g.self?.anim >= 0 || g.sniff?.anim >= 0 || b?.anim >= 0;
   if (lvl > 0) g.comboPeak = Math.max(g.comboPeak || 0, lvl); else if (!after) g.comboPeak = 0;
+  if (lvl >= MAX_DOSES && (g.combo || 0) < MAX_DOSES) schijfVan5(g);
   g.combo = lvl;
   // --- neus: blijvend groter, stuiter bij gebruik, in een paar minuten weer kleiner als je nuchter bent ---
   if (lvl === 0 && !after && noseBase > 1) { noseBase = Math.max(1, noseBase * Math.pow(0.99, dt / 2.5)); g.noseSaveT = (g.noseSaveT || 0) + dt; if (g.noseSaveT > 10) { g.noseSaveT = 0; store.set('nose', noseBase); } }
@@ -3208,7 +3244,7 @@ function updateFx(dt, t) {
   fxAudioT -= dt;
   if (am !== fxAudio || fxAudioT <= 0) { fxAudio = am; fxAudioT = 2; if (lvl >= 2) audio.setCombo?.(lvl, K); else audio.setTrip?.(am); }
   // --- post-pass + uitrekken: zwaarder per niveau ---
-  const ta = lvl >= 2 ? Math.min(2.2, 0.5 + 0.45 * (lvl - 1)) : 0;
+  const ta = lvl >= 2 ? Math.min(2.6, 0.5 + 0.5 * (lvl - 1)) : 0;
   post.amt += (ta - post.amt) * Math.min(1, dt * 1.5);
   post.kal += ((lvl >= 3 ? 0.3 + 0.2 * (lvl - 3) : 0) - post.kal) * Math.min(1, dt * 1.2);
   post.breath += ((lvl >= 2 ? Math.min(1.5, 0.4 * lvl) : 0) - post.breath) * Math.min(1, dt * 1.2);
@@ -3238,8 +3274,7 @@ function updateFx(dt, t) {
   }
   // --- te veel van alles: even plat (kinderversie: even in slaap) ---
   while (recentUses.length && tAll - recentUses[0] > 90) recentUses.shift();
-  g.platT = lvl >= 4 ? (g.platT || 0) + dt : 0;
-  if ((g.platT > 1.5 || recentUses.length >= 6) && !scene && p.alive && state === 'play' && p.grounded) { recentUses.length = 0; g.platT = 0; startSelf(g, 'plat'); }
+  if (g.platPending && !scene && p.alive && state === 'play' && p.grounded) { g.platPending = false; recentUses.length = 0; startSelf(g, 'plat'); }
 }
 // visioenen bij een combo zonder HIGH: dezelfde gezichten/ogen/paddenstoelen + stemmen
 function comboVisions(g, b, dt, lvl) {
@@ -3252,7 +3287,7 @@ function comboVisions(g, b, dt, lvl) {
 }
 // na het plat gaan: alles eraf, wakker worden bij het checkpoint met een flinke kater
 function clearUps(g) {
-  g.trip = 0; g.pills = {}; g.down = 0; g.munch = 0;
+  g.trip = 0; g.pills = {}; g.extra = []; g.down = 0; g.munch = 0;
   if (g.high > 0) { stopHighVisuals(); }
   stopTripVisuals(true);
   if (g._fogSaved) g.scene.fog?.color.copy(g._fogSaved);
@@ -3263,7 +3298,7 @@ function platAftermath(g) {
   const p = g.player, K = KIDS();
   clearUps(g); g.comboPeak = 4;
   respawn(false); fadeFlash('#000', 1400);
-  if (K) { g.kater = Math.min(20, 8 + (g.katerDebt || 0) * 0.2); g.katerK = 0; } else { g.kater = Math.min(120, 25 * heavyness(g) + (g.katerDebt || 0)); g.katerK = 1; }
+  g.kater = 10; g.katerK = K ? 0 : 1;
   g.katerDebt = 0; g.debtK = 0;
   p.ch.setNose?.(1, 1, 1, 0);
   setTimeout(() => { if (game === g) say('Snuf', TX().platLine, 3800); }, 900);
@@ -3388,7 +3423,7 @@ function tick(dt) {
     if (state === 'play' || state === 'win' || state === 'over') {
       if (state === 'play') g.stats.t += dt;
       // twee substappen voor stabiele botsingen
-      const n = pdt > 1 / 45 ? 2 : 1;
+      const hs0 = Math.hypot(g.player.vel.x, g.player.vel.z), n = Math.min(8, Math.max(pdt > 1 / 45 ? 2 : 1, Math.ceil(hs0 * pdt / 0.15)));
       for (let i = 0; i < n; i++) updatePlayer(pdt / n);
       updateMonsters(wdt, tW);
       updatePickups(wdt, tW);
@@ -3396,6 +3431,7 @@ function tick(dt) {
       updatePill(dt, tAll);
       updateSelf(dt, tAll);
       updateBlow(dt, tAll, wdt, tW);
+      updateExtras(dt);
       updateFx(dt, tAll);
       if (state === 'play') updatePortals(dt);
       // camera volgt achter Snuf als je niet zelf draait (MMO-stijl)
