@@ -105,7 +105,7 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 </style>
 <div id="hud" hidden><span class="chip" id="hearts"></span><span class="chip" id="orbs">✦ 0</span><span class="chip" id="lvl">Het Fluisterwoud</span><div id="prog" aria-label="Voortgang"><span class="tr"></span><span class="fl"></span><span class="me"></span><span class="gl">★</span></div><button class="btn" id="bagB" aria-label="Rugzak">🎒<b id="bagN" hidden>0</b></button><button class="btn" id="pauseB" aria-label="Pauze">❚❚<span class="lbl"> Pauze</span></button></div>
 <div id="tags"></div>
-<div id="ctl" hidden><div id="stick"><div id="knob"></div></div><button class="pad" id="talkB" hidden>PRAAT</button><button class="pad" id="sniffB" hidden>SNUF<br>SNUIF!</button><button class="pad" id="takeB" hidden>MEE-<br>NEMEN</button><button class="pad" id="jumpB" aria-label="Springen">SPRING</button></div>
+<div id="ctl" hidden><div id="stick"><div id="knob"></div></div><button class="pad" id="talkB" hidden>PRAAT</button><button class="pad" id="sniffB" hidden>SNUF<br>SNUIF!</button><button class="pad" id="takeB" hidden>MEE-<br>NEMEN</button><button class="pad" id="boardB" hidden>SCORE-<br>BORD</button><button class="pad" id="jumpB" aria-label="Springen">SPRING</button></div>
 <div id="hint"></div>
 <div id="tripChip" hidden></div>
 <div id="hurt"></div>
@@ -228,9 +228,34 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 <div class="screen" id="bag" hidden><div class="card"><h2>Rugzak 🎒</h2><p id="bagEmpty">Nog leeg. Neem iets mee onderweg!</p><div id="bagList"></div><button class="big" id="bagClose">Dicht</button></div></div>
 <div class="screen" id="ageQ" hidden><div class="card"><h2>Ben je 18 jaar of ouder?</h2><p>Er zijn twee versies van Snuf: een voor volwassenen en een kinderversie vol toversnoep.</p><button class="big" id="ageYes">Ja, ik ben 18+</button><button class="big alt" id="ageNo">Nee</button></div></div>
 <button id="ageB" hidden>Leeftijd wijzigen</button>
-<div class="screen" id="pause" hidden><div class="card"><h2>Pauze</h2><p>Even op adem komen in het Fluisterwoud.</p><button class="big" id="resumeB">Verder spelen</button><button class="big alt" id="noseB">👃 Neus weer klein</button><button class="big alt" id="soundB">Geluid: aan</button><button class="big alt" id="fsPauseB">Volledig scherm</button><button class="big alt" id="mapB">Naar de kaart</button><button class="big alt" id="agePauseB">Leeftijd wijzigen</button></div></div>
+<style>
+/* speedrun + scorebord */
+#runT{position:fixed;top:calc(48px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:11;pointer-events:none;font-weight:800;font-size:28px;letter-spacing:1px;color:#fff;text-shadow:0 3px 0 #1d1240,0 0 12px #5fd8ff;font-variant-numeric:tabular-nums;display:none}
+body.running #runT{display:block}
+body.running #tripChip{top:calc(90px + env(safe-area-inset-top))}
+#boardB{right:calc(132px + env(safe-area-inset-right));bottom:calc(40px + env(safe-area-inset-bottom));width:76px;height:76px;background:var(--gold);font-size:12px;animation:bob 1s infinite alternate}
+.runBig{font-size:30px;font-weight:800;color:var(--gold);margin:4px 0!important;font-variant-numeric:tabular-nums}
+#winRun input,#nameP input{width:100%;min-height:46px;border-radius:14px;border:3px solid var(--ink);font:inherit;font-size:18px;padding:0 12px;margin-top:6px;color:var(--ink);user-select:text;-webkit-user-select:text}
+#win .card{max-height:calc(100vh - 24px);overflow:auto}
+#confetti{position:fixed;inset:0;pointer-events:none;z-index:46;overflow:hidden}
+#confetti i{position:absolute;top:-20px;width:9px;height:14px;border-radius:2px;animation:conf 3s linear forwards}
+@keyframes conf{to{top:110%;margin-left:40px;rotate:540deg}}
+#boardP .card{max-width:460px}
+#boardList{display:grid;gap:4px;text-align:left;margin:6px 0 4px;font-variant-numeric:tabular-nums}
+.bRow{display:grid;grid-template-columns:34px 1fr auto;gap:6px;background:#ffffff14;border-radius:10px;padding:3px 10px;font-size:16px}
+.bRow.gold{background:#ffd84a33;color:var(--gold)}
+.bRow i{font-style:normal;font-weight:800}
+#boardMine{font-size:13px;opacity:.75}
+@media (max-height:500px){#runT{font-size:22px;top:calc(40px + env(safe-area-inset-top))}body.running #tripChip{top:calc(74px + env(safe-area-inset-top))}#boardB{width:66px;height:66px;right:calc(114px + env(safe-area-inset-right));bottom:calc(24px + env(safe-area-inset-bottom))}.bRow{font-size:14px;padding:1px 8px}}
+@media (max-height:340px){#runT{font-size:18px;top:calc(32px + env(safe-area-inset-top))}body.running #tripChip{top:calc(58px + env(safe-area-inset-top))}#boardB{width:56px;height:56px;font-size:10px;right:calc(94px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom))}}
+</style>
+<div id="runT">0:00.00</div>
+<div id="confetti" hidden></div>
+<div class="screen" id="nameP" hidden><div class="card"><h2>Hoe heet je?</h2><p>Voor het scorebord in het dorp. Ren van de bospoort naar de spiraalpoort zo snel als je kunt!</p><input id="nameIn" maxlength="16" placeholder="Jouw naam" autocomplete="nickname"><button class="big" id="nameOk">Opslaan</button><button class="big alt" id="nameLater">Later</button></div></div>
+<div class="screen" id="boardP" hidden><div class="card"><h2>🏆 Scorebord</h2><p>Snelste tijd van de bospoort naar de spiraalpoort. 🌀 = met portalen, 🧒 = kinderversie.</p><div id="boardList"></div><p id="boardMine"></p><button class="big alt" id="boardName">Naam wijzigen</button><button class="big" id="boardClose">Dicht</button></div></div>
+<div class="screen" id="pause" hidden><div class="card"><h2>Pauze</h2><p>Even op adem komen in het Fluisterwoud.</p><button class="big" id="resumeB">Verder spelen</button><button class="big alt" id="pauseBoardB">🏆 Scorebord</button><button class="big alt" id="noseB">👃 Neus weer klein</button><button class="big alt" id="soundB">Geluid: aan</button><button class="big alt" id="fsPauseB">Volledig scherm</button><button class="big alt" id="mapB">Naar de kaart</button><button class="big alt" id="agePauseB">Leeftijd wijzigen</button></div></div>
 <div class="screen" id="over" hidden><div class="card"><h2>Oei, Snuf!</h2><p>Je levens zijn op. De monstertjes lachen je uit… maar Pip rekent op je!</p><button class="big" id="retryB">Opnieuw vanaf checkpoint</button><button class="big alt" id="overMapB">Naar de kaart</button></div></div>
-<div class="screen" id="win" hidden><div class="card"><h2>Level 1 gehaald!</h2><p id="winT">Je hebt de Reuzenboom bereikt.</p><div class="stats"><div><b id="wsTime">0</b><span>tijd</span></div><div><b id="wsOrbs">0</b><span>bolletjes</span></div><div><b id="wsKo">0</b><span>monsters</span></div></div><button class="big" id="winMapB">Naar de kaart</button></div></div>
+<div class="screen" id="win" hidden><div class="card"><h2>Level 1 gehaald!</h2><p id="winT">Je hebt de Reuzenboom bereikt.</p><div class="stats"><div><b id="wsTime">0</b><span>tijd</span></div><div><b id="wsOrbs">0</b><span>bolletjes</span></div><div><b id="wsKo">0</b><span>monsters</span></div></div><div id="winRun" hidden><p id="winRunT" class="runBig"></p><p id="winPB"></p><input id="winName" maxlength="16" placeholder="Jouw naam" autocomplete="nickname"><button class="big" id="winSend">Zet je tijd op het scorebord</button></div><button class="big alt" id="winMapB">Naar de kaart</button></div></div>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script>
@@ -264,7 +289,7 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 })();
 </script>
 <script type="module" src="js/main.js" onerror="snufFail('Een onderdeel van het spel kon niet geladen worden. Controleer je internet.')"></script>
-<div id="appver" style="position:fixed;left:8px;bottom:4px;font-size:11px;opacity:.55;color:#fff;pointer-events:none;z-index:70">versie 27</div>
+<div id="appver" style="position:fixed;left:8px;bottom:4px;font-size:11px;opacity:.55;color:#fff;pointer-events:none;z-index:70">versie 28</div>
 <script>if("serviceWorker" in navigator){let r=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!r){r=true;location.reload();}});addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(g=>g.update()).catch(()=>{}));}</script>
 </body>
 </html>

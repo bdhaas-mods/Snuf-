@@ -8,6 +8,8 @@ import { createMonster } from './monsters.js';
 import { playIntro } from './cutscene.js';
 import { createMenuScene, createMapCard, createTitle } from './menu.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import * as scores from './scores.js';
+const cleanName = scores.cleanName;
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -473,6 +475,8 @@ async function startLevelInner() {
   safe(() => setupSniff(g));
   safe(() => setupDealer(g));
   safe(() => setupBlowhoek(g));
+  safe(() => setupRun(g));
+  safe(() => setupBoard(g));
   // monsters.js laat zelf alleen het hoofdmesh schaduw werpen; wij cullen ze wel strenger (40 m i.p.v. 72 m)
   g.monsters = (L.monsterSpawns || []).map(m => safe(() => {
     const mo = createMonster(g.scene, m.type, m.position.clone(), m.patrol);
@@ -498,6 +502,7 @@ async function startLevelInner() {
 // Alles van het level opruimen (geometrie, materialen, texturen, DOM-labels), zodat terug naar de kaart
 // en opnieuw starten geen geheugen lekt.
 function disposeGame() {
+  document.body.classList.remove('running'); $('boardP').hidden = true; $('nameP').hidden = true; $('boardB').hidden = true; $('winRun').hidden = true;
   post.amt = 0; fxFilter = ''; fxChip = ''; fxAudio = ''; recentUses.length = 0;
   if (game?.self) endSelf(game, false);
   $('bag').hidden = true;
@@ -1184,6 +1189,7 @@ function updatePortals(dt) {
   fadeFlash(col, 380);
   g.sparkles?.burst?.(tmpV.set(p.pos.x, p.pos.y + 0.8, p.pos.z), 50, [0xffffff, 0xc9a8ff, 0x5fd8ff, on.color ?? 0xff6ad5]);
   toast('→ ' + (on.name || 'Portaal'), 1300);
+  if (g.run?.active) g.run.portals = true;
   updateProgress(true);
 }
 
@@ -3304,6 +3310,180 @@ function platAftermath(g) {
   setTimeout(() => { if (game === g) say('Snuf', TX().platLine, 3800); }, 900);
 }
 
+// ---------- Speedrun: start bij de bospoort → finish bij de spiraalpoort, scorebord in het dorp ----------
+// Over de startstrepen het bos in = de klok loopt (ook tijdens eigen scènes; níet in het pauzemenu). Terug het dorp in
+// = run gestopt. Portaal gebruikt = 🌀 achter je tijd. Bij de finish: tijd groot + confetti + naam → scorebord.
+function checkerTex(cols, rows, glow) {
+  const cv = document.createElement('canvas'); cv.width = cols * 16; cv.height = rows * 16; const x = cv.getContext('2d');
+  for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) { x.fillStyle = (i + j) % 2 ? '#111122' : glow; x.fillRect(i * 16, j * 16, 16, 16); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; return t;
+}
+function bannerTex(text, bg) {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; const x = cv.getContext('2d');
+  x.fillStyle = bg; x.fillRect(0, 0, 512, 128); x.strokeStyle = '#fff'; x.lineWidth = 10; x.strokeRect(5, 5, 502, 118);
+  for (let i = 0; i < 16; i++) { x.fillStyle = i % 2 ? '#fff' : '#111'; x.fillRect(i * 32, 0, 32, 14); x.fillRect(i * 32 + 16, 114, 16, 14); }
+  x.font = 'bold 76px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff'; x.strokeStyle = '#1d1240'; x.lineWidth = 10;
+  x.strokeText(text, 256, 68); x.fillText(text, 256, 68);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function setupRun(g) {
+  const L = g.level, stems = (L.colliders || []).filter(c => c.tag === 'gatestem');
+  const run = g.run = { active: false, ms: 0, portals: false, side: 0, asked: false };
+  let C, ax;
+  if (stems.length >= 2) { C = new THREE.Vector3((stems[0].x + stems[1].x) / 2, 0, (stems[0].z + stems[1].z) / 2); ax = new THREE.Vector3(stems[1].x - stems[0].x, 0, stems[1].z - stems[0].z); }
+  else { C = new THREE.Vector3(0, 0, -15.2); ax = new THREE.Vector3(1, 0, 0); }
+  const w = Math.max(4, ax.length() - 1.6); ax.normalize();
+  const f = new THREE.Vector3(ax.z, 0, -ax.x); if (f.z > 0) f.negate();          // vooruit = het bos in (−z)
+  const S = C.clone().addScaledVector(f, 1.2); S.y = L.groundHeight(S.x, S.z) ?? 0;
+  Object.assign(run, { S, f, ax, halfW: w / 2 + 0.8 });
+  // startstrepen (geblokt, licht gloeiend) + START-banner tussen de stelen
+  const stripe = new THREE.Mesh(new THREE.PlaneGeometry(w, 0.9), new THREE.MeshBasicMaterial({ map: checkerTex(Math.round(w / 0.45), 2, '#f4f0ff'), transparent: true, opacity: 0.9, depthWrite: false }));
+  stripe.rotation.x = -Math.PI / 2; stripe.rotation.z = Math.atan2(ax.z, ax.x) * -1; stripe.position.copy(S).setY(S.y + 0.04); stripe.renderOrder = 1; g.scene.add(stripe);
+  const ban = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.8), new THREE.MeshBasicMaterial({ map: bannerTex('START', '#2e9a4a'), side: THREE.DoubleSide }));
+  ban.position.copy(C).setY((L.groundHeight(C.x, C.z) ?? 0) + 3.4); ban.rotation.y = Math.atan2(f.x, f.z) + Math.PI; g.scene.add(ban);
+  // finish: geblokte ring bij de spiraalpoort + FINISH-banner (sprite, kijkt altijd naar je)
+  const G = L.goal?.position;
+  if (G) {
+    const ring = new THREE.Mesh(new THREE.RingGeometry((L.goal.radius || 2.6) - 0.6, (L.goal.radius || 2.6), 32, 1), new THREE.MeshBasicMaterial({ map: checkerTex(24, 1, '#ffd84a'), transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2; ring.position.copy(G).setY(G.y + 0.06); g.scene.add(ring);
+    const fs = new THREE.Sprite(new THREE.SpriteMaterial({ map: bannerTex('FINISH', '#d2382a') })); fs.scale.set(4, 1, 1); fs.position.copy(G).setY(G.y + 4.2); g.scene.add(fs);
+  }
+  run.last = sideOf(run, g.player?.pos || S);
+}
+const sideOf = (run, p) => (p.x - run.S.x) * run.f.x + (p.z - run.S.z) * run.f.z;
+function updateRun(dt) {
+  const g = game, run = g?.run; if (!run) return;
+  const p = g.player.pos, side = sideOf(run, p), lat = Math.abs((p.x - run.S.x) * run.ax.x + (p.z - run.S.z) * run.ax.z);
+  // eerste keer bij de start: naam vragen (als die er nog niet is)
+  if (!run.asked && !store.get('runName', '') && side > -7 && side < 1 && lat < run.halfW + 3 && !p.talkingTo && state === 'play') { run.asked = true; openName(); }
+  if (!run.active && run.last <= 0 && side > 0 && lat < run.halfW) {
+    run.active = true; run.ms = 0; run.portals = false; document.body.classList.add('running');
+    audio.sfx('checkpoint'); toast('GO! ⏱', 1100); fadeFlash('#ffffff', 300);
+  } else if (run.active && side < -2.5) {
+    run.active = false; document.body.classList.remove('running'); toast('Run gestopt — terug in het dorp', 1600);
+  }
+  run.last = side;
+  if (run.active) { run.ms += dt * 1000; const tx = fmtMs(run.ms) + (run.portals ? ' 🌀' : ''); if ($('runT').textContent !== tx) $('runT').textContent = tx; }
+}
+const fmtMs = ms => { const t = Math.max(0, Math.round(ms / 10)), cs = t % 100, s = Math.floor(t / 100) % 60, m = Math.floor(t / 6000); return m + ':' + String(s).padStart(2, '0') + '.' + String(cs).padStart(2, '0'); };
+// finish (vanuit win()): tijd stoppen, persoonlijk record, naam + insturen
+function finishRun(g) {
+  const run = g.run; document.body.classList.remove('running');
+  const ok = !!run?.active && run.ms > 10000;
+  if (run) run.active = false;
+  $('winRun').hidden = false;
+  if (!ok) { $('winRunT').textContent = 'Geen geldige run'; $('winPB').textContent = 'Start bij de startstrepen bij de bospoort om op het scorebord te komen.'; $('winSend').hidden = true; $('winName').hidden = true; return; }
+  const key = 'pb_' + (KIDS() ? 'kids' : 'adult'), pb = store.get(key, 0), isPB = !pb || run.ms < pb;
+  if (isPB) store.set(key, run.ms);
+  $('winRunT').textContent = 'Jouw tijd: ' + fmtMs(run.ms) + (run.portals ? ' 🌀' : '');
+  $('winPB').textContent = isPB ? '🏆 Nieuw persoonlijk record!' : 'Jouw record: ' + fmtMs(pb);
+  $('winName').hidden = false; $('winName').value = store.get('runName', ''); $('winSend').hidden = false; $('winSend').disabled = false; $('winSend').textContent = 'Zet je tijd op het scorebord';
+  g.runResult = { ms: run.ms, portals: run.portals };
+  confetti();
+}
+function confetti() {
+  const box = $('confetti'); box.innerHTML = '';
+  const cols = ['#ff5ad8', '#ffd84a', '#5fffd0', '#7a8cff', '#ffffff', '#ff4d6d'];
+  for (let i = 0; i < 60; i++) {
+    const s = document.createElement('i'); s.style.left = (Math.random() * 100) + '%'; s.style.background = cols[i % cols.length];
+    s.style.animationDelay = (Math.random() * 1.2).toFixed(2) + 's'; s.style.animationDuration = (2.2 + Math.random() * 1.8).toFixed(2) + 's';
+    s.style.transform = 'rotate(' + (Math.random() * 360 | 0) + 'deg)'; box.appendChild(s);
+  }
+  box.hidden = false; setTimeout(() => { box.hidden = true; box.innerHTML = ''; }, 4500);
+}
+$('winSend').onclick = async () => {
+  const g = game, r = g?.runResult; if (!r) return;
+  const name = cleanName($('winName').value); if (!name) { $('winName').focus(); toast('Vul eerst je naam in', 1200); return; }
+  store.set('runName', name); $('winSend').disabled = true; audio.sfx('click');
+  const ok = await scores.submit({ name, ms: r.ms, portals: r.portals, mode: KIDS() ? 'kids' : 'adult' });
+  $('winSend').textContent = ok ? '✔ Op het scorebord!' : 'Mislukt…'; g.runResult = null;
+  refreshBoard();
+};
+// ---- naam invoeren ----
+function openName() {
+  $('nameIn').value = store.get('runName', ''); $('nameP').hidden = false; state = 'shop'; endAllPointers();
+  setTimeout(() => { try { $('nameIn').focus({ preventScroll: true }); } catch {} }, 50);
+}
+function closeName(save) {
+  if (save) { const n = cleanName($('nameIn').value); if (n) { store.set('runName', n); toast('Hoi ' + n + '! Succes met je run!', 1600); } }
+  $('nameP').hidden = true; if (state === 'shop') state = 'play'; input.jump = input.talk = false;
+}
+$('nameOk').onclick = () => { audio.sfx('click'); closeName(true); };
+$('nameLater').onclick = () => { audio.sfx('click'); closeName(false); };
+$('nameIn').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') closeName(true); });
+$('winName').addEventListener('keydown', e => e.stopPropagation());
+
+// ---- scorebord in het dorp ----
+function setupBoard(g) {
+  const L = g.level, v = g.village;
+  const SQ = new THREE.Vector3(0, 0, 13);
+  let spot = null;
+  for (const r of [9.5, 11, 8.5, 12.5]) for (let k = 0; k < 16 && !spot; k++) {
+    const a = k / 16 * Math.PI * 2 + 0.2, x = SQ.x + Math.sin(a) * r, z = SQ.z + Math.cos(a) * r;
+    if (z < 2 || (v && v.contains && !v.contains(x, z))) continue;
+    const free = !(L.colliders || []).some(q => q.tag !== 'villager' && (q.type === 'cyl' ? Math.hypot(x - q.x, z - q.z) < q.r + 2.0
+      : q.min && x > q.min.x - 2.0 && x < q.max.x + 2.0 && z > q.min.z - 2.0 && z < q.max.z + 2.0));
+    if (free) spot = new THREE.Vector3(x, L.groundHeight(x, z) ?? 0, z);
+  }
+  if (!spot) return;
+  const yaw = Math.atan2(SQ.x - spot.x, SQ.z - spot.z);
+  const grp = new THREE.Group(); grp.position.copy(spot); grp.rotation.y = yaw; g.scene.add(grp);
+  const wood = new THREE.MeshStandardMaterial({ color: 0x7a4a26, roughness: 0.85 });
+  for (const e of [-1, 1]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 2.9, 8), wood); post.position.set(e * 1.3, 1.45, 0); post.castShadow = true; grp.add(post); }
+  const back = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.75, 0.1), wood); back.position.set(0, 1.85, -0.02); back.castShadow = true; grp.add(back);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.08, 0.5), new THREE.MeshStandardMaterial({ color: 0xd2382a, roughness: 0.7 })); roof.position.set(0, 2.82, 0.05); roof.rotation.x = 0.25; grp.add(roof);
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 344;
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.6), new THREE.MeshBasicMaterial({ map: tex })); face.position.set(0, 1.85, 0.04); grp.add(face);
+  const lamp = new THREE.PointLight(0xffe0a0, 2, 5, 2); lamp.position.set(0, 2.6, 0.8); grp.add(lamp);
+  g.level.colliders.push({ type: 'cyl', x: spot.x, z: spot.z, r: 1.35, y0: spot.y, y1: spot.y + 2.9, tag: 'scoreBoard' });
+  g.board = { spot, cv, tex, rows: [] };
+  drawBoard([]); refreshBoard();
+}
+function drawBoard(rows) {
+  const b = game?.board; if (!b) return;
+  const x = b.cv.getContext('2d'), W = b.cv.width, H = b.cv.height;
+  x.fillStyle = '#2a1a3a'; x.fillRect(0, 0, W, H); x.strokeStyle = '#ffd84a'; x.lineWidth = 6; x.strokeRect(4, 4, W - 8, H - 8);
+  x.fillStyle = '#ffd84a'; x.font = 'bold 34px sans-serif'; x.textAlign = 'center'; x.fillText('🏆 SCOREBORD', W / 2, 44);
+  x.font = '16px sans-serif'; x.fillStyle = '#c9a8ff'; x.fillText('bospoort → spiraalpoort', W / 2, 66);
+  x.textAlign = 'left'; x.font = 'bold 22px sans-serif';
+  if (!rows.length) { x.fillStyle = '#fff'; x.textAlign = 'center'; x.fillText('Nog niemand… wees de eerste!', W / 2, 180); }
+  rows.slice(0, 10).forEach((r, i) => {
+    const y = 96 + i * 24; x.fillStyle = i === 0 ? '#ffd84a' : i < 3 ? '#e8e0ff' : '#ffffff';
+    x.fillText((i + 1) + '.', 24, y); x.fillText(r.name.slice(0, 16), 64, y);
+    x.textAlign = 'right'; x.fillText(fmtMs(r.ms) + (r.portals ? ' 🌀' : '') + (r.mode === 'kids' ? ' 🧒' : ''), W - 24, y); x.textAlign = 'left';
+  });
+  b.tex.needsUpdate = true; b.rows = rows;
+}
+function refreshBoard() { scores.top(10).then(rows => { if (game?.board) drawBoard(rows); if (!$('boardP').hidden) fillBoardPanel(rows); }).catch(() => {}); }
+function fillBoardPanel(rows) {
+  const list = $('boardList'); list.innerHTML = '';
+  if (!rows.length) { list.textContent = 'Nog niemand… wees de eerste!'; return; }
+  rows.slice(0, 10).forEach((r, i) => {
+    const row = document.createElement('div'); row.className = 'bRow' + (i === 0 ? ' gold' : '');
+    const a = document.createElement('b'); a.textContent = (i + 1) + '.';
+    const n = document.createElement('span'); n.textContent = r.name;
+    const t = document.createElement('i'); t.textContent = fmtMs(r.ms) + (r.portals ? ' 🌀' : '') + (r.mode === 'kids' ? ' 🧒' : '');
+    row.append(a, n, t); list.appendChild(row);
+  });
+}
+let boardFromPause = false;
+function openBoard(fromPause) {
+  boardFromPause = !!fromPause; $('boardP').hidden = false; if (!fromPause) { state = 'shop'; endAllPointers(); }
+  $('boardList').textContent = 'Laden…'; scores.top(10).then(rows => { fillBoardPanel(rows); if (game?.board) drawBoard(rows); }).catch(() => fillBoardPanel([]));
+  $('boardMine').textContent = (store.get('runName', '') ? 'Jouw naam: ' + store.get('runName', '') + ' · ' : '') + 'record: ' + (store.get('pb_' + (KIDS() ? 'kids' : 'adult'), 0) ? fmtMs(store.get('pb_' + (KIDS() ? 'kids' : 'adult'), 0)) : '—');
+}
+function closeBoard() { $('boardP').hidden = true; if (!boardFromPause && state === 'shop') state = 'play'; input.jump = input.talk = false; }
+$('boardClose').onclick = () => { audio.sfx('click'); closeBoard(); };
+$('boardName').onclick = () => { audio.sfx('click'); closeBoard(); if (state === 'play') openName(); };
+$('pauseBoardB').onclick = () => { audio.sfx('click'); openBoard(true); };
+$('boardB').addEventListener('pointerdown', e => { e.preventDefault(); if (state === 'play') openBoard(false); });
+function updateBoardBtn() {
+  const g = game, b = g?.board, p = g?.player; if (!b || !p) return;
+  const near = state === 'play' && !p.talkingTo && Math.hypot(p.pos.x - b.spot.x, p.pos.z - b.spot.z) < 3.2 && !(g.self?.anim >= 0) && !(g.blow?.anim >= 0);
+  if ($('boardB').hidden === near) $('boardB').hidden = !near;
+}
+
 // ---------- HUD ----------
 function updateHud() {
   if (!game) return;
@@ -3379,6 +3559,7 @@ function win() {
   const best = store.get('best1', 0); if (!best || s.t < best) store.set('best1', s.t);
   store.set('done1', true);
   $('ctl').hidden = true;
+  safe(() => finishRun(game));
   setTimeout(() => { $('win').hidden = false; }, 1600);
 }
 $('winMapB').onclick = () => { audio.sfx('click'); $('win').hidden = true; enterMenu(true); };
@@ -3434,6 +3615,8 @@ function tick(dt) {
       updateExtras(dt);
       updateFx(dt, tAll);
       if (state === 'play') updatePortals(dt);
+      if (state === 'play') updateRun(dt);
+      updateBoardBtn();
       // camera volgt achter Snuf als je niet zelf draait (MMO-stijl)
       // alleen als de stick (ongeveer) vooruit staat; zo vecht de camera niet tegen zijwaarts lopen
       cam.dragT += dt;
