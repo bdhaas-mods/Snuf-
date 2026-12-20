@@ -41,6 +41,7 @@ h1{font-size:30px;margin:18px 0 6px;line-height:1.1;text-shadow:0 3px 0 var(--in
   <h1>Snuf en de Reuzenvogel</h1>
   <p class="sub">Een magisch 3D-avontuur in een paarse nachtjungle. 🍄✨<br>Speel het liggend op je telefoon.</p>
 
+  <a class="btn main" id="openB" hidden href="#">🧭 Open in Safari om te installeren</a>
   <button class="btn main" id="installB" hidden>📲 Installeer de app</button>
   <p class="ok" id="doneMsg" hidden>✅ Geïnstalleerd! Je vindt Snuf nu tussen je apps.</p>
   <a class="btn alt" href="./index.html">▶ Speel meteen in de browser</a>
@@ -64,6 +65,20 @@ h1{font-size:30px;margin:18px 0 6px;line-height:1.1;text-shadow:0 3px 0 var(--in
   <p class="small">Gratis, geen account nodig. De app werkt zichzelf vanzelf bij.</p>
 </main>
 <script>
+// in een app-browser (WhatsApp, Instagram, Chrome op iPhone…)? Dan door naar Safari / Chrome.
+(function () {
+  const u = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(u) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const here = location.href.replace(/^https?:\/\//, ''), o = document.getElementById('openB');
+  if (ios) {
+    const inApp = /CriOS|FxiOS|EdgiOS|OPiOS|GSA\/|FBAN|FBAV|Instagram|Line\/|Snapchat|TikTok|musical_ly|WhatsApp/.test(u) || !/Safari\//.test(u);
+    o.href = 'x-safari-https://' + here; o.hidden = false;
+    if (inApp && !sessionStorage.getItem('snufTried')) { sessionStorage.setItem('snufTried', '1'); location.href = o.href; }
+  } else if (/Android/.test(u) && /FBAN|FBAV|Instagram|Line\/|Snapchat|TikTok|musical_ly|WhatsApp|; wv\)/.test(u)) {
+    o.textContent = '🧭 Open in Chrome om te installeren';
+    o.href = 'intent://' + here + '#Intent;scheme=https;package=com.android.chrome;end'; o.hidden = false;
+    if (!sessionStorage.getItem('snufTried')) { sessionStorage.setItem('snufTried', '1'); location.href = o.href; }
+  }
+})();
 const ua = navigator.userAgent, isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 if (isIOS) document.getElementById('helpAndroid').hidden = true; else if (/Android/.test(ua)) document.getElementById('helpIOS').hidden = true;
 if (matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches) location.replace('./index.html');
