@@ -3417,7 +3417,14 @@ $('winName').addEventListener('keydown', e => e.stopPropagation());
 function setupBoard(g) {
   const L = g.level, v = g.village;
   const SQ = new THREE.Vector3(0, 0, 13);
-  let spot = null;
+  let spot = null, look = SQ;
+  // eerst: naast de bospoort bij de START-streep, zodat je de tijden ziet vlak voor je begint
+  for (const [x, z] of [[-5.2, -1.6], [5.2, -1.6], [-5.6, 0.4], [5.6, 0.4], [-4.8, -3.2], [4.8, -3.2]]) {
+    if (spot) break;
+    const free = !(L.colliders || []).some(q => q.tag !== 'villager' && (q.type === 'cyl' ? Math.hypot(x - q.x, z - q.z) < q.r + 1.8
+      : q.min && x > q.min.x - 1.8 && x < q.max.x + 1.8 && z > q.min.z - 1.8 && z < q.max.z + 1.8));
+    if (free) { spot = new THREE.Vector3(x, L.groundHeight(x, z) ?? 0, z); look = new THREE.Vector3(x * 0.2, 0, z + 8); }
+  }
   for (const r of [9.5, 11, 8.5, 12.5]) for (let k = 0; k < 16 && !spot; k++) {
     const a = k / 16 * Math.PI * 2 + 0.2, x = SQ.x + Math.sin(a) * r, z = SQ.z + Math.cos(a) * r;
     if (z < 2 || (v && v.contains && !v.contains(x, z))) continue;
@@ -3426,8 +3433,8 @@ function setupBoard(g) {
     if (free) spot = new THREE.Vector3(x, L.groundHeight(x, z) ?? 0, z);
   }
   if (!spot) return;
-  const yaw = Math.atan2(SQ.x - spot.x, SQ.z - spot.z);
-  const grp = new THREE.Group(); grp.position.copy(spot); grp.rotation.y = yaw; g.scene.add(grp);
+  const yaw = Math.atan2(look.x - spot.x, look.z - spot.z);
+  const grp = new THREE.Group(); grp.position.copy(spot); grp.rotation.y = yaw; grp.scale.setScalar(1.35); g.scene.add(grp);
   const wood = new THREE.MeshStandardMaterial({ color: 0x7a4a26, roughness: 0.85 });
   for (const e of [-1, 1]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 2.9, 8), wood); post.position.set(e * 1.3, 1.45, 0); post.castShadow = true; grp.add(post); }
   const back = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.75, 0.1), wood); back.position.set(0, 1.85, -0.02); back.castShadow = true; grp.add(back);
@@ -3436,7 +3443,7 @@ function setupBoard(g) {
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const face = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.6), new THREE.MeshBasicMaterial({ map: tex })); face.position.set(0, 1.85, 0.04); grp.add(face);
   const lamp = new THREE.PointLight(0xffe0a0, 2, 5, 2); lamp.position.set(0, 2.6, 0.8); grp.add(lamp);
-  g.level.colliders.push({ type: 'cyl', x: spot.x, z: spot.z, r: 1.35, y0: spot.y, y1: spot.y + 2.9, tag: 'scoreBoard' });
+  g.level.colliders.push({ type: 'cyl', x: spot.x, z: spot.z, r: 1.8, y0: spot.y, y1: spot.y + 3.9, tag: 'scoreBoard' });
   g.board = { spot, cv, tex, rows: [] };
   drawBoard([]); refreshBoard();
 }
