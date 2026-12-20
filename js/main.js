@@ -125,6 +125,9 @@ const TXT = {
       'Wie heeft het licht zo hard gezet?'],
     comboSubs: ['…tel tot tien, Snuf. Eén… zeven… banaan.', '…rustig ademen. In. Uit. In. Ehh, hoe ging dat ook alweer?', '…niet naar de gezichten kijken. Niet kijken. Ze kijken terug.',
       '…ben ik nou snel of is de wereld traag?', '…ik moet echt iets eten. Of slapen. Of allebei.', '…mijn neus is groter dan mijn plannen.'],
+    debtSays: ['Ohhh nee… het komt nu allemaal tegelijk binnen.', 'Alles wat ik heb uitgesteld klopt nu op de deur. Hard.', 'Dit is de rekening, mattie. Met rente.',
+      'Elke snuif, elke pil, elke hijs… ze komen nu allemaal terug om gedag te zeggen.', 'Ik had dit gisteren moeten voelen, niet nu allemaal tegelijk!', 'Mijn kater heeft een kater.',
+      'Zo voelt een vrachtwagen vol spijt.', 'Uitgesteld is niet afgesteld… au.'],
     platToast: 'Snuf gaat even plat…', platSay0: 'Woooaaah… alles draait…', platLine: 'Oké… dat was misschien iets té veel van alles.', moreBas: 'Nog eentje erbovenop? Jij durft, mattie. Eeyyy… moet je?',
   },
   kids: {
@@ -168,6 +171,8 @@ const TXT = {
       'Wat een avontuur!', 'Mijn benen zijn een beetje moe.', 'Volgende keer neem ik er maar één.', 'Ik drink straks een groot glas water.', 'Gaaap… ik ben een slaperige paddenstoel.', 'Rustig aan, Snuf, rustig aan.',
       'Mijn neus is nog steeds groot, hihi.', 'Even zitten op een paddenstoeltje…', 'Ik voel me als een warme deken.', 'Langzaam is ook leuk.', 'Mmm… een slaapliedje in mijn hoofd.', 'Even helemaal niks, heerlijk.', 'Pip, ik kom zo! Eerst even rusten.'],
     comboSubs: ['…tel tot tien. Eén, twee… regenboog!', '…ik zing een liedje voor de sterren.', '…hoi wolkje, jij ook hoi!', '…zó veel kleuren!', '…ik ben een draaitol!', '…mijn neus is een ballon, hihi.'],
+    debtSays: ['Oei… nu komt al dat snoep tegelijk binnen!', 'Mijn buik doet: woeoeoeh…', 'Al die suiker zakt nu in één keer weg…', 'Ik ben zo moe als tien slaperige paddenstoelen.',
+      'Gaaap… alles tegelijk moe!', 'Volgende keer eet ik een appel tussendoor.', 'Mijn energie is op vakantie gegaan.', 'Even op een zacht mosje liggen…'],
     platToast: 'Snuf valt even in slaap…', platSay0: 'Gaaap… ik ben zóóó moe…', platLine: 'Hihi… ik heb even heerlijk gedut!', moreBas: 'Nog eentje? Oké, maar dan wel langzaam opeten! Wil je er een?',
   },
 };
@@ -434,7 +439,7 @@ async function startLevelInner() {
   g.camIndex = safe(() => buildCamIndex(g.scene, L));
   g.npcs = []; g.monsters = [];
   g.stats = { t: 0, orbs: 0, ko: 0 };
-  g.pills = {}; g.trip = 0; g.high = 0; g.down = 0; g.kater = 0; g.munch = 0;
+  g.pills = {}; g.trip = 0; g.high = 0; g.down = 0; g.kater = 0; g.munch = 0; g.katerDebt = 0; g.debtK = 0;
   g.shake = 0;
   $('load').hidden = true;
 
@@ -484,7 +489,7 @@ async function startLevelInner() {
 // Alles van het level opruimen (geometrie, materialen, texturen, DOM-labels), zodat terug naar de kaart
 // en opnieuw starten geen geheugen lekt.
 function disposeGame() {
-  post.amt = 0; fxFilter = ''; fxChip = ''; fxAudio = '';
+  post.amt = 0; fxFilter = ''; fxChip = ''; fxAudio = ''; recentUses.length = 0;
   if (game?.self) endSelf(game, false);
   $('bag').hidden = true;
   stopTripVisuals();
@@ -1674,9 +1679,7 @@ function endTrip() {
   if (g._fogSaved) g.scene.fog?.color.copy(g._fogSaved);
   g.heroLight.color.set(0x8890b0); g.heroLight.intensity = 3;
   // en dan… de downer
-  { const H = heavyness(g); g.down = Math.min(KIDS() ? 14 : 60, (KIDS() ? 10 : DOWN_TIME) * H); g.downK = KIDS() ? 0 : afterK(H); }
-  audio.setTrip?.(KIDS() ? 'none' : 'down');
-  $('c').classList.add(KIDS() ? 'dip' : 'down'); $('tripChip').hidden = false; $('tripChip').classList.add('down');
+  { const H = heavyness(g); if (!startAfter(g, 'down', Math.min(KIDS() ? 14 : 60, (KIDS() ? 10 : DOWN_TIME) * H), afterK(H))) return; }
   toast(TX().downToast, 1800);
   setTimeout(() => { if (game === g && g.down > 0) say('Snuf', TX().downSay, 2800); }, 1500);
 }
@@ -1814,8 +1817,8 @@ function updatePill(dt, t) {
     if (k === 'roze' && Math.random() < dt * 0.5) audio.sfx('talk', { pitch: 1.8 + Math.random() });
     if (g.pills[k] <= 0) {
       delete g.pills[k];
-      const H = heavyness(g); g.kater = Math.max(g.kater || 0, Math.min(60, 10 * H)); g.katerK = Math.max(g.katerK || 0, afterK(H));
-      toast(TX().katerToast, 1400);
+      const H = heavyness(g);
+      if (startAfter(g, 'kater', Math.min(60, 10 * H), afterK(H))) toast(TX().katerToast, 1400);
     }
   }
   if (g.kater > 0) { g.kater -= dt; if (g.kater <= 0) { g.kater = 0; g.katerK = 0; } }
@@ -2554,7 +2557,8 @@ function startHigh(g) {
   g.sparkles?.burst?.(tmpV.copy(g.player.pos).setY(g.player.pos.y + 1), 50, [0x5fff8a, 0xffd84a, 0xd2382a, 0xc9a8ff]);
 }
 function startMunch(g) {
-  const b = g.blow; g.high = 0; { const H = heavyness(g); g.munch = Math.min(40, MUNCH_TIME * H); g.munchK = KIDS() ? 0 : afterK(H); }
+  const b = g.blow; g.high = 0;
+  { const H = heavyness(g); if (!startAfter(g, 'munch', Math.min(40, MUNCH_TIME * H), afterK(H))) { $('smokeFx').classList.remove('on'); return; } }
   $('c').classList.remove('high'); $('c').classList.add('munch'); $('smokeFx').classList.remove('on');
   $('tripChip').classList.remove('high'); $('tripChip').classList.add('down');
   audio.setTrip?.('munch'); toast(TX().munchToast, 1400);
@@ -3064,8 +3068,19 @@ function noteUse(g, kind) {
   usesTotal++; store.set('uses', usesTotal);
   noseBase = Math.min(3, noseBase * 1.12); store.set('nose', noseBase);
   g.noseBounce = 1; recentUses.push(tAll);
+  for (const k of ['down', 'kater', 'munch']) if (g[k] > 0) { g.katerDebt = (g.katerDebt || 0) + g[k]; g.debtK = Math.max(g.debtK || 0, g[k + 'K'] || 0); g[k] = 0; g[k + 'K'] = 0; }
   g.comboPeak = Math.max(g.comboPeak || 0, comboLevel(g));
   g.sayFxT = 4;
+}
+// Kater-schuld: zolang er nog iets werkt komt de nasleep niet; die wordt opgespaard. Pas als álles uitgewerkt is
+// komt één gecombineerde downer/kater/trek (max 120 s, kinderversie max 40 s), zwaarder naarmate de schuld groter is.
+function startAfter(g, type, dur, k) {
+  if (comboLevel(g) > 0) { g.katerDebt = (g.katerDebt || 0) + dur; g.debtK = Math.max(g.debtK || 0, k); return false; }
+  const debt = g.katerDebt || 0, total = Math.min(KIDS() ? 40 : 120, dur + debt);
+  g[type] = Math.max(g[type] || 0, total); g[type + 'K'] = KIDS() ? 0 : clamp(Math.max(k, g.debtK || 0) + debt / 120, 0, 1);
+  g.katerDebt = 0; g.debtK = 0;
+  if (debt > 1) setTimeout(() => { if (game === g && (g[type] > 0)) say('Snuf', pickT('debtSays'), 3400); }, 2600);
+  return true;
 }
 function effSpeed(g) {
   let m = 1;
@@ -3172,6 +3187,7 @@ function updateFx(dt, t) {
   else if (g.trip > 0) txt = X.tripChip + Math.ceil(g.trip) + 's';
   else if (g.high > 0) { txt = X.highChip + Math.ceil(g.high) + 's'; cls = 'high'; }
   else if (lvl === 1) { const k = Object.keys(g.pills)[0]; txt = PILLS[k].naam.toUpperCase() + ' ✦ ' + Math.ceil(g.pills[k]) + 's'; }
+  if (lvl > 0 && g.katerDebt > 0.5) txt += '  ⏳ ' + (K ? 'dipje ' : 'kater ') + Math.ceil(g.katerDebt) + 's';
   else if (g.down > 0) { txt = X.downChip + Math.ceil(g.down) + 's'; cls = 'down'; }
   else if (g.munch > 0) { txt = X.munchChip + Math.ceil(g.munch) + 's'; cls = 'down'; }
   else if (g.kater > 0) { txt = X.katerChip + Math.ceil(g.kater) + 's'; cls = 'down'; }
@@ -3238,7 +3254,8 @@ function platAftermath(g) {
   const p = g.player, K = KIDS();
   clearUps(g); g.comboPeak = 4;
   respawn(false); fadeFlash('#000', 1400);
-  if (K) { g.kater = 8; g.katerK = 0; } else { g.kater = Math.min(60, 25 * heavyness(g)); g.katerK = 1; }
+  if (K) { g.kater = Math.min(20, 8 + (g.katerDebt || 0) * 0.2); g.katerK = 0; } else { g.kater = Math.min(120, 25 * heavyness(g) + (g.katerDebt || 0)); g.katerK = 1; }
+  g.katerDebt = 0; g.debtK = 0;
   p.ch.setNose?.(1, 1, 1, 0);
   setTimeout(() => { if (game === g) say('Snuf', TX().platLine, 3800); }, 900);
 }
