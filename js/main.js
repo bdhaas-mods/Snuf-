@@ -447,7 +447,7 @@ async function startLevelInner() {
   g.stats = { t: 0, orbs: 0, ko: 0 };
   g.pills = {}; g.trip = 0; g.high = 0; g.down = 0; g.kater = 0; g.munch = 0; g.katerDebt = 0; g.debtK = 0;
   g.shake = 0;
-  await loadLinger(lvlT0, 2.2);
+  await loadLinger(lvlT0, 5);
   progress(1, 'Klaar!');
   await new Promise(r => setTimeout(r, 300));
   await fadeLoad();
@@ -3459,7 +3459,8 @@ async function loadLinger(t0, minS) {
   $('loadtip').textContent = LOAD_TIPS[Math.random() * LOAD_TIPS.length | 0];
   while (true) {
     const k = (performance.now() - t0) / 1000 / minS; if (k >= 1) break;
-    bar.style.width = Math.round((from + (0.96 - from) * Math.min(1, k)) * 100) + '%';
+    bar.style.width = Math.round((from + (0.96 - from) * (1 - Math.pow(1 - Math.min(1, k), 1.6))) * 100) + '%';
+    if ((performance.now() - (loadLinger.tipT || 0)) > 2600) { loadLinger.tipT = performance.now(); $('loadtip').textContent = LOAD_TIPS[Math.random() * LOAD_TIPS.length | 0]; }
     await new Promise(r => setTimeout(r, 60));
   }
 }
@@ -3478,7 +3479,7 @@ async function boot() {
     await new Promise(r => setTimeout(r, 20));
     enterMenu(false);
     resize();
-    await loadLinger(BOOT_T0, 3.2);
+    await loadLinger(BOOT_T0, 6.5);
     progress(1, 'Klaar!');
     await new Promise(r => setTimeout(r, 450));
     await fadeLoad();
