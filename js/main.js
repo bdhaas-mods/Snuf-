@@ -277,6 +277,7 @@ $('noseB').onclick = () => {
   try { game?.player?.ch.setNose?.(1, 1, 1, 0); } catch {}
   $('noseB').textContent = '👃 Neus is weer normaal!'; setTimeout(() => { $('noseB').textContent = '👃 Neus weer klein'; }, 1800);
 };
+$('introB').onclick = () => { audio.sfx('click'); $('pause').hidden = true; replayIntro = true; startLevel(); };
 $('agePauseB').onclick = () => { audio.sfx('click'); $('ageQ').hidden = false; };
 function fallbackMenu() {
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1a1248);
@@ -417,7 +418,7 @@ function makeNpc(scene, data) {
 }
 
 // ----- Start van het level -----
-let starting = false;
+let starting = false, replayIntro = false;
 async function startLevel() {
   if (starting) return;          // dubbel tikken op "Speel" start niet twee keer
   starting = true;
@@ -454,7 +455,9 @@ async function startLevelInner() {
   await new Promise(r => setTimeout(r, 300));
   await fadeLoad();
 
-  // ---- Intro-filmpje ----
+  // ---- Intro-filmpje: alleen de allereerste keer (of als je 'Intro opnieuw bekijken' kiest) ----
+  const showIntro = !store.get('introSeen', false) || replayIntro; replayIntro = false;
+  if (showIntro) {
   const introT0 = performance.now(); if (TESTMODE) console.log('intro start');
   audio.setScene('intro');
   g.player.ch.root.visible = false;
@@ -468,6 +471,8 @@ async function startLevelInner() {
   } catch (e) { console.error('intro', e); }
   if (TESTMODE) console.log('intro einde na', Math.round(performance.now() - introT0), 'ms');
   $('skip').hidden = true; $('skip').onclick = null; hideSay(); letterbox(false);   // onclick-closure hield anders het hele level vast
+  store.set('introSeen', true);
+  } else fadeFlash('#05031a', 900);
   if (game !== g) return;
 
   // ---- Spelen ----
@@ -1801,7 +1806,7 @@ function openShop(n) {
     b.onclick = () => { audio.sfx('click'); buyPill(k); };
     $('shopList').appendChild(b);
   }
-  $('shopMsg').textContent = (comboLevel(g) >= MAX_DOSES ? TX().warn6 + ' ' : '') + (w < PILL_PRICE ? TX().shopBroke : TX().shopAsk);
+  $('shopMsg').textContent = (w < PILL_PRICE ? TX().shopBroke : TX().shopAsk);
   $('shop').hidden = false; state = 'shop';
 }
 function closeShop(msg) {
@@ -2213,7 +2218,7 @@ function basLines(g) {
 function openBlow(n) {
   const g = game, X = TX();
   $('blowQh').textContent = X.qTitle; $('blowQp').textContent = X.qText; $('blowNo').textContent = X.qNo;
-  $('blowYes').textContent = canHijs(g) ? X.qYes + (comboLevel(g) >= MAX_DOSES ? ' ' + X.warn6 : '') : X.qYes + ' (' + (KIDS() ? 'eerst uitbuiken' : 'eerst landen') + ')'; $('blowYes').disabled = !canHijs(g);
+  $('blowYes').textContent = canHijs(g) ? X.qYes : X.qYes + ' (' + (KIDS() ? 'eerst uitbuiken' : 'eerst landen') + ')'; $('blowYes').disabled = !canHijs(g);
   $('blowTake').textContent = canTake(g) ? X.qTake : X.qTake + ' (net gehad)'; $('blowTake').disabled = !canTake(g);
   $('blowQ').hidden = false; state = 'shop'; endAllPointers(); clearHint();
   try { $('blowYes').focus({ preventScroll: true }); } catch {}
@@ -2807,8 +2812,7 @@ function renderBag() {
     const tx = document.createElement('span'); tx.innerHTML = '<b></b><small></small>';
     tx.firstChild.textContent = bagName(k) + '  ×' + bag[k]; tx.lastChild.textContent = bagInfo(k);
     const why = useBlock(g, k), bt = document.createElement('button'); bt.className = 'useB';
-    bt.textContent = why ? why : comboLevel(g) >= MAX_DOSES ? TX().warn6 : 'Gebruik'; bt.disabled = !!why;
-    if (!why && comboLevel(g) >= MAX_DOSES) bt.classList.add('warn');
+    bt.textContent = why ? why : 'Gebruik'; bt.disabled = !!why;
     bt.onclick = () => { audio.sfx('click'); useItem(k); };
     row.append(ic, tx, bt); list.appendChild(row);
   }
@@ -2823,7 +2827,8 @@ function useItem(k) {
 }
 
 // ---- eigen scènetjes bij gebruik ----
-const SELF_T = { snort: 3.9, eat: 1.7, bonbon: 2.8, smoke: 5.8, mallow: 5.2, plat: 4.6 };
+const SELF_T = { snort: 3.9, eat: 1.7, bonbon: 2.8, smoke: 5.8, mallow: 5.2, plat: 8.7 };
+const PLAT_LEAD = 5.5;   // aanloop: licht valt uit als een kapotte lamp
 const _sm = new THREE.Vector3(), _sP = new THREE.Vector3(), _sL = new THREE.Vector3(), _sF = new THREE.Vector3(), _sLf = new THREE.Vector3(), _sX = new THREE.Vector3(), _sY = new THREE.Vector3();
 // klein rekwisiet zonder vaste plek in de want: wereldpositie + richting omzetten naar het hand-slot
 function setPropWorld(mesh, pos, dir) {
@@ -2880,8 +2885,8 @@ function startSelf(g, k) {
   if (kind === 'plat') {   // sterretjes (18+) of zzz'jes (kinderversie) rond het hoofd
     s.stars = []; const tex = K ? zzzTexture() : glowTex;
     for (let i = 0; i < 5; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: K ? 0xbfe8ff : [0xffd84a, 0xffffff, 0xff9ae6][i % 3], transparent: true, depthWrite: false, opacity: 0 })); sp.scale.setScalar(K ? 0.22 : 0.16); g.scene.add(sp); s.stars.push(sp); }
-    toast(TX().platToast, 2000); showSay('Snuf', TX().platSay0, false); audio.sfx('tripEnd');
-    clearUps(g);
+    s.light0 = [g.moon.intensity, g.heroLight.intensity]; s.beatT = 0;
+    showSay('Snuf', TX().platSay0, false);
   } else if (kind === 'smoke' || kind === 'mallow') {
     s.J = kind === 'mallow' ? makeMallow() : makeJoint(); s.J.heat = 0; p.ch.attach('handL', s.J.mesh);
     if (kind === 'smoke') {   // aansteker met vlammetje
@@ -2914,7 +2919,7 @@ function endSelf(g, done) {
   $('cloudFx').style.opacity = 0; if (s.kind === 'plat') $('fade').style.opacity = 0;
   if (s.cam) { $('ctl').classList.remove('scene'); letterbox(false); cam.yaw = s.yaw + Math.PI; cam.dragT = 0; g.camera.fov = fovFor(innerWidth / innerHeight); g.camera.updateProjectionMatrix(); }
   if (!done) { p.ch.setNose?.(1, 1, 1, 0); return; }
-  if (s.kind === 'plat') { hideSay(); platAftermath(g); }
+  if (s.kind === 'plat') { if (s.light0) { g.moon.intensity = s.light0[0]; g.heroLight.intensity = s.light0[1]; } audio.setSlow?.(0); hideSay(); platAftermath(g); }
   else if (s.kind === 'eat') takePill(s.item);
   else if (s.kind === 'snort' || s.kind === 'bonbon') startTrip();
   else { if (g.blow) { g.blow.stretch = s.stretch; } startHigh(g); }
@@ -2925,6 +2930,8 @@ function selfPose(s, T, t, g) {
   set6(P.gL, -0.45, 0.52 + Math.sin(t * 2.4) * 0.02, 0.12, 0, 0, 0.3); set6(P.gR, 0.45, 0.52 + Math.sin(t * 2.4 + 1) * 0.02, 0.12, 0, 0, -0.3);
   mouthOf(ch, _sm); s.mouth = s.mouth || new THREE.Vector3(); s.mouth.copy(_sm);
   if (s.kind === 'plat') {
+    if (T < PLAT_LEAD) { const k = T / PLAT_LEAD; P.hrz += Math.sin(t * 2.3) * 0.2 * k; P.lz += Math.sin(t * 1.7) * 0.08 * k; P.eye = 1 - 0.6 * k; return P; }
+    T = T - PLAT_LEAD + 1.45;
     const w = sst(0, 0.4, T) * (1 - sst(1.0, 1.3, T)), fl = sst(1.0, 1.25, T);
     P.hry += Math.sin(t * 7) * 0.5 * w; P.hrz += Math.sin(t * 5) * 0.3 * w; P.eye = 0.35 + 0.3 * Math.abs(Math.sin(t * 9)) * w; P.mo = 0.4 * w;
     mix6(P.gL, w, -0.55, 0.95 + Math.sin(t * 11) * 0.1, 0.2, 0, 0, 0.9); mix6(P.gR, w, 0.55, 0.95 + Math.cos(t * 11) * 0.1, 0.2, 0, 0, -0.9);
@@ -2970,12 +2977,25 @@ function selfPose(s, T, t, g) {
 function updateSelf(dt, t) {
   const g = game, s = g?.self; if (!s || s.anim < 0) return;
   const p = g.player, ch = p.ch, K = KIDS();
-  s.anim += dt; const T = s.anim, ev = s.ev, once = k => (ev[k] ? false : (ev[k] = true));
+  s.anim += dt; let T = s.anim; const ev = s.ev, once = k => (ev[k] ? false : (ev[k] = true));
   p.vel.x = p.vel.z = 0; p.yaw = s.yaw; s.rootPos.copy(p.pos); s.curYaw = s.yaw;
   s.pose = selfPose(s, T, t, g);
   const P = s.pose, sm = g.blow?.smoke;
   // rekwisieten volgen (na de karakter-update van deze frame)
-  if (s.kind === 'plat') {
+  if (s.kind === 'plat' && T < PLAT_LEAD) {
+    // aanloop: licht flikkert steeds erger, beeld helt over, hartslag-bonk, stemmen weg
+    const k = T / PLAT_LEAD, K2 = KIDS();
+    const off = Math.random() < (K2 ? 0.06 : 0.1) + 0.5 * k * k * (K2 ? 0.5 : 1);
+    const lv = off ? (K2 ? 0.45 : 0.08) : 1 - 0.3 * k;
+    g.moon.intensity = s.light0[0] * lv; g.heroLight.intensity = s.light0[1] * lv;
+    $('fade').style.background = '#000'; $('fade').style.transition = 'none'; $('fade').style.opacity = (off ? (K2 ? 0.35 : 0.75) : 0.15 * k).toFixed(2);
+    ch.root.rotation.order = 'YXZ'; ch.root.rotation.z = Math.sin(t * 2.1) * 0.15 * k;
+    g.camera.rotateZ(Math.sin(t * 0.9) * 0.12 * k);
+    s.beatT -= dt; if (s.beatT <= 0) { s.beatT = 0.95 - 0.5 * k; audio.sfx('land'); g.shake = Math.max(g.shake, 0.06 + 0.1 * k); }
+    audio.setSlow?.(k); hideSubs();
+  } else if (s.kind === 'plat') {
+    if (once('cut')) { clearUps(g); g.moon.intensity = s.light0[0]; g.heroLight.intensity = s.light0[1]; audio.sfx('stomp'); toast(TX().platToast, 2000); hideSay(); }
+    const T0 = T; T = T - PLAT_LEAD + 1.45;
     // duizelig wiebelen → achterover plat (met stuiter) → sterretjes → zwart → wakker bij het checkpoint
     const root = ch.root; root.rotation.order = 'YXZ';
     const fall = sst(1.0, 1.45, T), bounce = T > 1.45 ? Math.exp(-(T - 1.45) * 6) * Math.sin((T - 1.45) * 18) * 0.15 : 0;
@@ -2984,7 +3004,7 @@ function updateSelf(dt, t) {
     const head = ch.getAnchor('head', _sP);
     s.stars.forEach((sp, i) => { const a = t * 3 + i * 1.257; sp.position.set(head.x + Math.cos(a) * 0.3, head.y + 0.25 + Math.sin(t * 4 + i) * 0.04, head.z + Math.sin(a) * 0.3); sp.material.opacity = sst(1.3, 1.6, T) * (1 - sst(3.6, 4.0, T)); });
     if (T > 1.6 && Math.random() < dt * 1.2) audio.sfx(KIDS() ? 'chill' : 'orb');
-    $('fade').style.background = '#000'; $('fade').style.transition = 'none'; $('fade').style.opacity = (sst(2.9, 3.7, T)).toFixed(2);
+    $('fade').style.background = '#000'; $('fade').style.transition = 'none'; $('fade').style.opacity = (T0 - PLAT_LEAD < 0.7 ? 1 : sst(2.9, 3.7, T)).toFixed(2);   // ineens uit
   } else if (s.kind === 'eat' || s.kind === 'bonbon') {
     if (T > 0.55 && once('gulp')) { audio.sfx('gulp'); if (s.candy) s.candy.visible = false; if (s.kind === 'eat') showSay('Snuf', TX().selfPill, false); }
     if (s.kind === 'bonbon') {
@@ -3045,7 +3065,7 @@ function updateSelf(dt, t) {
     if (smk) ch.setNose?.(1, 1, 1, 0.45 * (P.hold || 0) + 0.15 * (P.ex || 0));
     if (T > 4.4 - (smk ? 0 : 0.6) && once('stretchS')) audio.sfx('stretch');
   }
-  if (T > s.len) endSelf(g, true);
+  if (s.anim > s.len) endSelf(g, true);
 }
 // close-up camera voor de eigen scènetjes (botst niet door muren)
 function selfCamera(dt, t) {
