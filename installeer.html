@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Snuf en de Reuzenvogel – installeren</title>
+<meta name="description" content="Speel Snuf en de Reuzenvogel: een magisch 3D-avontuur. Installeer de app op je telefoon.">
+<meta property="og:title" content="Snuf en de Reuzenvogel 🍄">
+<meta property="og:description" content="Magisch 3D-avontuur op je telefoon. Tik om de app te installeren!">
+<meta property="og:image" content="https://bdhaas-mods.github.io/Snuf-/icon-512.png">
+<meta property="og:url" content="https://bdhaas-mods.github.io/Snuf-/installeer.html">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#0d1033">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--ink:#1d1240;--gold:#ffd84a}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:radial-gradient(ellipse at 50% 0%,#3b1d7a 0%,#0d1033 60%,#070820 100%);color:#fff;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:520px;margin:0 auto;padding:28px 20px 40px;text-align:center}
+.icon{width:132px;height:132px;border-radius:30px;box-shadow:0 0 40px #b07cff88,0 8px 0 var(--ink);animation:bob 2.4s ease-in-out infinite alternate}
+@keyframes bob{to{transform:translateY(-8px) rotate(-2deg)}}
+h1{font-size:30px;margin:18px 0 6px;line-height:1.1;text-shadow:0 3px 0 var(--ink)}
+.sub{opacity:.85;margin:0 0 24px;font-size:16px}
+.btn{display:block;width:100%;border:0;border-radius:18px;padding:18px;font-size:20px;font-weight:800;cursor:pointer;text-decoration:none;margin:12px 0;box-shadow:0 6px 0 var(--ink)}
+.btn:active{transform:translateY(4px);box-shadow:0 2px 0 var(--ink)}
+.main{background:var(--gold);color:var(--ink)}
+.alt{background:#fff;color:var(--ink)}
+.card{background:#ffffff14;border:2px solid #ffffff22;border-radius:18px;padding:16px 18px;text-align:left;margin-top:18px;font-size:15px;line-height:1.5}
+.card h2{font-size:17px;margin:0 0 8px}
+.card ol{margin:0;padding-left:20px}
+.ok{color:#9dffb0;font-weight:700}
+[hidden]{display:none!important}
+.small{opacity:.6;font-size:13px;margin-top:22px}
+</style>
+</head>
+<body>
+<main>
+  <img class="icon" src="icon-512.png" alt="Snuf">
+  <h1>Snuf en de Reuzenvogel</h1>
+  <p class="sub">Een magisch 3D-avontuur in een paarse nachtjungle. 🍄✨<br>Speel het liggend op je telefoon.</p>
+
+  <button class="btn main" id="installB" hidden>📲 Installeer de app</button>
+  <p class="ok" id="doneMsg" hidden>✅ Geïnstalleerd! Je vindt Snuf nu tussen je apps.</p>
+  <a class="btn alt" href="./index.html">▶ Speel meteen in de browser</a>
+
+  <div class="card" id="helpAndroid">
+    <h2>📱 Android (Chrome)</h2>
+    <ol>
+      <li>Open deze link in <b>Chrome</b>.</li>
+      <li>Tik op <b>Installeer de app</b> hierboven. Zie je die knop niet? Tik dan rechtsboven op <b>⋮</b> en kies <b>App installeren</b> of <b>Toevoegen aan startscherm</b>.</li>
+      <li>Open Snuf vanaf je startscherm en draai je telefoon op zijn kant.</li>
+    </ol>
+  </div>
+  <div class="card" id="helpIOS">
+    <h2>🍏 iPhone / iPad (Safari)</h2>
+    <ol>
+      <li>Open deze link in <b>Safari</b>.</li>
+      <li>Tik onderin op de <b>deel-knop</b> (vierkantje met pijl omhoog).</li>
+      <li>Kies <b>Zet op beginscherm</b> en tik op <b>Voeg toe</b>.</li>
+    </ol>
+  </div>
+  <p class="small">Gratis, geen account nodig. De app werkt zichzelf vanzelf bij.</p>
+</main>
+<script>
+const ua = navigator.userAgent, isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+if (isIOS) document.getElementById('helpAndroid').hidden = true; else if (/Android/.test(ua)) document.getElementById('helpIOS').hidden = true;
+if (matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches) location.replace('./index.html');
+let deferred = null; const b = document.getElementById('installB');
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; b.hidden = false; });
+b.onclick = async () => { if (!deferred) return; deferred.prompt(); const r = await deferred.userChoice; deferred = null; b.hidden = true; if (r.outcome === 'accepted') document.getElementById('doneMsg').hidden = false; };
+addEventListener('appinstalled', () => { b.hidden = true; document.getElementById('doneMsg').hidden = false; });
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+</script>
+</body>
+</html>
