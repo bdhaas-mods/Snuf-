@@ -583,8 +583,11 @@ export function createCharacter(opts = {}) {
     const psy = pw > 1e-3 ? pw * (pz.sy || 0) : 0;
     squash.scale.set(sxz * (1 - psy * 0.45), sy * (1 + psy), sxz * (1 - psy * 0.45));
     const hurtW = st.hurt;
+    // zware neus: hoe groter, hoe meer hij voorover gebogen staat (met een loom wiebeltje)
+    st.noseLean = damp(st.noseLean || 0, clamp01(s.noseLean || 0), 3, dt);
+    const nlw = st.noseLean;
     squash.rotation.set(
-      wRun * (0.2 + 0.03 * Math.sin(ph * 2)) + wWalk * 0.04 + fall * 0.08,
+      wRun * (0.2 + 0.03 * Math.sin(ph * 2)) + wWalk * 0.04 + fall * 0.08 + nlw * (0.24 + 0.03 * Math.sin(t * 1.7)),
       0,
       Math.sin(t * 38) * 0.22 * hurtW + wRun * sp * 0.05 + wWalk * sp * 0.045 + wCarry * Math.sin(t * 2.2) * 0.25
     );
@@ -633,7 +636,7 @@ export function createCharacter(opts = {}) {
     const talk = st.wTalk;
     const wNoAct = clamp01(1 - wArm);
     head.rotation.set(
-      Math.sin(t * 2.4 - 0.5) * 0.04 * wIdle + talk * (st.talkV - 0.4) * 0.18 - wRun * 0.12
+      Math.sin(t * 2.4 - 0.5) * 0.04 * wIdle + talk * (st.talkV - 0.4) * 0.18 - wRun * 0.12 + (st.noseLean || 0) * 0.26
         + up * -0.1 + fall * 0.15 + wCarry * -0.2 + wCeleb * -0.2 + lx + _acc[A_HRX],
       Math.sin(t * 0.7) * 0.15 * wIdle * (1 - talk) * wNoAct + talk * Math.sin(t * 1.3) * 0.1 + tw * 0.6 + _acc[A_HRY],
       Math.sin(t * 1.1) * 0.05 * wIdle + talk * Math.sin(t * 2.3) * 0.06 + wCeleb * Math.sin(t * 7) * 0.12 + lz

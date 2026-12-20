@@ -258,7 +258,7 @@ function enterMenu(showMap) {
   if (showMap) { title.hide(); mapCard.show(); state = 'map'; } else { mapCard.hide(); title.show(); state = 'title'; }
   $('fsB').hidden = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
   $('ageB').hidden = false;
-  if (!MODE) $('ageQ').hidden = false;    // eerste keer: leeftijd vragen
+  if (!MODE && $('load').hidden) $('ageQ').hidden = false;    // eerste keer: leeftijd vragen (na het laadscherm)
 }
 // leeftijd → modus. Wisselen = alles opnieuw vanaf het titelscherm (rugzak leeg, andere inhoud).
 function setMode(m) {
@@ -420,6 +420,7 @@ async function startLevelInner() {
   state = 'intro'; $('fsB').hidden = true; $('ageB').hidden = true; $('ageQ').hidden = true;
   $('sniffB').innerHTML = TX().sniffBtn; $('takeB').innerHTML = TX().takeBtn; $('shopH').textContent = TX().dealer; updateBagBtn();
   try { title?.hide(); mapCard?.hide(); } catch {}
+  const lvlT0 = performance.now(); $('load').classList.remove('out');
   $('load').hidden = false; progress(0.2, 'Fluisterwoud opbouwen…');
   // dorp-module is optioneel: ontbreekt hij of gaat er iets mis, dan speelt het level gewoon zonder dorp
   const villageMod = await import('./village.js').catch(e => { console.warn('village.js niet geladen', e); return null; });
@@ -441,7 +442,10 @@ async function startLevelInner() {
   g.stats = { t: 0, orbs: 0, ko: 0 };
   g.pills = {}; g.trip = 0; g.high = 0; g.down = 0; g.kater = 0; g.munch = 0; g.katerDebt = 0; g.debtK = 0;
   g.shake = 0;
-  $('load').hidden = true;
+  await loadLinger(lvlT0, 2.2);
+  progress(1, 'Klaar!');
+  await new Promise(r => setTimeout(r, 300));
+  await fadeLoad();
 
   // ---- Intro-filmpje ----
   const introT0 = performance.now(); if (TESTMODE) console.log('intro start');
@@ -1002,7 +1006,7 @@ function updatePlayer(dt) {
   p.ch.root.visible = p.inv > 0 ? Math.sin(performance.now() / 50) > -0.4 : true;
   const scn = g.sniff && g.sniff.anim >= 0 ? g.sniff : g.blow && g.blow.anim >= 0 ? g.blow : g.self && g.self.anim >= 0 ? g.self : null;
   if (scn && scn.rootPos) { p.ch.root.position.copy(scn.rootPos); p.ch.root.rotation.y = scn.curYaw; }   // scène: wortel van vorig frame (wereld-doelen voor de wanten)
-  p.ch.update(dt, { speed: scn ? scn.walk : hs, grounded: scn ? true : p.grounded, vy: p.vel.y, flip: p.flip, talking: talking && p.talkingTo?.snufSpeaks, hurt: p.hurt, wave: false, carried: false, celebrate: state === 'win', pose: scn ? scn.pose : null });
+  p.ch.update(dt, { speed: scn ? scn.walk : hs, grounded: scn ? true : p.grounded, vy: p.vel.y, flip: p.flip, talking: talking && p.talkingTo?.snufSpeaks, hurt: p.hurt, wave: false, carried: false, celebrate: state === 'win', pose: scn ? scn.pose : null, noseLean: (noseBase - 1) / 2 });
 }
 
 function loseHeart(dir, fell) {
@@ -3161,8 +3165,8 @@ function updateFx(dt, t) {
   const after = g.down > 0 || g.kater > 0 || g.munch > 0, scene = g.self?.anim >= 0 || g.sniff?.anim >= 0 || b?.anim >= 0;
   if (lvl > 0) g.comboPeak = Math.max(g.comboPeak || 0, lvl); else if (!after) g.comboPeak = 0;
   g.combo = lvl;
-  // --- neus: blijvend groter, stuiter bij gebruik, heel langzaam weer kleiner als je nuchter bent ---
-  if (lvl === 0 && !after && noseBase > 1) { noseBase = Math.max(1, noseBase * Math.pow(0.99, dt / 30)); g.noseSaveT = (g.noseSaveT || 0) + dt; if (g.noseSaveT > 10) { g.noseSaveT = 0; store.set('nose', noseBase); } }
+  // --- neus: blijvend groter, stuiter bij gebruik, in een paar minuten weer kleiner als je nuchter bent ---
+  if (lvl === 0 && !after && noseBase > 1) { noseBase = Math.max(1, noseBase * Math.pow(0.99, dt / 2.5)); g.noseSaveT = (g.noseSaveT || 0) + dt; if (g.noseSaveT > 10) { g.noseSaveT = 0; store.set('nose', noseBase); } }
   g.noseBounce = Math.max(0, (g.noseBounce || 0) - dt * 1.4);
   const nb = g.noseBounce, newMul = noseBase * (1 + 0.35 * nb * Math.sin((1 - nb) * 14) * nb);
   if (Math.abs(newMul - noseMul) > 0.001) { noseMul = newMul; if (!(g.trip > 0) && !(g.down > 0) && !scene) p.ch.setNose?.(1, 1, 1, 0); }
@@ -3440,6 +3444,26 @@ function adaptQuality(dt) {
   }
 }
 
+// ---------- Laadscherm: blijft net iets langer staan, balk loopt rustig vol, tips wisselen ----------
+const BOOT_T0 = performance.now();
+const LOAD_TIPS = ['Tip: tik twee keer op SPRING voor een salto!', 'Tip: veeg rechts over het scherm om rond te kijken.', 'Tip: de portaaltjes brengen je verder het bos in.',
+  'Tip: verzamel bolletjes, die heb je nodig in het dorp.', 'Tip: praat met iedereen in Zwammendorp.', 'Tip: houd je telefoon op zijn kant.'];
+async function loadLinger(t0, minS) {
+  if (TESTMODE) return;
+  const bar = $('bar').firstElementChild, from = parseFloat(bar.style.width) / 100 || 0.5;
+  $('loadtip').textContent = LOAD_TIPS[Math.random() * LOAD_TIPS.length | 0];
+  while (true) {
+    const k = (performance.now() - t0) / 1000 / minS; if (k >= 1) break;
+    bar.style.width = Math.round((from + (0.96 - from) * Math.min(1, k)) * 100) + '%';
+    await new Promise(r => setTimeout(r, 60));
+  }
+}
+function fadeLoad() {
+  const L = $('load'); if (TESTMODE) { L.hidden = true; if (!MODE && (state === 'title' || state === 'map')) $('ageQ').hidden = false; return Promise.resolve(); }
+  L.classList.add('out');
+  return new Promise(r => setTimeout(() => { L.hidden = true; L.classList.remove('out'); if (!MODE && (state === 'title' || state === 'map')) $('ageQ').hidden = false; r(); }, 550));
+}
+
 // ---------- Opstarten ----------
 async function boot() {
   try {
@@ -3448,9 +3472,11 @@ async function boot() {
     progress(0.6, 'Magische jungle laten gloeien…');
     await new Promise(r => setTimeout(r, 20));
     enterMenu(false);
-    progress(1, 'Klaar!');
     resize();
-    $('load').hidden = true;
+    await loadLinger(BOOT_T0, 3.2);
+    progress(1, 'Klaar!');
+    await new Promise(r => setTimeout(r, 450));
+    await fadeLoad();
     frame();
   } catch (e) {
     console.error(e);
