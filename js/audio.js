@@ -1222,7 +1222,7 @@ export const audio = {
     slowLevel = l;
     if (!ctx || !buses) return;
     const t = now();
-    for (const s of recSrcs) { s.playbackRate.cancelScheduledValues(t); s.playbackRate.setTargetAtTime(1 - 0.22 * l, t, 0.3); }
+    for (const s of recSrcs) { s.playbackRate.cancelScheduledValues(t); s.playbackRate.setTargetAtTime(1 - 0.35 * l, t, 0.3); }
     if (!slowLP) {   // ambience-bus: extra lowpass + een beetje meer galm-send
       slowLP = ctx.createBiquadFilter(); slowLP.type = 'lowpass'; slowLP.frequency.value = 20000;
       try { buses.amb.dry.disconnect(master); buses.amb.dry.connect(slowLP); slowLP.connect(master); } catch (e) {}

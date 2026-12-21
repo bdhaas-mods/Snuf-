@@ -2558,13 +2558,15 @@ function clearStretchCss() { const b = game?.blow; if (b && b.cssT) b.cssT = '';
 // ---- HIGH ----
 // Slow-motion: na het uitrekken zakt de tijd in ~1,5 s naar ~0,45 (ademend 0,4–0,55), bij de trek weer terug naar 1.
 function updateTimeScale(g, dt) {
+  // slow-motion stapelt per actieve joint/marshmallow-dosis: 0.45^n (min 0.08), zacht ademend
+  const n = doseCount(g, 'high'); g.slowN = n;
   let target = 1;
-  if (g.high > 0 && HIGH_TIME - g.high > 0.4) target = 0.475 + 0.075 * Math.sin(tAll * 0.5);
+  if (n > 0 && !(g.blow?.anim >= 0) && !(g.self?.anim >= 0)) target = Math.max(0.08, Math.pow(0.45, n)) * (1 + 0.12 * Math.sin(tAll * 0.5));
   const cur = g.timeScale ?? 1;
   let ts = cur + (target - cur) * (1 - Math.exp(-dt * 2.2));
   if (target === 1 && ts > 0.998) ts = 1;
   g.timeScale = ts;
-  if (ts !== cur || ts < 1) audio.setSlow?.(clamp((1 - ts) / 0.55, 0, 1));
+  if (ts !== cur || ts < 1) audio.setSlow?.(clamp((1 - ts) / 0.75, 0, 1));
   return ts;
 }
 function startHigh(g) {
@@ -3254,7 +3256,7 @@ function updateFx(dt, t) {
   // --- chip ---
   const ch = $('tripChip'); let txt = '', cls = '';
   let left = Math.max(g.trip || 0, g.high || 0); if (g.pills) for (const k in g.pills) left = Math.max(left, g.pills[k]);
-  if (lvl >= 2) { txt = 'COMBO x' + lvl + ' ✦ ' + X.comboNames[Math.min(5, lvl)] + ' ' + Math.ceil(left) + 's'; cls = 'combo'; }
+  if (lvl >= 2) { txt = 'COMBO x' + lvl + ' ✦ ' + X.comboNames[Math.min(5, lvl)] + ' ' + Math.ceil(left) + 's' + (g.slowN > 1 ? '  🐌 SLOWMO x' + g.slowN : ''); cls = 'combo'; }
   else if (g.trip > 0) txt = X.tripChip + Math.ceil(g.trip) + 's';
   else if (g.high > 0) { txt = X.highChip + Math.ceil(g.high) + 's'; cls = 'high'; }
   else if (lvl === 1) { const k = Object.keys(g.pills)[0]; txt = PILLS[k].naam.toUpperCase() + ' ✦ ' + Math.ceil(g.pills[k]) + 's'; }
@@ -3622,7 +3624,7 @@ function tick(dt) {
   if (game && (state === 'play' || state === 'intro' || state === 'win' || state === 'over')) {
     const g = game;
     // slow-motion: de wereld krijgt wdt, Snuf iets trager (pdt), HUD-timers/camera/scènes blijven in echte tijd
-    const ts = updateTimeScale(g, dt), wdt = dt * ts, slow = clamp((1 - ts) / 0.55, 0, 1), pdt = dt * (1 - 0.25 * slow);
+    const ts = updateTimeScale(g, dt), wdt = dt * ts, slow = clamp((1 - ts) / 0.55, 0, 1), pdt = dt * Math.max(0.45, lerp(1, [1, 0.75, 0.6, 0.5][Math.min(3, g.slowN || 0)] ?? 0.45, Math.min(1, slow)));
     tW += wdt;
     try { g.level.update?.(wdt, tW, state === 'intro' || !g.player ? g.camera.position : g.player.pos); } catch (e) { console.warn('level.update', e); }
     try { g.village?.update?.(wdt, tW, state === 'intro' || !g.player ? g.camera.position : g.player.pos); } catch (e) { console.warn('village.update', e); }
