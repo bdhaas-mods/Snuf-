@@ -18,6 +18,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { GLB_B64 } from './model.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { clusterDecimate } from './lod.js';
 
 // ---------------------------------------------------------------------------
 // Basis-model (één keer geparsed, geometrie wordt gedeeld door alle karakters)
@@ -240,17 +242,17 @@ function tintColors(src, col) {
   }
   return out;
 }
-function buildMerged(tintFor) {
+function buildMerged(tintFor, src = _geos) {
   // antenne-buigingsgewicht: 0 aan de voet, 1 bij het lampje
   _box.makeEmpty();
-  for (const n of ANTENNA) { const g = _geos.get(n); if (g) _box.union(g.boundingBox); }
+  for (const n of ANTENNA) { const g = src.get(n); if (g) _box.union(g.boundingBox); }
   const aMin = _box.min.y, aSpan = Math.max(_box.max.y - _box.min.y, 1e-3);
   const res = {};
   for (const [gname, names] of Object.entries(GROUPS)) {
     let nv = 0, ni = 0;
     const parts = [];
     for (const n of names) {
-      const g = _geos.get(n); if (!g) continue;
+      const g = src.get(n); if (!g) continue;
       parts.push([n, g]); nv += g.getAttribute('position').count; ni += g.index ? g.index.count : g.getAttribute('position').count;
     }
     if (!parts.length) { res[gname] = null; continue; }
@@ -297,11 +299,101 @@ function mergedFor(opts) {
     const col = new THREE.Color(opts[k]); key += k + col.getHexString() + ';';
     for (const n of TINT_SETS[k]) tintFor.set(n, col);
   }
-  if (!_mergedCache.has(key)) _mergedCache.set(key, buildMerged(tintFor));
+  if (!_mergedCache.has(key)) { const r = buildMerged(tintFor); r._tint = tintFor; _mergedCache.set(key, r); }
   return _mergedCache.get(key);
 }
 
 // ---------------------------------------------------------------------------
+// LOD (perf v34): verder dan ~8 m van de camera wordt een poppetje ÉÉN mesh met vereenvoudigde geometrie.
+// De 6 bewegende rig-delen (lijf+sjaal, hoofd+hoed+ogen+mond, 2 wanten, 2 laarzen) volgen hun pivot-groep via
+// 6 uniform-matrices (aGrp per vertex), dus lopen/zwaaien/zitten blijft zichtbaar; alleen knipperen/mond/hoed-veren
+// vallen weg (een paar pixels op een telefoon). 12 → 1 draw call, ~37k → ~7.6k / ~3.5k driehoeken. Animatie-update ver weg
+// op halve snelheid. Uit te zetten per karakter met opts.lod = false (Snuf zelf en Spiegel-Snuf staan standaard uit).
+// ---------------------------------------------------------------------------
+// meters (hysterese, × LOD_K): < 5 m vol detail, > 6.5 m verre mesh (~7.6k driehoeken; op 3 m nauwelijks te onderscheiden),
+// > 14 m nog grover (~3.5k), < 12 m weer terug
+const LOD_IN = 5, LOD_OUT = 6.5, LOD2_IN = 12, LOD2_OUT = 14;
+let LOD_K = 1;                              // main.js koppelt dit aan het kwaliteitsniveau (lager = eerder ver)
+export function setCharacterLodScale(k) { LOD_K = Math.max(0.3, Math.min(3, k)); }
+const LOD_CELL = 0.024;                     // clustercel in model-eenheden (model ≈ 1.82 hoog)
+const FAR_PARTS = [['torso', 'tail'], ['head', 'cap', 'eyeL', 'eyeR', 'brows', 'mouth'], ['gloveL'], ['gloveR'], ['shoeL'], ['shoeR']];
+const _farGeo = [new WeakMap(), new WeakMap()];
+const _farBase = [null, null];   // per model-onderdeel vereenvoudigd (één keer), daarna per tint samengevoegd zoals de gewone groepen
+// vooraf vereenvoudigde onderdelen (quadric, tests/build_char_lod.py → js/model_lod.js), los geladen zodat de start niet wacht
+let _lodParts = null, _lodReady = false;
+import('./model_lod.js').then(m => { _lodParts = m; }).catch(e => console.warn('model_lod.js niet geladen (val terug op clustering)', e)).finally(() => { _lodReady = true; });
+function decodeLodPart(rec, box) {
+  const [nv, , b64] = rec, bin = atob(b64), u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  const q = new Uint16Array(u8.buffer, 0, nv * 3), nq = new Int8Array(u8.buffer, nv * 6, nv * 3), cq = new Uint8Array(u8.buffer, nv * 9, nv * 3);
+  const idx = new Uint16Array(u8.buffer.slice(nv * 12));
+  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 3);
+  for (let i = 0; i < nv * 3; i++) { const a = i % 3; pos[i] = box[a] + (q[i] / 65535) * (box[a + 3] - box[a]); nor[i] = nq[i] / 127; col[i] = cq[i] / 255; }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingBox();
+  return g;
+}
+function farGeoFor(geos, lvl = 0) {
+  let g = _farGeo[lvl].get(geos); if (g) return g;
+  if (!_farBase[lvl]) {
+    const base = _farBase[lvl] = new Map();
+    for (const [n, src] of _geos) {
+      const rec = (lvl ? _lodParts?.LOD_PARTS2 : _lodParts?.LOD_PARTS)?.[n];
+      let d = null;
+      if (rec && rec[1] === src.attributes.position.count) try { d = decodeLodPart(rec, _lodParts.LOD_BOX); } catch (e) { console.warn('LOD-onderdeel', n, e); }
+      if (!d) { d = clusterDecimate(src, LOD_CELL * (lvl ? 2 : 1), { colorQ: 0, normalBins: 6 }); d.computeBoundingBox(); }   // model gewijzigd: terugval
+      base.set(n, d);
+    }
+  }
+  const low = buildMerged(geos._tint || new Map(), _farBase[lvl]);
+  const parts = [];
+  FAR_PARTS.forEach((names, gi) => {
+    for (const n of names) {
+      const d = low[n]; if (!d) continue;
+      d.setAttribute('aGrp', new THREE.BufferAttribute(new Float32Array(d.attributes.position.count).fill(gi), 1));
+      parts.push(d);
+    }
+  });
+  g = mergeGeometries(parts); for (const p of parts) p.dispose();
+  g.computeBoundingSphere(); g.boundingSphere.radius *= 1.3;   // wanten/laarzen bewegen buiten de rust-bol
+  _farGeo[lvl].set(geos, g);
+  return g;
+}
+const FAR_VS_HEAD = 'attribute vec4 aMat;\nattribute float aGrp;\nuniform mat4 uGrp[6];\nvarying vec3 vMat;\n';
+const farNormal = '#include <beginnormal_vertex>\n  mat4 gM = uGrp[int(aGrp + 0.5)];\n  objectNormal = normalize(mat3(gM) * objectNormal);';
+function makeFarMat(uGrp) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58, metalness: 0 });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uGrp = uGrp;
+    sh.vertexShader = FAR_VS_HEAD + sh.vertexShader
+      .replace('#include <beginnormal_vertex>', farNormal)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vMat = vec3(aMat.xy, 0.0);\n  transformed = (gM * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = 'varying vec3 vMat;\n' + sh.fragmentShader
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vMat.x;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        {
+          vec3 vd = normalize(vViewPosition);
+          float fr = pow(1.0 - clamp(dot(vd, normal), 0.0, 1.0), 2.6);
+          totalEmissiveRadiance += fr * 0.32 * mix(vec3(0.55, 0.5, 1.0), diffuseColor.rgb, 0.55);
+          totalEmissiveRadiance += diffuseColor.rgb * vMat.y;
+        }`);
+  };
+  m.customProgramCacheKey = () => 'snuf-far-v1';
+  return m;
+}
+function makeFarDepth(uGrp) {
+  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uGrp = uGrp;
+    sh.vertexShader = 'attribute float aGrp;\nuniform mat4 uGrp[6];\n' + sh.vertexShader
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed = (uGrp[int(aGrp + 0.5)] * vec4(transformed, 1.0)).xyz;');
+  };
+  m.customProgramCacheKey = () => 'snuf-far-depth-v1';
+  return m;
+}
+const _lodM = new THREE.Matrix4();
+
 export function createCharacter(opts = {}) {
   if (!_geos) throw new Error('createCharacter: roep eerst await loadCharacterBase() aan');
   const scale = opts.scale ?? 0.6;
@@ -418,6 +510,43 @@ export function createCharacter(opts = {}) {
     return o;
   }
 
+  // ---- LOD (zie boven) ----
+  const lod = { d2: 0, lvl: 0, on: opts.lod ?? !(opts.name === 'Snuf' || opts.name === 'Spiegel-Snuf'), far: false, mesh: null, mat: null, n: 0, acc: 0, force: null };
+  const meshOf = (pg) => pg.children.find(c => c.isMesh) || null;
+  const nearMeshes = [torso, scarfTail, head, cap, eyeL, eyeR, brows, mouth, gloveL, gloveR, shoeL, shoeR].map(meshOf).filter(Boolean);
+  if (lod.on) {
+    const reps = [torso, head, gloveL, gloveR, shoeL, shoeR].map(meshOf);
+    const uGrp = { value: reps.map(() => new THREE.Matrix4()) };
+    const d2 = (cam) => { const a = scaler.matrixWorld.elements, b = cam.matrixWorld.elements; const x = a[12] - b[12], y = a[13] - b[13], z = a[14] - b[14]; return x * x + y * y + z * z; };
+    const setFar = (f) => {
+      if (f === lod.far || (f && !_lodReady)) return;
+      if (f && !lod.mesh) {
+        lod.mat = makeFarMat(uGrp);
+        const fm = new THREE.Mesh(farGeoFor(geos), lod.mat);
+        fm.name = 'lodFar'; fm.visible = false; fm.castShadow = false;
+        fm.customDepthMaterial = makeFarDepth(uGrp);
+        fm.onBeforeRender = (r, sc, cam) => {   // ook in de schaduw-pass: matrices van deze frame
+          _lodM.copy(fm.matrixWorld).invert();
+          for (let i = 0; i < 6; i++) if (reps[i]) uGrp.value[i].multiplyMatrices(_lodM, reps[i].matrixWorld);
+          if (cam.isPerspectiveCamera) {
+            const dd = lod.d2 = d2(cam), k2 = LOD_K * LOD_K, lv = lod.lvl ? (dd > LOD2_IN * LOD2_IN * k2 ? 1 : 0) : (dd > LOD2_OUT * LOD2_OUT * k2 ? 1 : 0);
+            if (lv !== lod.lvl) { lod.lvl = lv; fm.geometry = farGeoFor(geos, lv); }
+          }
+          if (cam.isPerspectiveCamera && (lod.force === false || (lod.force === null && d2(cam) < LOD_IN * LOD_IN * LOD_K * LOD_K))) setFar(false);
+        };
+        lod.mat.emissive.copy(mat.emissive);
+        for (const m of nearMeshes) if (m.material.transparent) { lod.mat.transparent = true; lod.mat.opacity = m.material.opacity; break; }
+        scaler.add(fm); lod.mesh = fm;
+      }
+      lod.far = f;
+      for (const m of nearMeshes) m.visible = !f;
+      lod.mesh.visible = f;
+    };
+    // in de hoofd-pass beslist de romp (dichtbij) of de verre mesh (ver weg); wissel geldt vanaf de volgende frame
+    if (reps[0]) reps[0].onBeforeRender = (r, sc, cam) => { if (!lod.far && cam.isPerspectiveCamera && (lod.force === true || (lod.force === null && d2(cam) > LOD_OUT * LOD_OUT * LOD_K * LOD_K))) setFar(true); };
+    lod.setFar = setFar;
+  }
+
   // ---- animatie-toestand ----
   const st = {
     t: Math.random() * 10,
@@ -458,6 +587,12 @@ export function createCharacter(opts = {}) {
   }
 
   function update(dt, s = {}) {
+    if (lod.far && lod.d2 > 324) {   // > 18 m: animatie op halve snelheid (om de frame, met opgespaarde tijd)
+      lod.acc += dt;
+      if ((++lod.n & 1) === 1) return;
+      dt = lod.acc; lod.acc = 0;
+      if (lod.mesh && nearMeshes[0]) lod.mesh.castShadow = nearMeshes[0].castShadow;
+    }
     dt = Math.min(dt, 0.1);
     const t = (st.t += dt);
     const speed = s.speed || 0;
@@ -815,6 +950,7 @@ export function createCharacter(opts = {}) {
     const f = Math.max(st.flash, hurtFlash);
     emis.setRGB(f, f * (hurtFlash > st.flash ? 0.55 : 1), f * (hurtFlash > st.flash ? 0.55 : 1));
     mat.emissive.copy(emis);
+    if (lod.mat) lod.mat.emissive.copy(emis);
   }
 
   function setFlash(v) { st.flash = clamp01(v); }
@@ -840,7 +976,7 @@ export function createCharacter(opts = {}) {
 
   function dispose() {
     if (root.parent) root.parent.remove(root);
-    mat.dispose();
+    mat.dispose(); lod.mat?.dispose(); lod.mesh?.customDepthMaterial?.dispose();
     // groeps-geometrie is gedeeld (cache per tint-combinatie): niet vrijgeven
   }
 
@@ -850,7 +986,9 @@ export function createCharacter(opts = {}) {
   const height = _box.getSize(_v).y * scale;
 
   update(0, {});
-  return { root, height, update, setFlash, dispose, attach, detach, setNose, getAnchor };
+  // test/debug: LOD forceren (true = ver, false = dichtbij, null = automatisch op afstand)
+  function setLodForce(f) { lod.force = f; if (lod.on && f !== null) lod.setFar(f); }
+  return { root, height, update, setFlash, dispose, attach, detach, setNose, getAnchor, setLodForce };
 }
 
 // ---------------------------------------------------------------------------

@@ -19,6 +19,7 @@
 // Elk wezen: { root, update(dt, t, opts), setAction(name, aopts), dispose(), ... }
 //   opts: { beat: true (puls op de tel) | beatPhase: 0..1, bpm, lookAt: Vector3 (wereld), seated }
 import * as THREE from 'three';
+import { clusterDecimate } from './lod.js';
 
 const TAU = Math.PI * 2, PI = Math.PI;
 const SIDES = [-1, 1];
@@ -383,6 +384,19 @@ class Creature {
     const bs = geo.boundingSphere;
     this.mesh.boundingSphere = new THREE.Sphere(bs.center.clone(), bs.radius * 1.5 + 0.1);
     this.root.add(this.mesh);
+    // LOD (perf v34): verder dan ~5.5 m van de camera een vereenvoudigde geometrie (zelfde botten/skin, ~25% driehoeken)
+    // en animatie op halve snelheid. Wissel in onBeforeRender (alleen de hoofdcamera), geldt vanaf de volgende frame.
+    this._far = false; this._lodN = 0; this._lodAcc = 0; this._d2 = 0;
+    if (opts.lod !== false) {
+      const mesh = this.mesh;
+      mesh.onBeforeRender = (r, sc, cam) => {
+        if (!cam.isPerspectiveCamera) return;
+        const a = mesh.matrixWorld.elements, b = cam.matrixWorld.elements, x = a[12] - b[12], y = a[13] - b[13], z = a[14] - b[14], d = x * x + y * y + z * z;
+        this._d2 = d;
+        const far = this._far ? d > CR_LOD_IN * CR_LOD_IN * CR_K * CR_K : d > CR_LOD_OUT * CR_LOD_OUT * CR_K * CR_K;
+        if (far !== this._far) { this._far = far; mesh.geometry = far ? lodGeo(geo) : geo; }
+      };
+    }
     if (opts.wingGeo) {
       this.wings = new THREE.SkinnedMesh(opts.wingGeo, wingMaterial());
       this.wings.bind(this.skeleton, this.mesh.bindMatrix);
@@ -424,6 +438,11 @@ class Creature {
     fn(this, o, u, this.time);
   }
   update(dt, t, opts) {
+    if (this._far && this._d2 > 256 && !(opts && opts.beat)) {   // > 16 m: om de frame (tel-pulsen gaan altijd door)
+      this._lodAcc += dt;
+      if ((++this._lodN & 1) === 1) return this;
+      dt = this._lodAcc; this._lodAcc = 0;
+    } else this._lodAcc = 0;
     dt = Math.min(dt, 0.1);
     this.time += dt; this.u += dt; this.u2 += dt;
     if (t == null) t = performance.now() / 1000;
@@ -513,7 +532,7 @@ class Creature {
   fire(name, aopts) { const f = aopts && aopts['on' + name[0].toUpperCase() + name.slice(1)]; if (f) f(this); if (this.onEvent) this.onEvent(name, this); }
   dispose() {
     this.root.parent?.remove(this.root);
-    for (const d of this._disposables) d.dispose?.();
+    for (const d of this._disposables) { d.dispose?.(); if (d.isBufferGeometry && d.userData.lo && d.userData.lo !== d) d.userData.lo.dispose(); }
     this.skeleton.dispose();
     if (this._spark) { this._spark.users--; if (this._spark.users <= 0) { this._spark.scene.remove(this._spark.pts); this._spark.geo.dispose(); _sparkSys.delete(this._spark.scene); } this._spark = null; }
     if (this.light) this.light.dispose?.();
@@ -721,12 +740,30 @@ const _geoCache = new Map();
 function cached(key, fn) {
   key += '@' + DETAIL;
   let e = _geoCache.get(key);
-  if (!e) { e = fn(); e.refs = 0; _geoCache.set(key, e); }
+  if (!e) { e = fn(); e.refs = 0; _geoCache.set(key, e); if (e.geo) e.geo.userData.mk = fn; }
   e.refs++;
   return e;
 }
 // cache-geometrie niet weggooien zolang andere wezens hem gebruiken
-function releaser(key) { key += '@' + DETAIL; return { dispose() { const e = _geoCache.get(key); if (!e) return; if (--e.refs <= 0) { e.geo?.dispose(); e.wing?.dispose(); _geoCache.delete(key); } } }; }
+function releaser(key) { key += '@' + DETAIL; return { dispose() { const e = _geoCache.get(key); if (!e) return; if (--e.refs <= 0) { if (e.geo?.userData.lo && e.geo.userData.lo !== e.geo) e.geo.userData.lo.dispose(); e.geo?.dispose(); e.wing?.dispose(); _geoCache.delete(key); } } }; }
+// verre LOD-geometrie: dezelfde bouwfunctie opnieuw met minder segmenten (zelfde onderdelen/botten/kleuren),
+// één keer per (gedeelde) geometrie, bij het eerste gebruik. Zonder bouwfunctie: vertex-clustering.
+const CR_LOD_IN = 4.5, CR_LOD_OUT = 5.5, CR_LOD_DETAIL = 0.4;
+let CR_K = 1;   // main.js koppelt dit aan het kwaliteitsniveau
+export function setCreatureLodScale(k) { CR_K = clamp(k, 0.3, 3); }
+function lodGeo(geo) {
+  if (!geo.userData.lo) {
+    const mk = geo.userData.mk, save = DETAIL;
+    try {
+      if (mk) { DETAIL = Math.min(save, CR_LOD_DETAIL); const r = mk(); r.wing?.dispose(); geo.userData.lo = r.geo; }
+      else { if (!geo.boundingSphere) geo.computeBoundingSphere(); geo.userData.lo = clusterDecimate(geo, Math.max(0.006, geo.boundingSphere.radius * 0.035), { colorQ: 4 }); }
+    } catch (e) { console.warn('creature-LOD', e); geo.userData.lo = geo; }
+    finally { DETAIL = save; }
+    if (geo.userData.lo === geo) geo.userData.lo = null;
+  }
+  return geo.userData.lo || geo;
+}
+export const _lodGeo = lodGeo;   // test/debug
 
 // ogen (Snuf-stijl): wit + iris + pupil + glimmers, op het oog-bot (centrum = bot)
 function eyeBall(b, bone, c, r, iris, o = {}) {

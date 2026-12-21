@@ -10,6 +10,7 @@
 //   music.stop({ fade = 2 })            fade uit (ambience/sfx van audio.js blijven gewoon)
 //   music.setIntensity(x)               0..1 — 'race': meer lagen/open filter/pomp (zet ~1 vlak bij de finish)
 //   music.setZoneGain(x)                0..1+ — muziekvolume (mute loopt via audio.setMuted → master)
+//   music.setMuffle(m)                  0..1 — 0 helder, 1 'door de muur' (alleen dreun); afgevlakt (techno in de boomhuis-gang)
 //   music.setPaused(bool)               pauze: zacht weg + scheduler stil; hervat op de tel
 //   music.onBeat(cb)  → unsubscribe     cb(beat, bar, zone) op het moment dat de tel klinkt (±30 ms)
 //   music.onNote(cb)  → unsubscribe     cb({ zone, inst, midi, vel, dur }) per gespeelde noot (voor muzikanten-animatie)
@@ -17,12 +18,14 @@
 //   music.setInstGain(inst, x)          per-instrument volume (bv. 0 als een muzikant weg is)
 //   music.sting(name)                   'count' (3/2/1-piep) | 'go' | 'countdown' (3-2-1-GO in 3 s) | 'checkpoint' | 'finish' | 'record' | 'fail'
 //   music.zone / music.bpm / music.instruments(zone)
+// Zones ook: 'techno' (128 bpm club-techno met acid; {kids:true} = kinderdisco).
 // Instrumenten per zone (namen voor onNote/level/setInstGain):
 //   kroeg:      fiddle, accordion, bass, drums (voetstampen/klappen/tamboerijn), crowd (geroezemoes-bed)
 //   boomhuis:   lute (kever), flute (mot), marimba + chimes (paddenstoel-DJ), drums (kikker), bass, pad
 //   kikkerclub: rhodes, bass, drums (brushes), vinyl, chimes (alleen kids)
 //   race:       bass, arp, lead, pad, drums, fx
 //   menu:       harp, musicbox, flute, pad, bass, chimes, drums
+//   techno:     drums, acid, stab, pad (kids: bass, stab, lead, chimes), fx
 // Alles loopt via audio.js' master → trip/combo/downer-FX vervormen de muziek mee; mute = master.
 // CPU: korte look-ahead scheduler (setTimeout 30 ms, ~120 ms vooruit), getokkelde/geslagen klanken zijn
 // eenmalig in JS gesynthetiseerde buffers (Karplus-Strong, modaal, FM) → 2 nodes per noot; voice-limits per instrument.
@@ -113,13 +116,13 @@ function genRhodes(sr, m) {
   return fadeTail(norm(y, 0.8), 0.06 * sr);
 }
 function drumGen(sr, kind) {
-  const D = { kick: 0.5, kick2: 0.5, kickSoft: 0.45, snare: 0.35, clap: 0.38, hat: 0.14, ohat: 0.6, brush: 0.25, swish: 0.5, shaker: 0.13,
+  const D = { kick: 0.5, kick2: 0.5, kickT: 0.55, kickSoft: 0.45, snare: 0.35, clap: 0.38, hat: 0.14, ohat: 0.6, brush: 0.25, swish: 0.5, shaker: 0.13,
     rim: 0.12, stomp: 0.4, tamb: 0.35, crash: 1.7, snap: 0.14 }[kind] || 0.3;
   const n = (D * sr) | 0, y = new F32(n);
   const metal = (dec) => { const fr = [205.3, 304.4, 369.6, 522.7, 540, 800], z = new F32(n);
     for (let i = 0; i < n; i++) { let s = 0; for (const q of fr) s += Math.sin(TAU * q * 1.7 * i / sr) > 0 ? 1 : -1; z[i] = s / 6 * Math.exp(-i / sr * dec); } return z; };
-  if (kind === 'kick' || kind === 'kick2' || kind === 'kickSoft') {
-    const P = kind === 'kick2' ? [52, 220, 38, 5.5, 3, 0.45] : kind === 'kick' ? [50, 130, 30, 7, 1.6, 0.3] : [46, 80, 20, 10, 1.2, 0.12];
+  if (kind === 'kick' || kind === 'kick2' || kind === 'kickSoft' || kind === 'kickT') {
+    const P = kind === 'kickT' ? [46, 210, 42, 4.3, 2.6, 0.55] : kind === 'kick2' ? [52, 220, 38, 5.5, 3, 0.45] : kind === 'kick' ? [50, 130, 30, 7, 1.6, 0.3] : [46, 80, 20, 10, 1.2, 0.12];
     let ph = 0;
     for (let i = 0; i < n; i++) { const t = i / sr; ph += TAU * (P[0] + P[1] * Math.exp(-t * P[2])) / sr;
       y[i] = Math.sin(ph) * Math.exp(-t * P[3]) * Math.min(1, t * 600) + (t < 0.004 ? (Math.random() * 2 - 1) * P[5] * (1 - t / 0.004) : 0); }
@@ -263,7 +266,7 @@ function bufFor(E, I, m) {
 }
 
 // ================= engine & tracks =================
-const M = { E: null, tracks: [], cur: null, want: null, timer: null, zoneGain: 1, intensity: 0, paused: false,
+const M = { E: null, tracks: [], cur: null, want: null, timer: null, zoneGain: 1, intensity: 0, paused: false, muffle: 0,
   beatCbs: [], noteCbs: [], queue: [], instUser: Object.create(null), duck: null };
 
 const G = (ctx, v = 0) => { const g = ctx.createGain(); g.gain.value = v; return g; };
@@ -274,12 +277,23 @@ function setT(p, v, t, tau) { try { p.cancelScheduledValues(t); p.setValueAtTime
 
 function makeEngine(ctx, dest, revIn, sfxDest) {
   const E = { ctx, revIn };
-  E.bus = G(ctx, BASE * M.zoneGain); E.bus.connect(dest);
-  E.revBus = G(ctx, 1); E.revBus.connect(revIn || dest);
+  // muur-demping (setMuffle): zone-bus → 2× lowpass → gain → uit (+ wat kamergalm); galm-sends ook gefilterd
+  E.bus = G(ctx, BASE * M.zoneGain);
+  E.mf1 = BQ(ctx, 'lowpass', 20000, 0.7); E.mf2 = BQ(ctx, 'lowpass', 20000, 0.7); E.mfG = G(ctx, 1); E.mfRev = G(ctx, 0);
+  E.bus.connect(E.mf1); E.mf1.connect(E.mf2); E.mf2.connect(E.mfG); E.mfG.connect(dest);
+  E.revBus = G(ctx, 1); E.rf = BQ(ctx, 'lowpass', 20000, 0.7); E.revBus.connect(E.rf); E.rf.connect(revIn || dest);
+  E.mfG.connect(E.mfRev); E.mfRev.connect(revIn || dest);
+  applyMuffle(E, M.muffle, 0.01);
   E.sfx = sfxDest || dest;
   E.noise = sample(E, 'noise:0', (sr) => [white(sr * 2), white(sr * 2)], 22050);
   return E;
 }
+function applyMuffle(E, m, tau = 0.15) {
+  const t = E.ctx.currentTime, fc = 20000 * Math.pow(220 / 20000, m);
+  setT(E.mf1.frequency, fc, t, tau); setT(E.mf2.frequency, Math.min(20000, fc * 1.5), t, tau); setT(E.mf1.Q, 0.7 + 1.8 * m, t, tau);
+  setT(E.rf.frequency, fc, t, tau); setT(E.mfG.gain, 1 - 0.3 * m, t, tau); setT(E.mfRev.gain, 0.45 * m, t, tau);
+}
+const driveCurve = (k) => { const c = new F32(1024); for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; c[i] = Math.tanh(k * x) / Math.tanh(k); } return c; };
 function attach(core) {
   M.E = makeEngine(core.ctx, core.master, core.reverbIn, core.buses && core.buses.sfx && core.buses.sfx.dry);
   // oude achtergrondmuziek van audio.js (bus 'music') via een dim-knop leiden: één muziek tegelijk
@@ -405,6 +419,17 @@ function N(tr, name, t, midi, vel, dur) {
       a.onended = drop([a, b, bg, lp, g]);
       break;
     }
+    case 'acid': {          // 303-achtige acid: zaag → resonant filter met accent-envelope en glijdende noten
+      const f = mtof(midi), acc = vel > 0.9, g = G(ctx, 0), lp = BQ(ctx, 'lowpass', 300, acc ? 15 : 10), o = OSC(ctx, 'sawtooth', f), end = t + dur + 0.2;
+      if (I.slideFrom && t - I.slideAt < 0.05) { o.frequency.setValueAtTime(I.slideFrom, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.06); }
+      const cut = tr.acidCut || 600;
+      lp.frequency.setValueAtTime(Math.min(cut * (acc ? 4.5 : 2.6), 9000), t); lp.frequency.setTargetAtTime(cut * 0.6, t + 0.005, acc ? 0.12 : 0.07);
+      const v = acc ? vel : vel * 0.75;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.003); g.gain.setTargetAtTime(v * 0.7, t + 0.01, 0.15); g.gain.setTargetAtTime(0, t + dur, 0.015);
+      o.connect(lp); lp.connect(g); g.connect(I.in); o.start(t); o.stop(end); o.onended = drop([o, lp, g]);
+      I.slideFrom = I.slide ? f : 0; I.slideAt = t + dur;
+      break;
+    }
     case 'pluckSynth': {    // arp / lead: kort, door gedeeld filter
       const f = mtof(midi), g = G(ctx, 0), end = t + dur + 0.25, oscs = [];
       for (const d of I.o.det || [0]) { const o = OSC(ctx, I.o.wave || 'square', f, d); o.connect(g); oscs.push(o); if (I.lfo) I.lfo.connect(o.detune); }
@@ -430,7 +455,7 @@ function H(tr, kind, t, vel, inst = 'drums', rate = 1) {
   s.connect(g); g.connect(I.in); s.start(t); s.onended = drop([s, g]);
 }
 const drumBuf = (E, kind) => sample(E, 'drum:' + kind, (sr) => drumGen(sr, kind), kind === 'hat' || kind === 'ohat' || kind === 'tamb' ? 44100 : SR_S);
-const DRUM_ID = { kick: 36, kick2: 36, kickSoft: 35, snare: 38, clap: 39, hat: 42, ohat: 46, brush: 40, swish: 40, shaker: 70, rim: 37, stomp: 35, tamb: 54, crash: 49, snap: 41 };
+const DRUM_ID = { kickT: 36, kick: 36, kick2: 36, kickSoft: 35, snare: 38, clap: 39, hat: 42, ohat: 46, brush: 40, swish: 40, shaker: 70, rim: 37, stomp: 35, tamb: 54, crash: 49, snap: 41 };
 
 // ================= ZONES (alle melodieën/akkoorden origineel) =================
 const ZONES = {};
@@ -691,6 +716,68 @@ ZONES.menu = {
   },
 };
 
+// ---------- Techno (kikkerclub-VIP; door de muur in de gang via setMuffle) — kids: vrolijke kinderdisco ----------
+const TK = {
+  acid: [[[45, 1, 0], 0, [45, 0, 0], [57, 0, 1], [55, 0, 0], 0, [45, 1, 0], [48, 0, 0], [45, 0, 0], 0, [52, 1, 0], [45, 0, 1], [43, 0, 0], [45, 0, 0], 0, [50, 1, 0]],
+    [[45, 1, 0], [45, 0, 0], 0, [57, 1, 1], [56, 0, 1], [55, 0, 0], 0, [45, 0, 0], [48, 1, 0], 0, [45, 0, 0], [52, 0, 1], [53, 0, 0], 0, [45, 1, 0], [43, 0, 1]]],
+  stab: [57, 60, 64, 71], pad: [[45, 52, 57, 60], [41, 48, 53, 57]],
+  kch: [{ b: 36, a: [64, 67, 72] }, { b: 43, a: [62, 67, 71] }, { b: 45, a: [64, 69, 72] }, { b: 41, a: [65, 69, 72] }],
+  kmel: bars(['E6 - G6 E6 D6 - C6 -', 'D6 - B5 - G5 - B5 D6', 'C6 - E6 - A6 - G6 E6', 'F6 - E6 - D6 - C6 -']),
+};
+ZONES.techno = {
+  bpm: 128, kidsBpm: 126, div: 4, spb: 16, groove: [0, 0.02], human: 0.002, gain: 0.9, loop: 16,
+  setup(tr) {
+    const ctx = tr.E.ctx, K = tr.kids;
+    tr.pump = G(ctx, 1); tr.pump.connect(tr.input); tr.nodes.push(tr.pump);
+    mkInst(tr, 'drums', { gain: 0.25, rev: 0.06, max: 14 });
+    const dl = ctx.createDelay(1); dl.delayTime.value = 60 / tr.bpm * 0.75; const fb = G(ctx, 0.38), dg = G(ctx, 0.3);
+    dl.connect(fb); fb.connect(dl); dl.connect(dg); dg.connect(tr.input); tr.nodes.push(dl, fb, dg);
+    if (!K) {
+      const sh = ctx.createWaveShaper(); sh.curve = driveCurve(2.5);
+      mkInst(tr, 'acid', { kind: 'acid', gain: 0.075, rev: 0.12, dest: tr.pump, max: 5, chain: [sh, BQ(ctx, 'highpass', 45)] });
+      mkInst(tr, 'stab', { kind: 'pluckSynth', wave: 'sawtooth', det: [-12, 12], dec: 0.12, gain: 0.045, rev: 0.4, dest: tr.pump, max: 8, chain: [BQ(ctx, 'lowpass', 1500, 1.5)] });
+      mkInst(tr, 'pad', { kind: 'pad', gain: 1, rev: 0.6, dest: tr.pump, max: 3, att: 2, relT: 2, chain: [BQ(ctx, 'lowpass', 650, 0.8)] });
+    } else {
+      mkInst(tr, 'bass', { kind: 'pluckSynth', wave: 'square', dec: 0.14, gain: 0.1, dest: tr.pump, max: 3, chain: [BQ(ctx, 'lowpass', 900, 1)] });
+      mkInst(tr, 'stab', { kind: 'pluckSynth', wave: 'square', det: [-8, 8], dec: 0.1, gain: 0.04, rev: 0.35, dest: tr.pump, max: 8, chain: [BQ(ctx, 'lowpass', 4200, 0.8)] });
+      mkInst(tr, 'lead', { kind: 'pluckSynth', wave: 'triangle', dec: 0.2, gain: 0.13, rev: 0.4, max: 3, chain: [BQ(ctx, 'lowpass', 6000)] });
+      mkInst(tr, 'chimes', { kind: 'modal', preset: 'chime', gain: 0.08, pan: 0.4, rev: 0.6, max: 6 });
+    }
+    tr.insts.stab.g.connect(dl);
+    mkInst(tr, 'fx', { gain: 0.3, rev: 0.5 });
+  },
+  warm: [['drum', ['kickT', 'kick', 'hat', 'ohat', 'clap', 'snare', 'crash', 'rim']]],
+  step(tr, t, s, bar, sd) {
+    const K = tr.kids, b = bar % 16, build = b >= 12, gap = b === 15 && s >= 12;
+    if (s % 4 === 0 && !gap) {
+      H(tr, K ? 'kick' : 'kickT', t, 0.95);
+      const d = K ? 0.25 : 0.42; tr.pump.gain.setValueAtTime(1 - d, t); tr.pump.gain.setTargetAtTime(1, t + 0.01, 0.08);
+    }
+    if (s % 4 === 2) H(tr, 'ohat', t, K ? 0.3 : 0.26);
+    else if (s % 2 === 1 || build) H(tr, 'hat', t, (s % 2 ? 0.13 : 0.2) + (build ? 0.06 : 0));
+    if ((s === 4 || s === 12) && !gap) H(tr, 'clap', t, 0.6);
+    if (!K && bar % 2 && (s === 7 || s === 13)) H(tr, 'rim', t, 0.22);
+    if (b === 14 && s % 4 === 0) H(tr, 'snare', t, 0.22);
+    if (b === 15 && s % 2 === 0) H(tr, 'snare', t, 0.22 + s * 0.035);
+    if (b === 12 && s === 0) riser(tr, t, sd * 60, 0.45);
+    if (b === 0 && s === 0 && bar > 0) H(tr, 'crash', t, 0.4);
+    if (!K) {
+      if (s === 0) tr.acidCut = 260 + 900 * (0.5 - 0.5 * Math.cos(TAU * (bar % 32) / 32)) + (build ? (b - 11) * 320 : 0);
+      const ph = TK.acid[bar % 2][s];
+      if (ph && !gap) { tr.insts.acid.slide = !!ph[2]; N(tr, 'acid', t, ph[0], ph[1] ? 1 : 0.7, ph[2] ? sd * 1.05 : sd * 0.55); }
+      if ((bar % 2 === 1 && (s === 3 || s === 10)) || (b % 4 === 3 && s === 14)) for (const m of TK.stab) N(tr, 'stab', t, m, 0.6, sd * 0.8);
+      if (s === 0 && bar % 4 === 0) N(tr, 'pad', t, TK.pad[(bar >> 2) % 2], 0.018, sd * 62);
+    } else {
+      const ch = TK.kch[bar % 4];
+      if (s % 4 === 2) N(tr, 'bass', t, ch.b + 12, 0.85, sd * 1.5);
+      else if (s % 4 === 0) N(tr, 'bass', t, ch.b, 0.6, sd * 0.9);
+      if (s === 6 || s === 14) for (const m of ch.a) N(tr, 'stab', t, m, 0.55, sd * 0.8);
+      if ((bar % 8 >= 4 || build) && s % 2 === 0) { const tok = TK.kmel[bar % 4][s / 2]; if (tok > 0) N(tr, 'lead', t, tok, 0.7, holdLen(TK.kmel[bar % 4], s / 2) * 2 * sd); }
+      if (build && s % 4 === 0) N(tr, 'chimes', t, pick([84, 88, 91, 96]), 0.4, 1);
+    }
+  },
+};
+
 // ---------- track-beheer ----------
 function createTrack(E, zone, opts = {}) {
   const Z = ZONES[zone], ctx = E.ctx, t0 = ctx.currentTime;
@@ -835,7 +922,8 @@ export const music = {
   get bpm() { return M.cur ? M.cur.bpm : 0; },
   get intensity() { return M.intensity; },
   instruments(zone) { return { kroeg: ['fiddle', 'accordion', 'bass', 'drums', 'crowd'], boomhuis: ['lute', 'flute', 'marimba', 'chimes', 'drums', 'bass', 'pad'],
-    kikkerclub: ['rhodes', 'bass', 'drums', 'vinyl', 'chimes'], race: ['bass', 'arp', 'lead', 'pad', 'drums', 'fx'], menu: ['harp', 'musicbox', 'flute', 'pad', 'bass', 'chimes', 'drums'] }[zone] || []; },
+    kikkerclub: ['rhodes', 'bass', 'drums', 'vinyl', 'chimes'], race: ['bass', 'arp', 'lead', 'pad', 'drums', 'fx'],
+    techno: ['drums', 'acid', 'stab', 'pad', 'bass', 'lead', 'chimes', 'fx'], menu: ['harp', 'musicbox', 'flute', 'pad', 'bass', 'chimes', 'drums'] }[zone] || []; },
   play(zone, opts = {}) {
     try {
       if (!ZONES[zone]) return;
@@ -851,11 +939,15 @@ export const music = {
     try {
       M.want = null;
       if (M.paused) music.setPaused(false);
+      music.setMuffle(0);
       if (M.cur) fadeOutTrack(M.cur, opts.fade ?? 2);
       M.cur = null; setDuck(false); kick();
     } catch (e) {}
   },
   setIntensity(x) { M.intensity = clamp(+x || 0, 0, 1); },
+  // 0 = helder, 1 = door een muur (alleen dreun: lowpass ~220 Hz, wat resonantie, minder volume, kamergalm); afgevlakt, elke frame goedkoop
+  setMuffle(m) { m = clamp(+m || 0, 0, 1); if (Math.abs(m - M.muffle) < 0.003) return; M.muffle = m; try { if (M.E) applyMuffle(M.E, m); } catch (e) {} },
+  get muffle() { return M.muffle; },
   setZoneGain(x) { M.zoneGain = Math.max(0, +x || 0); if (M.E && !M.paused) setT(M.E.bus.gain, BASE * M.zoneGain, M.E.ctx.currentTime, 0.2); },
   setPaused(p) {
     p = !!p; if (p === M.paused) return; M.paused = p;
@@ -883,8 +975,10 @@ export const music = {
 export function renderZoneOffline(zone, seconds, o = {}) {
   const core = audioCore(); if (!core || !core.ctx) return;
   const E = makeEngine(core.ctx, core.master, core.reverbIn, core.buses && core.buses.sfx.dry);
+  if (o.muffle) applyMuffle(E, o.muffle, 0.01);
+  if (o.zoneGain != null) E.bus.gain.value = BASE * o.zoneGain;
   const tr = createTrack(E, zone, { kids: o.kids, fade: o.fadeIn ?? 1, offline: true });
-  tr.next = 0.1;
+  tr.next = 0.1; if (o.startBar) tr.step = o.startBar * tr.Z.spb;
   while (tr.next < seconds - 0.2) { if (o.intensity) M.intensity = o.intensity(tr.next); scheduleTrack(tr, tr.next, tr.next + 0.001); }
   tr.out.gain.setValueAtTime(ZONES[zone].gain, Math.max(0.2, seconds - 2)); tr.out.gain.linearRampToValueAtTime(0, seconds - 0.1);
   for (const [t, name] of o.stings || []) playSting(E, name, t);

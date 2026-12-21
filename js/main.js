@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { audio } from './audio.js';
 import { music } from './music.js';
 import * as env from './env.js';
-import { loadCharacterBase, createCharacter } from './character.js';
+import { loadCharacterBase, createCharacter, setCharacterLodScale } from './character.js';
+import { setCreatureDetail, setCreatureLodScale } from './creatures.js';
 import { buildLevel1 } from './world.js';
 import { createMonster } from './monsters.js';
 import { playIntro } from './cutscene.js';
@@ -11,6 +12,7 @@ import { createMenuScene, createMapCard, createTitle } from './menu.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as scores from './scores.js';
 import * as legend from './legend.js';
+import { collectInstanceCullers } from './lod.js';
 import { COURSES, courseById, createCourseMap, raceCountdown, racePenalty, applyCourseTexts } from './courses.js';
 const cleanName = scores.cleanName;
 
@@ -34,10 +36,15 @@ const QUALITY = [
 ];
 let qLevel = 0;
 try { qLevel = clamp((+localStorage.getItem('snuf_q') || 0) - 1, 0, QUALITY.length - 1); } catch {}
+// perf v34: LOD-afstanden (poppetjes, wezentjes, kleine planten) en wezen-detail schalen mee met het niveau
+const LOD_K = [1.25, 1, 0.8, 0.65], CREATURE_DETAIL = [1, 0.85, 0.7, 0.6];
+let perfLodK = 1;
 function applyQuality() {
   const q = QUALITY[qLevel];
   renderer.setPixelRatio(TESTMODE ? 0.5 : Math.min(devicePixelRatio, q.pr));
   renderer.shadowMap.enabled = !TESTMODE && q.shadows;
+  perfLodK = LOD_K[qLevel] ?? 1;
+  try { setCharacterLodScale(perfLodK); setCreatureLodScale(perfLodK); setCreatureDetail(CREATURE_DETAIL[qLevel] ?? 1); } catch (e) { console.warn(e); }
 }
 applyQuality();
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -3699,6 +3706,10 @@ function treehouseApi(g) {
       $('feeYes').onclick = () => done(true); $('feeNo').onclick = () => done(false);
     }),
     openLegend: async n => { try { n.shop = 'legend'; openShop(n); return true; } catch (e) { console.warn(e); return false; } },
+    // gokautomaten (VIP-club): zelfde bolletjes-portemonnee als de winkels; pay(n) > 0 = inzet, < 0 = uitbetaling
+    wallet: () => wallet(g), pay: n => { g.spent = (g.spent || 0) + n; updateHud(); },
+    pause: on => { if (on) { state = 'shop'; endAllPointers(); clearHint(); } else if (state === 'shop') { state = 'play'; input.jump = input.talk = false; } },
+    get state() { return state; },
   };
 }
 // glaasje/mok voor het drink-scènetje (in de rechterwant)
@@ -3803,6 +3814,78 @@ function updateProgress(force) {
 function cullWorld() {
   const p = game.player.pos;
   for (const cp of game.checkpoints) cp.g.visible = Math.abs(cp.position.z - p.z) < 70;
+  perfCull(game);
+}
+// ---- perf v34: zones + instantie-culling (zie js/lod.js) ----
+// - In de gang/kamers/club van het Feeënboomhuis zijn dorp en bos onzichtbaar (camera.far 75, kleine raampjes): verbergen.
+// - In de zaal is het dorp alleen door de oostramen te zien, het bos door de ramen/voordeur: verbergen als die buiten beeld zijn.
+// - Statische plant-instanties (dorp + bos) alleen tekenen binnen beeld en mist-afstand.
+const _pfFr = new THREE.Frustum(), _pfM = new THREE.Matrix4(), _pfS = new THREE.Sphere(), _pfE = new THREE.Vector3(), _pfA = new THREE.Vector3(), _pfB = new THREE.Vector3(), _pfC = new THREE.Vector3(), _pfN = new THREE.Vector3();
+// openingen in de zaalmuur (treehouse.js): [hoek°, halve breedte, midden-hoogte, halve hoogte, oost(dorp zichtbaar)]
+const TH_OPEN = [[0, 2.2, 2.65, 2.2, 1], [38, 0.65, 2.6, 0.65, 1], [302, 0.65, 2.9, 0.65, 1], [142, 0.65, 2.6, 0.65, 0], [238, 0.65, 2.6, 0.65, 0], [172, 0.55, 3.0, 0.55, 0], [270, 1.3, 1.55, 1.55, 0]];
+const _pfPool = [];   // hergebruikte portaal-vlakken (geen allocaties per frame)
+function portalFor(i, cam, T, deg, hw, cy, hh) {
+  const P = _pfPool[i] || (_pfPool[i] = [0, 1, 2, 3].map(() => new THREE.Plane()));
+  const r = deg * Math.PI / 180, cx = Math.cos(r), cz = Math.sin(r), tx = -cz, tz = cx, R = 11.2;
+  _pfC.set(T.x + cx * R, T.floor + cy, T.z + cz * R); cam.getWorldPosition(_pfE);
+  hw += 0.3; hh += 0.3;
+  const cs = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  for (let k = 0; k < 4; k++) {
+    const a = cs[k], b = cs[(k + 1) & 3];
+    _pfA.set(_pfC.x + tx * hw * a[0], _pfC.y + hh * a[1], _pfC.z + tz * hw * a[0]).sub(_pfE);
+    _pfB.set(_pfC.x + tx * hw * b[0], _pfC.y + hh * b[1], _pfC.z + tz * hw * b[0]).sub(_pfE);
+    _pfN.crossVectors(_pfA, _pfB).normalize();
+    P[k].setFromNormalAndCoplanarPoint(_pfN, _pfE);
+    if (P[k].distanceToPoint(_pfC) < 0) P[k].negate();
+  }
+  return P;
+}
+function perfCull(g) {
+  const P = g.perf || (g.perf = { init: false, vil: null, wld: null, cullers: [], hideV: false, hideW: false, portals: [], portalOn: false, meshes: [], off: new Set() });
+  if (!P.init) {
+    P.init = true;
+    P.vil = g.scene.children.find(o => o.name === 'Zwammendorp') || null;
+    P.wld = g.scene.children.find(o => o.name === 'Fluisterwoud') || null;
+    // kleine planten (varens, bloemen, struiken, steentjes, mini-zwammen) krimpen weg tussen ~34 en 50 m (× kwaliteit; hoog 42–62 m); grote zwammen/bomen niet
+    try { P.cullers = collectInstanceCullers([P.vil, P.wld], { fadeFor: (o, r) => (/mush[0-9]|tree/.test(o.name) || r > 2.4 ? null : [34, 50]) }); } catch (e) { console.warn('instCull', e); P.cullers = []; }
+  }
+  let hideV = false, hideW = false, portal = false;
+  const th = g.th, a = th && !th.busy ? th.area : null;
+  if (a && a !== 'hall' && a !== 'porch' && a !== 'balcony') hideV = hideW = true;
+  else if (a === 'hall' && th.debug?.TREE) {
+    // zaal: buiten is alleen door de ramen/voordeur te zien → portaal-culling (per raam een smalle kijk-piramide)
+    const T = th.debug.TREE, cam = g.camera; cam.updateMatrixWorld();
+    _pfM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); _pfFr.setFromProjectionMatrix(_pfM);
+    let east = false, n = 0;
+    P.portals.length = 0;
+    for (const [deg, hw, cy, hh, e] of TH_OPEN) {
+      const r = deg * Math.PI / 180; _pfS.center.set(T.x + Math.cos(r) * 11.2, T.floor + cy, T.z + Math.sin(r) * 11.2); _pfS.radius = Math.max(hw, hh) + 0.6;
+      if (!_pfFr.intersectsSphere(_pfS)) continue;
+      if (e) east = true;
+      P.portals.push(portalFor(n++, cam, T, deg, hw, cy, hh));
+    }
+    hideV = !east; hideW = !n; portal = n > 0;
+  }
+  if (P.vil && hideV !== P.hideV) { P.hideV = hideV; P.vil.visible = !hideV; }
+  if (P.wld && hideW !== P.hideW) { P.hideW = hideW; P.wld.visible = !hideW; }
+  // losse meshes van dorp/bos buiten alle portalen: via layers uitzetten (botst niet met de eigen visible-LOD van world.js)
+  if (portal) {
+    if (!P.meshes.length) for (const r of [P.vil, P.wld]) r?.traverse(o => { if ((o.isMesh || o.isPoints) && !o.isInstancedMesh && o.frustumCulled && o.geometry) P.meshes.push(o); });
+    for (const o of P.meshes) {
+      if (!o.visible) continue;
+      const bs = o.geometry.boundingSphere || (o.geometry.computeBoundingSphere(), o.geometry.boundingSphere);
+      _pfS.copy(bs).applyMatrix4(o.matrixWorld);
+      let ok = false;
+      for (let q = 0; q < P.portals.length && !ok; q++) { const ps = P.portals[q]; ok = true; for (let k = 0; k < 4; k++) if (ps[k].distanceToPoint(_pfS.center) < -_pfS.radius) { ok = false; break; } }
+      if (ok === P.off.has(o)) { if (ok) { P.off.delete(o); o.layers.set(0); } else { P.off.add(o); o.layers.set(31); } }
+    }
+  } else if (P.off.size) { for (const o of P.off) o.layers.set(0); P.off.clear(); }
+  if (P.cullers.length) {
+    const fog = g.scene.fog, fd = fog && fog.density ? 2.05 / fog.density : 1e9, md = Math.min(g.camera.far, fd);
+    const fk = (fog && fog.density ? clamp(0.014 / fog.density, 1, 1.6) : 1) * perfLodK;   // dunnere mist (boomhuis) → verder
+    const force = portal !== P.portalOn; P.portalOn = portal;   // portalen volgen de camera: de culler herberekent al bij camerabeweging
+    for (const c of P.cullers) if (c.im.parent?.visible !== false) c.update(g.camera, md, force, fk, portal ? P.portals : null);
+  }
 }
 
 const projV = new THREE.Vector3();
@@ -3889,7 +3972,10 @@ function tick(dt) {
     const ts = updateTimeScale(g, dt), wdt = dt * ts, slow = clamp((1 - ts) / 0.55, 0, 1), pdt = dt * Math.max(0.45, lerp(1, [1, 0.75, 0.6, 0.5][Math.min(3, g.slowN || 0)] ?? 0.45, Math.min(1, slow)));
     tW += wdt;
     try { g.level.update?.(wdt, tW, state === 'intro' || !g.player ? g.camera.position : g.player.pos); } catch (e) { console.warn('level.update', e); }
-    try { g.village?.update?.(wdt, tW, state === 'intro' || !g.player ? g.camera.position : g.player.pos); } catch (e) { console.warn('village.update', e); }
+    // perf v34: dorp verborgen (binnen in het boomhuis) → dorpsleven op ~8 Hz bijwerken met opgespaarde tijd
+    const vDt = g.perf?.hideV ? (g.perf.vAcc = (g.perf.vAcc || 0) + wdt) : wdt;
+    if (!g.perf?.hideV || vDt > 0.12) { if (g.perf) g.perf.vAcc = 0;
+    try { g.village?.update?.(vDt, tW, state === 'intro' || !g.player ? g.camera.position : g.player.pos); } catch (e) { console.warn('village.update', e); } }
     try { g.sky?.update?.(wdt, tW); } catch {}
     g.sparkles?.update?.(wdt); g.drops?.update?.(wdt);
     if (state === 'play' || state === 'win' || state === 'over') {
@@ -4040,6 +4126,8 @@ addEventListener('pointerdown', () => audio.start(), { once: true });
 // Handig voor testen
 window.__snuf = { get game() { return game; }, get course() { return course?.id; }, restartRace: () => restartRace(), step: (dt = 1 / 30, n = 1) => { for (let i = 0; i < n; i++) tick(dt); }, bag, useItem: k => useItem(k), openBag: () => openBag(), setMode: m => setMode(m), get mode() { return MODE; }, get state() { return state; }, input, cam, startLevel, enterMenu, renderer, get view() { return view; }, loseHeart: (d, f) => loseHeart(d, f),
   hijs: () => { if (game?.blow && canHijs(game)) { game.blow.visits++; startHijs(game); return true; } return false; },
-  manual: on => { manualTick = !!on; }, tick: (dt = 1 / 30, n = 1) => { for (let i = 0; i < n; i++) tick(dt); renderFrame(); },
+  manual: on => { manualTick = !!on; },
+  // perf-tests: kwaliteitsniveau zetten (o.shadows forceert schaduwen ook in ?test)
+  quality: (l, o = {}) => { qLevel = clamp(l | 0, 0, QUALITY.length - 1); applyQuality(); if (o.shadows != null) renderer.shadowMap.enabled = !!o.shadows; game?.scene.traverse(x => { if (x.material) for (const m of [].concat(x.material)) m.needsUpdate = true; }); resize(); return { q: qLevel, shadows: renderer.shadowMap.enabled, pr: renderer.getPixelRatio() }; }, tick: (dt = 1 / 30, n = 1) => { for (let i = 0; i < n; i++) tick(dt); renderFrame(); },
   get nose() { return noseBase; }, get uses() { return usesTotal; },
   snap: () => { const y = cam.yaw, pi = cam.pitch; snapCamera(); cam.yaw = y; cam.pitch = pi; placeCamera(1, true); } };

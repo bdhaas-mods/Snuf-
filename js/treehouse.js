@@ -12,6 +12,7 @@
 // opgebouwd als Snuf er voor het eerst heen gaat en is alleen zichtbaar/geanimeerd als hij in de buurt is.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildVip } from './treehouse_vip.js';   // VIP-inrichting van de club (18+ / kinderversie)
 
 const TAU = Math.PI * 2;
 export const TREE = { x: -115, z: 30, floor: 42 };
@@ -930,7 +931,7 @@ export function buildTreehouse(scene, env, opts = {}) {
   let MUS = null, unBeat = null;
   import('./music.js').then(m => {
     MUS = m.music || m.default || null; if (st.disposed) { MUS = null; return; }
-    try { unBeat = MUS?.onBeat?.((b, bar, zone) => { if (zone === 'boomhuis' || zone === 'kikkerclub') { st.beatAt = st.t; st.beatN = b; st.beatZone = zone; st.beatBpm = MUS.bpm; } }); } catch { /* */ }
+    try { unBeat = MUS?.onBeat?.((b, bar, zone) => { if (zone === 'boomhuis' || zone === 'kikkerclub' || zone === 'techno') { st.beatAt = st.t; st.beatN = b; st.beatZone = zone; st.beatBpm = MUS.bpm; } }); } catch { /* */ }
   }).catch(() => {});
 
   // ---------------- praatbare wezens ----------------
@@ -954,6 +955,7 @@ export function buildTreehouse(scene, env, opts = {}) {
   }
   function setup(a) {
     api = a; const g = api.game;
+    if (inside && !inside.colPushed) { for (const c of inside.colliders) g.level.colliders.push(c); inside.colPushed = true; }   // binnenkant al gebouwd vóór setup
     // Pluis in het dorp
     const spot = freeSpot(g); st.villageSpot = spot;
     const pl = talker(mkFairy({ color: 0xff9ad0, hair: 0xffe070, wing: 0x9ae8ff, mats: shared }), 1.35, 2.15);
@@ -997,10 +999,10 @@ export function buildTreehouse(scene, env, opts = {}) {
   function ensureInside() {
     if (st.built) return inside;
     st.built = true;
-    try { inside = buildInside({ kids, shared, createCharacter: opts.createCharacter, makeProp: opts.makeProp, X, glowTex: null }); }
+    try { inside = buildInside({ kids, shared, createCharacter: opts.createCharacter, makeProp: opts.makeProp, X, glowTex: null, getApi: () => api }); }
     catch (e) { console.warn('boomhuis binnenkant', e); inside = null; return null; }
     root.add(inside.grp); twinkles.push(...inside.twinkles);
-    if (api?.game?.level) for (const c of inside.colliders) api.game.level.colliders.push(c);
+    if (api?.game?.level) { for (const c of inside.colliders) api.game.level.colliders.push(c); inside.colPushed = true; }
     return inside;
   }
 
@@ -1189,12 +1191,22 @@ export function buildTreehouse(scene, env, opts = {}) {
     const dens = fog?.density ?? 0.014, sc = (api.renderer ? api.renderer.getDrawingBufferSize(_s).y : 390) / (2 * Math.tan((g.camera.fov || 60) * Math.PI / 360));
     for (const T of twinkles) { const u = T.material.uniforms; u.uT.value = t; u.uFogD.value = dens; u.uScale.value = sc; }
     // muziek per zone
-    const zone = area === 'club' ? 'kikkerclub' : area ? 'boomhuis' : null;
+    // gang + Groene Kamer: techno; in de gang dof door de muur (luider + nóg doffer richting de kikkerdeur), in de open deur half
+    const zone = area === 'club' || area === 'corridor' ? 'techno' : area ? 'boomhuis' : null;
     if (MUS && zone !== st.music) {
       try { if (zone) MUS.play(zone, { fade: 1.6, kids }); else if (MUS.zone === st.music) MUS.stop({ fade: 2 }); } catch { /* */ }
       st.music = zone;
     }
-    if (MUS) { const gz = st.music && (area === 'porch' || area === 'balcony') ? 0.5 : 1; if (gz !== (st.musGain ?? 1)) { st.musGain = gz; try { MUS.setZoneGain?.(gz); } catch { /* */ } } }
+    if (MUS) {
+      let gz = st.music && (area === 'porch' || area === 'balcony') ? 0.5 : 1, mf = 0;
+      if (area === 'corridor') {
+        const k = Math.min(1, Math.max(0, (lp.z - 11) / 21));
+        if (st.guardOpen && lp.z > 29) { const o = Math.min(1, (lp.z - 29) / 4.3); mf = 0.9 * (1 - o); gz = 0.8 + 0.2 * o; }
+        else { mf = 0.75 + 0.15 * k; gz = 0.4 + 0.6 * k * k; }
+      }
+      if (Math.abs(gz - (st.musGain ?? 1)) > 0.01) { st.musGain = gz; try { MUS.setZoneGain?.(gz); } catch { /* */ } }
+      if (Math.abs(mf - (st.muffle ?? 0)) > 0.005) { st.muffle = mf; try { MUS.setMuffle?.(mf); } catch { /* */ } }
+    }
     // scène
     if (st.scene) {
       try { st.scene.update(dt); } catch (e) { console.warn('boomhuis-scène', e); st.scene.done = true; }
@@ -1220,7 +1232,7 @@ export function buildTreehouse(scene, env, opts = {}) {
     st.scene = null;
     st.disposed = true;
     try { if (st.short && api?.game?.camera) { api.game.camera.far = st.far0; api.game.camera.updateProjectionMatrix(); } } catch { /* */ }
-    try { unBeat?.(); if (MUS && st.music && MUS.zone === st.music) MUS.stop({ fade: 0.5 }); if (st.musGain && st.musGain !== 1) MUS?.setZoneGain?.(1); } catch { /* */ }
+    try { unBeat?.(); if (MUS && st.music && MUS.zone === st.music) MUS.stop({ fade: 0.5 }); if (st.musGain && st.musGain !== 1) MUS?.setZoneGain?.(1); if (st.muffle) MUS?.setMuffle?.(0); } catch { /* */ }
     const q = document.getElementById('feeQ'); if (q) q.hidden = true;
     try { inside?.dispose?.(); } catch {}
     for (const k in npcs) try { npcs[k].ch.cr?.dispose?.(); } catch {}
@@ -1282,7 +1294,7 @@ function atlasMesh(quads, tex, cols, rows, mat) {
 }
 function wallM(r, deg, y, inset = 0.02) { const a = deg * Math.PI / 180; return M(Math.cos(a) * (r - inset), y, Math.sin(a) * (r - inset), 0, -Math.PI / 2 - a, 0); }   // vlak tegen de binnenkant van de zaalmuur
 
-function buildInside({ kids, shared, createCharacter, X }) {
+function buildInside({ kids, shared, createCharacter, X, getApi }) {
   const grp = new THREE.Group(); grp.name = 'boomhuis-binnen';
   const G = { hall: new THREE.Group(), wing: new THREE.Group(), club: new THREE.Group() };
   for (const k in G) { G[k].name = 'bh-' + k; grp.add(G[k]); }
@@ -1733,7 +1745,7 @@ function buildInside({ kids, shared, createCharacter, X }) {
     for (let i = 0; i < 9; i++) cb.add(sph(0.03, 6, 4), 0xc8a040, M(-0.4 + (i % 3) * 0.4, 0.6 + ((i / 3) | 0) * 0.4, 44.87));
     colBox(0, 44.6, 1.2, 1.0, 1.0);
     // achterwand: kast met gloeiende flessen + portret + neonbord
-    shelfUnit(cb, -4.5, 45.75, Math.PI, 3.0, 2.2, 0.35, 3, false, kids ? [0xff6ad5, 0x6ad8ff, 0xffd84a, 0xb07aff] : [0x2aff6a, 0xffb030, 0x8aff3a, 0xff5a3a], cg);
+    shelfUnit(cb, -2.45, 45.75, Math.PI, 1.3, 2.2, 0.35, 3, false, kids ? [0xff6ad5, 0x6ad8ff, 0xffd84a, 0xb07aff] : [0x2aff6a, 0xffb030, 0x8aff3a, 0xff5a3a], cg);
     shelfUnit(cb, 4.5, 45.75, Math.PI, 3.0, 2.2, 0.35, 3, false, kids ? [0xff6ad5, 0x6ad8ff, 0xffd84a, 0xb07aff] : [0x2aff6a, 0xffb030, 0x8aff3a, 0xff5a3a], cg);
     const kn = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 0.86), new THREE.MeshBasicMaterial({ map: neonTex(kids ? 'De Toverkamer' : 'De Groene Kamer', kids ? '#e070ff' : '#3aff7a'), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     kn.position.set(0, 3.7, 45.93); kn.rotation.y = Math.PI; G.club.add(kn);
@@ -1760,17 +1772,8 @@ function buildInside({ kids, shared, createCharacter, X }) {
       const fr = mkFrog(i === 2 ? 'suit' : 'guest', { mats: shared, color: col, kids, seed: 11 + i * 13, act: 'sit', talkAct: i % 2 ? 'laugh' : 'talk' }); fr.root.position.set(x, fr.isCR ? 0.34 : 0.36, z); fr.root.rotation.y = ry; if (!fr.isCR) fr.root.scale.setScalar(0.8); G.club.add(fr.root);
       const ph = i * 1.7; actors.push({ area: 'club', update: (dt, t, bt) => { const sip = sst(0.7, 1, Math.sin(t * 0.4 + ph)); fr.update(dt, t, { talking: Math.sin(t * 0.55 + ph) > 0.5, beat: bt.k * 0.3, arms: !!fr.arms, act: 'lounge' }); if (fr.arms) { fr.arms[0].rotation.set(-0.15, 0, -0.3); fr.arms[1].rotation.set(-0.3 - sip * 1.6, 0, 0.3 + sip * 0.2); } } });
     });
-    // biljarttafel met kikkers
-    { const px = -5.3, pz = 43.4; cb.add(new THREE.BoxGeometry(2.4, 0.12, 1.3), 0x3a1a0a, M(px, 0.8, pz)); cb.add(new THREE.BoxGeometry(2.2, 0.02, 1.1), kids ? 0x7a3ab0 : 0x1a6a3a, M(px, 0.87, pz)); for (const [dx, dz] of [[-1.05, -0.5], [1.05, -0.5], [-1.05, 0.5], [1.05, 0.5]]) cb.add(cyl(0.08, 0.06, 0.75, 6), 0x3a1a0a, M(px + dx, 0.37, pz + dz));
-      for (let i = 0; i < 7; i++) cb.add(sph(0.04, 8, 6), [0xffffff, 0xff4a4a, 0xffd84a, 0x4a6aff, 0x111111, 0xff8a2a, 0x8a4aff][i], M(px - 0.4 + (i % 4) * 0.25, 0.92, pz - 0.2 + ((i / 4) | 0) * 0.3));
-      cg.add(new THREE.CylinderGeometry(0.1, 0.4, 0.25, 14, 1, true), kids ? 0xff8ad8 : 0x9affb0, M(px, 2.3, pz)); cb.add(cyl(0.01, 0.01, K_H(2.4), 3), 0x222222, M(px, 3.65, pz)); ct.push({ x: px, y: 2.25, z: pz, c: 0xffe8b0, s: 1.4, tw: 0.05 });
-      colBox(px, pz, 2.45, 1.35, 0.9);
-      const pf = mkFrog('player', { mats: shared, color: 0x5aba4a, act: 'think' }); pf.root.position.set(px + 1.6, 0, pz + 0.2); pf.root.rotation.y = -Math.PI / 2; G.club.add(pf.root);
-      const cue = new THREE.Mesh(cyl(0.015, 0.025, 1.4, 6), new THREE.MeshStandardMaterial({ color: 0xd8b070, emissive: 0x201008 })); G.club.add(cue);
-      actors.push({ area: 'club', update: (dt, t) => { pf.update(dt, t, { lean: 0.35, talking: false, arms: !!pf.arms }); if (pf.arms) { pf.arms[0].rotation.set(-1.3, 0, -0.2); pf.arms[1].rotation.set(-1.1 + Math.sin(t * 2) * 0.15, 0, 0.2); } const k = Math.max(0, Math.sin(t * 2)); cue.position.set(px + 1.1 - k * 0.15, 0.98, pz + 0.18); cue.rotation.set(0, 0, Math.PI / 2 - 0.12); } });
-      colCyl(px + 1.6, pz + 0.2, 0.45, 1.2); }
-    // kaarttafel met wezentjes (creatures.js)
-    if (CR?.makeCardTable) { try { const ctb = CR.makeCardTable({ players: 4, seed: 5, kinds: ['frog', 'beetle', 'frog', 'moth'] }); ctb.root.position.set(4.4, 0, 42.0); G.club.add(ctb.root); colCyl(4.4, 42.0, 1.25, 0.9); disposers.push(() => ctb.dispose?.());
+    // kaarttafel met wezentjes (creatures.js) — kinderversie: kwartet; 18+ krijgt de pokertafel uit treehouse_vip.js
+    if (kids && CR?.makeCardTable) { try { const ctb = CR.makeCardTable({ players: 4, seed: 5, kinds: ['frog', 'beetle', 'frog', 'moth'] }); ctb.root.position.set(4.4, 0, 42.0); G.club.add(ctb.root); colCyl(4.4, 42.0, 1.25, 0.9); disposers.push(() => ctb.dispose?.());
       actors.push({ area: 'club', update: (dt, t, bt) => ctb.update(dt, t, { beatPhase: bt.ph, bpm: bt.bpm }) }); } catch (e) { console.warn('kaarttafel', e); } }
     // aquarium met gloeiende visjes
     { cb.add(new THREE.BoxGeometry(1.6, 0.9, 0.5), 0x2a1a10, M(6.6, 0.45, 45.5)); const aq = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.8, 0.45), new THREE.MeshBasicMaterial({ color: kids ? 0x6a3ab0 : 0x1a7a8a, transparent: true, opacity: 0.45, depthWrite: false })); aq.position.set(6.6, 1.32, 45.5); G.club.add(aq); colBox(6.6, 45.5, 1.6, 0.55, 1.8);
@@ -1786,6 +1789,9 @@ function buildInside({ kids, shared, createCharacter, X }) {
     for (let i = 0; i < 9; i++) { const g = new THREE.PlaneGeometry(4 + R() * 3, 1.4 + R()); hzG.add(g, kids ? 0xc080ff : 0x50ff90, M(-6 + R() * 12, 2.6 + R() * 1.8, 35 + R() * 10, 0, R() * 3, 0)); }
     const hzGeo = hzG.build(); const uv = new Float32Array(hzGeo.attributes.position.count * 2); for (let i = 0; i < uv.length / 2; i++) { const v = i % 6; uv.set([[0, 1], [0, 0], [1, 1], [0, 0], [1, 0], [1, 1]][v], i * 2); } hzGeo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     const haze = new THREE.Mesh(hzGeo, new THREE.MeshBasicMaterial({ map: hz, vertexColors: true, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); haze.renderOrder = 4; G.club.add(haze);
+    // VIP: podium, paaldans/goochelaar, pokertafel/kwartet, DJ, discobal, ober… (js/treehouse_vip.js)
+    try { buildVip({ getApi, kids, CR, wrapC, G: G.club, cb, cg, ct, actors, disposers, colBox, colCyl, colliders, cboxL, M, cyl, sph, glowMat, makeTwinkles, twinkles, neonTex, cvs, R, sst, clamp, lerp, TX, F, TZ }); }
+    catch (e) { console.warn('vip-club', e); }
     actors.push({ area: 'club', update: (dt, t) => { haze.position.x = Math.sin(t * 0.07) * 0.8; haze.position.z = Math.cos(t * 0.05) * 0.5; haze.material.opacity = 0.13 + 0.04 * Math.sin(t * 0.3); kn.material.opacity = Math.sin(t * 17) > 0.97 ? 0.5 : 1; } });
   }
 
@@ -1824,7 +1830,7 @@ function buildInside({ kids, shared, createCharacter, X }) {
       club: inClubZone || (area === 'balcony') };
     for (const k in G) if (G[k].visible !== !!vis[k]) G[k].visible = !!vis[k];
     // maat van de band (112 bpm), of uit music.js als die een beat-fase geeft
-    const want = area === 'club' ? (kids ? 86 : 76) : 112;
+    const want = area === 'club' ? (kids ? 126 : 128) : 112;
     if (st.beatAt != null && st.beatZone && st.t - st.beatAt < 2.5) { beat.bpm = st.beatBpm || want; const bp = (st.t - st.beatAt) * beat.bpm / 60; beat.ph = bp % 1; beat.n = st.beatN + Math.floor(bp); }
     else { beat.bpm = want; const bp = t * want / 60; beat.ph = bp % 1; beat.n = Math.floor(bp); }
     beat.odd = (beat.n & 1) === 1; beat.k = Math.pow(1 - beat.ph, 3);
