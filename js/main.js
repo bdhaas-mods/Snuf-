@@ -1,6 +1,7 @@
 // Snuf en de Reuzenvogel — hoofdprogramma: renderer, schermen, speler, camera, HUD.
 import * as THREE from 'three';
 import { audio } from './audio.js';
+import { music } from './music.js';
 import * as env from './env.js';
 import { loadCharacterBase, createCharacter } from './character.js';
 import { buildLevel1 } from './world.js';
@@ -9,6 +10,8 @@ import { playIntro } from './cutscene.js';
 import { createMenuScene, createMapCard, createTitle } from './menu.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as scores from './scores.js';
+import * as legend from './legend.js';
+import { COURSES, courseById, createCourseMap, raceCountdown, racePenalty, applyCourseTexts } from './courses.js';
 const cleanName = scores.cleanName;
 
 const $ = id => document.getElementById(id);
@@ -86,6 +89,18 @@ const TXT = {
     dealer: 'Pillen-Pim', dealerLines: ['Ewa mattie! Alles rustig? Kom effe hier, niet zo lauw doen.', 'Ik heb die pillen hier, kaulo sterk, wollah. Zie je geen scotoe in de buurt? Nee? Oké.', 'Twee bolletjes per stuk, broer. Geen gezeik, geen tori\'s.'],
     shopBroke: 'Ben je skeer? Ga eerst doekoe halen, bro. Bolletjes zoeken in het bos!', shopAsk: 'Zeg het maar, wat wil je? Gaat in je tas.',
     shopBought: 'Zit in je tas, mattie. Neem \'m wanneer je wil.', shopClose: 'Oké, geen stress. Je weet me te vinden, sahbi.',
+    // ---- De Zwammenkroeg ----
+    barman: 'Kroeg-Koos', barLines: ['Ewa, welkom in De Zwammenkroeg! Hier drinken we op het leven, de paddenstoelen en jouw neus.', 'Ik heb van alles, mattie: bier, whisky, wodka, bubbels… zelfs groene fee-sap. Twee bolletjes per glas.', 'Zeg het maar, wat mag het zijn?'],
+    barAsk: 'Wat mag het zijn? Gaat in je rugzak, drinken wanneer je wil.', barBroke: 'Geen bolletjes, geen bier, mattie. Zo werkt dat hier.', barBought: 'Proost! Zit in je rugzak.', barClose: 'Tot zo, mattie. Niet te hard van stapel!',
+    drinks: { bier: ['Paddenbier', 'tipsy: zwaaien, zigzaggen, +20% snelheid'], whisky: ['Vuurwhisky', 'vuurspoor bij springen, monsters vluchten'], wodka: ['Mistwodka', 'spookmodus: monsters zien je niet'],
+      bubbel: ['Bubbelwijn', 'zweefsprongen vol belletjes'], absint: ['Groene Absint-fee', 'een feetje + driedubbele sprong'], schnaps: ['Snufschnaps', 'extra neus + pijltjes naar bolletjes'] },
+    drinkSays: { bier: ['Hik! Ik loop… een beetje… schuin?', 'Paddenbier! Smaakt naar bos en vrijheid.', 'Proost, mattie! …tegen wie praat ik eigenlijk?', 'Waarom staat de grond scheef? Hik!'],
+      whisky: ['HAAA! Ik spuw vuur! Pas op, monsters!', 'Mijn keel staat in de fik… en ik vind het heerlijk!', 'Wie durft? Kom maar, ik ben een draak!'],
+      wodka: ['Ik ben… doorzichtig? Hallo? Ziet iemand mij?', 'Spookmodus aan. Boe!', 'De monsters kijken dwars door me heen, haha!'],
+      bubbel: ['Ik zit vol bubbels! Ik zweef bijna!', 'Pop! Pop! Overal bubbeltjes!', 'Zo licht als een zeepbel… met een neus.'],
+      absint: ['Er vliegt een groen feetje naast me! Hoi feetje!', 'Alles is groen. Groen is mooi. Ik ben groen.', 'Drie keer springen? Het feetje zegt ja!'],
+      schnaps: ['Mijn neus! Hij groeit weer! Ik RUIK de bolletjes!', 'Snuf snuf… daar! En daar! Bolletjes!', 'Met deze neus vind ik alles, mattie.'] },
+    drinkKater: ['Ugh… mijn hoofd is een biervat.', 'Nooit meer paddenbier. Echt nooit.', 'Wie heeft er een kroeg in mijn hoofd gebouwd?', 'Hik… au. Zelfs de hik doet pijn.', 'Ik proef nog steeds vuur. En spijt.'],
     pills: { blauw: ['Blauwe Springer', 'super hoog springen'], roze: ['Roze Giechelpil', 'giechelen en sneller rennen'], groen: ['Groene Zweefpil', 'zweven als een veertje'] },
     pillSays: { blauw: 'Mijn laarzen zijn VEREN! Boing boing!', roze: 'Hihihi… waarom is alles zo GRAPPIG?! Hahaha!', groen: 'Ik ben zo licht als een paardenbloempluisje…' },
     katerToast: 'Kleine kater…', katerChip: 'KATER… ', katerCss: 'grayscale(.4) brightness(.85)',
@@ -141,6 +156,14 @@ const TXT = {
     dealer: 'Snoep-Sam', dealerLines: ['Hoi Snuf! Kom maar kijken, ik heb toversnoep!', 'Elk snoepje geeft je een supertruc. Twee bolletjes per stuk.', 'Wil je een toverlolly?'],
     shopBroke: 'Oei, je hebt niet genoeg bolletjes. Zoek er nog een paar in het bos!', shopAsk: 'Kies maar uit! Het gaat in je rugzak.',
     shopBought: 'Zit in je rugzak! Eet hem op wanneer je wil.', shopClose: 'Oké! Tot zo, Snuf!',
+    barman: 'IJs-Koos', barLines: ['Hoi Snuf! Welkom in IJssalon De Zwam!', 'Ik heb limonade, milkshakes en ijsthee met toverkrachten. Twee bolletjes per glas.', 'Wat wil je proberen?'],
+    barAsk: 'Kies maar! Het gaat in je rugzak.', barBroke: 'Oei, niet genoeg bolletjes. Zoek er nog een paar!', barBought: 'Alsjeblieft! Zit in je rugzak.', barClose: 'Doei Snuf, tot zo!',
+    drinks: { bier: ['Prikkel-limonade', 'wiebelen en zigzaggen, +20% snelheid'], whisky: ['Vuur-ijsthee', 'vonkjesspoor bij springen, monsters vluchten'], wodka: ['Spook-smoothie', 'spookje: monsters zien je niet'],
+      bubbel: ['Bubbel-cola', 'zweefsprongen vol belletjes'], absint: ['Fee-frisdrank', 'een feetje + driedubbele sprong'], schnaps: ['Snuf-shake', 'extra neus + pijltjes naar bolletjes'] },
+    drinkSays: { bier: ['Hik! Het prikt in mijn neus!', 'Wiebel wiebel, ik loop een beetje gek!', 'Prikkel-power!'], whisky: ['Hete ijsthee?! Ik spuw vonkjes!', 'Wegwezen monsters, ik ben een draakje!', 'Fjoeh, dat was pittig!'],
+      wodka: ['Boe! Ik ben een spookje!', 'Kun je me nog zien? Hihi!', 'De monsters zien me niet!'], bubbel: ['Ik zit vol bubbels!', 'Pop pop pop!', 'Ik zweef als een zeepbel!'],
+      absint: ['Een feetje! Hoi feetje!', 'Drie keer springen, joepie!', 'Alles is groen en glitterig!'], schnaps: ['Mijn neus wordt nóg groter! Hihi!', 'Ik ruik bolletjes!', 'Snuf snuf, daarheen!'] },
+    drinkKater: ['Pfoe, wat een buikpijntje van al die bubbels.', 'Even een glaasje water…', 'Mijn buik klotst.'],
     pills: { blauw: ['Blauwe Stuiterbal-kauwgom', 'super hoog springen'], roze: ['Roze Giechel-lolly', 'sneller rennen en giechelen'], groen: ['Groene Zweef-zuurtje', 'zweven als een veertje'] },
     pillSays: { blauw: 'Boing boing! Ik stuiter als een bal!', roze: 'Hihihi… waarom is alles zo GRAPPIG?! Hahaha!', groen: 'Ik ben zo licht als een paardenbloempluisje…' },
     katerToast: 'Even een suikerdipje…', katerChip: 'DIPJE… ', katerCss: 'saturate(.85) brightness(.95)',
@@ -245,6 +268,12 @@ const LEVELS = [
   { name: 'Vogelnest-top', unlocked: false },
   { name: 'Sterrenmeer', unlocked: false },
 ];
+// ---- parcours (race) ----
+let course = COURSES[0];                     // het parcours dat nu geladen is / wordt
+const courseId = () => course?.id || 'fluisterwoud';
+// persoonlijk record per parcours + modus (parcours 1 houdt de oude sleutels pb_adult / pb_kids)
+const pbKey = id => 'pb_' + (id && id !== 'fluisterwoud' ? id + '_' : '') + (KIDS() ? 'kids' : 'adult');
+async function courseStats(id) { return { pb: store.get(pbKey(id), 0), top: await scores.top(3, id).catch(() => []) }; }
 
 function enterMenu(showMap) {
   disposeGame();
@@ -254,9 +283,12 @@ function enterMenu(showMap) {
   }
   view = { scene: menu.scene, camera: menu.camera }; resize();
   $('hud').hidden = true; $('ctl').hidden = true; hideSay();
-  audio.setScene('menu');
+  audio.setScene('menu'); music.play('menu', { fade: 2.5 });
   if (!title) title = createTitle(ui, { onStart: () => { audio.start(); audio.sfx('click'); title.hide(); mapCard.show(); state = 'map'; } });
-  if (!mapCard) mapCard = createMapCard(ui, { levels: LEVELS, onPlay: () => { audio.start(); audio.sfx('click'); mapCard.hide(); startLevel(); } });
+  // parcourskaart (courses.js): elk parcours met record + top 3; nieuw parcours = regel in COURSES
+  if (!mapCard) mapCard = createCourseMap(ui, { courses: COURSES, getStats: courseStats,
+    onPlay: id => { audio.start(); audio.sfx('click'); mapCard.hide(); startLevel(id); },
+    onBack: () => { audio.sfx('click'); mapCard.hide(); title.show(); state = 'title'; } });
   if (showMap) { title.hide(); mapCard.show(); state = 'map'; } else { mapCard.hide(); title.show(); state = 'title'; }
   $('fsB').hidden = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
   $('ageB').hidden = false;
@@ -289,7 +321,7 @@ function fallbackMenu() {
 let game = null;
 const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3();
 
-function buildGameScene(villageMod) {
+function buildGameScene(villageMod, buildFn) {
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(0x1a1450, 0.014);
   scene.background = new THREE.Color(0x0c0a2a);
@@ -308,13 +340,13 @@ function buildGameScene(villageMod) {
   scene.add(heroLight);
 
   let level;
-  try { level = buildLevel1(scene, env); }
+  try { level = (buildFn || buildLevel1)(scene, env); }
   catch (e) { console.error('level', e); level = fallbackLevel(scene); }
   if (!level.killY && level.killY !== 0) level.killY = -15;
   // Zwammendorp (js/village.js) erbij: eigen grond binnen contains(), colliders en praatbare dorpelingen samenvoegen
   let village = null;
   if (typeof villageMod?.buildVillage === 'function') {
-    try { village = villageMod.buildVillage(scene, env, { createCharacter }); }
+    try { village = villageMod.buildVillage(scene, env, { createCharacter, kids: KIDS() }); }
     catch (e) { console.error('village', e); village = null; }
   }
   if (village) {
@@ -327,7 +359,7 @@ function buildGameScene(villageMod) {
     level.npcs = (level.npcs || []).concat(village.npcs || []);
     level.interiors = village.interiors || [];
     // dorpsgeluiden → bestaande effecten, alleen als Snuf in de buurt is
-    const VS = { creak: ['whoosh', { }], thud: ['land', {}], pop: ['orb', {}], grow: ['orb', {}], splash: ['splash', {}], meow: ['talk', { pitch: 2.2 }] };
+    const VS = { creak: ['whoosh', { }], thud: ['land', {}], pop: ['orb', {}], grow: ['orb', {}], splash: ['splash', {}], meow: ['talk', { pitch: 2.2 }], clink: ['clink', {}] };
     village.onSound = (name, pos) => {
       const m = VS[name]; if (!m) return;
       const pp = game?.player?.pos; if (pp && pos && pp.distanceTo(pos) > 22) return;
@@ -392,7 +424,7 @@ function makeCheckpoint(scene, cp) {
 // ----- Afstandscullen van NPC's/monsters -----
 // Elk personage is ~40 meshes; ver weg (achter de mist of buiten beeld) tekenen we ze niet en slaan we de
 // animatie over. Schaduw werpen alleen dichtbij. Hysterese voorkomt knipperen op de grens.
-const CULL_FAR = 44, CULL_NEAR = 38, SHADOW_R = 15;
+const CULL_FAR = 60, CULL_NEAR = 54, SHADOW_R = 15;   // verder dan 54–60 m: mist verbergt ze toch (was 38–44: zichtbaar ploppen)
 function makeActor(root, shadows = true) {
   const meshes = [];
   if (shadows) root.traverse(o => { if ((o.isMesh || o.isSkinnedMesh) && o.castShadow) meshes.push(o); });   // alleen wat het model zelf al liet schaduwen
@@ -419,22 +451,28 @@ function makeNpc(scene, data) {
 
 // ----- Start van het level -----
 let starting = false, replayIntro = false;
-async function startLevel() {
+async function startLevel(id) {
   if (starting) return;          // dubbel tikken op "Speel" start niet twee keer
   starting = true;
+  if (typeof id === 'string') course = courseById(id);   // zonder id: hetzelfde parcours opnieuw
   try { await startLevelInner(); } finally { starting = false; }
 }
 async function startLevelInner() {
-  state = 'intro'; $('fsB').hidden = true; $('ageB').hidden = true; $('ageQ').hidden = true;
+  state = 'intro'; music.stop({ fade: 1.5 }); $('fsB').hidden = true; $('ageB').hidden = true; $('ageQ').hidden = true;
   $('sniffB').innerHTML = TX().sniffBtn; $('takeB').innerHTML = TX().takeBtn; $('shopH').textContent = TX().dealer; updateBagBtn();
   try { title?.hide(); mapCard?.hide(); } catch {}
   const lvlT0 = performance.now(); $('load').classList.remove('out');
-  $('load').hidden = false; progress(0.2, 'Fluisterwoud opbouwen…');
+  $('load').hidden = false; progress(0.2, course.name + ' opbouwen…');
+  applyCourseTexts(course); $('restartB').hidden = $('winAgainB').hidden = !course.race;
   // dorp-module is optioneel: ontbreekt hij of gaat er iets mis, dan speelt het level gewoon zonder dorp
-  const villageMod = await import('./village.js').catch(e => { console.warn('village.js niet geladen', e); return null; });
+  const villageMod = course.village ? await import('./village.js').catch(e => { console.warn('village.js niet geladen', e); return null; }) : null;
+  const thMod = villageMod ? await import('./treehouse.js').then(async m => { await m.ready; return m; }).catch(e => { console.warn('treehouse.js niet geladen', e); return null; }) : null;   // Feeënboomhuis
+  const buildFn = course.id === 'fluisterwoud' ? null : await course.load().catch(e => { console.error('parcours niet geladen', e); return null; });
   disposeGame();
-  const g = buildGameScene(villageMod);
+  const g = buildGameScene(villageMod, buildFn);
+  g.course = course;
   game = g;
+  if (g.village && thMod?.buildTreehouse) safe(() => mountTreehouse(g, thMod));
   progress(0.7, 'Wezentjes wakker maken…');
   await new Promise(r => setTimeout(r, 30));
   view = { scene: g.scene, camera: g.camera }; resize();
@@ -456,7 +494,7 @@ async function startLevelInner() {
   await fadeLoad();
 
   // ---- Intro-filmpje: alleen de allereerste keer (of als je 'Intro opnieuw bekijken' kiest) ----
-  const showIntro = !store.get('introSeen', false) || replayIntro; replayIntro = false;
+  const showIntro = !!course.intro && (!store.get('introSeen', false) || replayIntro); replayIntro = false;
   if (showIntro) {
   const introT0 = performance.now(); if (TESTMODE) console.log('intro start');
   audio.setScene('intro');
@@ -480,8 +518,10 @@ async function startLevelInner() {
   safe(() => setupSniff(g));
   safe(() => setupDealer(g));
   safe(() => setupBlowhoek(g));
+  safe(() => setupBar(g));
+  if (g.th) safe(() => g.th.setup(treehouseApi(g)));
   safe(() => setupRun(g));
-  safe(() => setupBoard(g));
+  if (g.village) safe(() => setupBoard(g));
   // monsters.js laat zelf alleen het hoofdmesh schaduw werpen; wij cullen ze wel strenger (40 m i.p.v. 72 m)
   g.monsters = (L.monsterSpawns || []).map(m => safe(() => {
     const mo = createMonster(g.scene, m.type, m.position.clone(), m.patrol);
@@ -497,16 +537,18 @@ async function startLevelInner() {
   audio.setScene('level');
   $('hud').hidden = false; $('ctl').hidden = false;
   updateHud();
-  toast('Het Fluisterwoud');
+  if (!L.race) toast(course.name);
   qWarm = 3;
-  const h1 = setTimeout(() => game === g && hint(isTouch ? 'Linkerduim: lopen · rechts slepen: camera draaien' : 'WASD/pijltjes: lopen · muis slepen: camera · spatie: springen', 5000), 1500);
-  const h2 = setTimeout(() => game === g && hint('Tik in de lucht nóg een keer op SPRING voor een salto! Salto’s verslaan monsters.', 5000), 7500);
+  const h1 = setTimeout(() => game === g && !L.race && hint(isTouch ? 'Linkerduim: lopen · rechts slepen: camera draaien' : 'WASD/pijltjes: lopen · muis slepen: camera · spatie: springen', 5000), 1500);
+  const h2 = setTimeout(() => game === g && !L.race && hint('Tik in de lucht nóg een keer op SPRING voor een salto! Salto’s verslaan monsters.', 5000), 7500);
   g.timers = [h1, h2];
 }
 
 // Alles van het level opruimen (geometrie, materialen, texturen, DOM-labels), zodat terug naar de kaart
 // en opnieuw starten geen geheugen lekt.
 function disposeGame() {
+  audio.setTavern?.(0);
+  safe(() => legend.disposeLegend());
   document.body.classList.remove('running'); $('boardP').hidden = true; $('nameP').hidden = true; $('boardB').hidden = true; $('winRun').hidden = true;
   post.amt = 0; fxFilter = ''; fxChip = ''; fxAudio = ''; recentUses.length = 0;
   if (game?.self) endSelf(game, false);
@@ -526,6 +568,7 @@ function disposeGame() {
   try { g.player?.ch.dispose?.(); } catch {}
   try { g.level?.dispose?.(); } catch {}
   try { g.village?.dispose?.(); } catch {}
+  try { g.th?.dispose?.(); } catch {}
   const mats = new Set(), texs = new Set(), geos = new Set();
   g.scene.traverse(o => {
     if (o.geometry) geos.add(o.geometry);
@@ -706,7 +749,7 @@ function buildCamIndex(scene, L) {
   scene.updateMatrixWorld(true);
   const meshes = [];
   scene.traverse(o => {
-    if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh) return;
+    if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.userData.noCam) return;
     const m = o.material; if (!m || Array.isArray(m) || m.transparent || m.depthWrite === false || m.wireframe) return;
     const g = o.geometry, pos = g?.attributes?.position; if (!pos || pos.itemSize !== 3) return;
     const n = (g.index ? g.index.count : pos.count) / 3;
@@ -917,20 +960,22 @@ function ceiling(L, p) {
 }
 
 // ---------- Speler-update ----------
+// parcours-hook (bv. Hemeltoren: windzuilen, turbo via p.speedMul, sporenballen, valgrens)
+const hookApi = { sfx: (n, o) => audio.sfx(n, o), get sparkles() { return game?.sparkles; } };
 function updatePlayer(dt) {
   const g = game, p = g.player, L = g.level;
-  const talking = (g.sniff && g.sniff.anim >= 0) || (g.blow && g.blow.anim >= 0) || (g.self && g.self.anim >= 0) || !!p.talkingTo;
+  const talking = (g.sniff && g.sniff.anim >= 0) || (g.blow && g.blow.anim >= 0) || (g.self && g.self.anim >= 0) || !!p.talkingTo || !!g.lgBusy || !!g.th?.busy;
   // invoer → wereldrichting t.o.v. camera
   let ix = input.x + ((keys.KeyD || keys.ArrowRight) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft) ? 1 : 0);
   let iz = input.z + ((keys.KeyS || keys.ArrowDown) ? 1 : 0) - ((keys.KeyW || keys.ArrowUp) ? 1 : 0);
   if (keys.KeyQ) cam.yaw += dt * 2;
   let il = Math.hypot(ix, iz); if (il > 1) { ix /= il; iz /= il; il = 1; }
-  if (talking || !p.alive || state !== 'play') { ix = iz = 0; il = 0; }
+  if (talking || !p.alive || state !== 'play' || g.run?.cd > 0) { ix = iz = 0; il = 0; }
   // hoeveel "vooruit" de stick staat (voor de meedraaiende camera; zijwaarts/achteruit = niet meedraaien)
   p.fwd = il > 0.2 ? clamp(-iz / il, 0, 1) * il : 0;
   const fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw), rx = Math.cos(cam.yaw), rz = -Math.sin(cam.yaw);
   const mx = rx * ix + fx * -iz, mz = rz * ix + fz * -iz;
-  const sp = P.speed * (p.inWater ? 0.8 : 1) * effSpeed(g);
+  const sp = P.speed * (p.inWater ? 0.8 : 1) * effSpeed(g) * (p.speedMul || 1);
   const acc = p.grounded ? P.accelG : P.accelA;
   const k = 1 - Math.exp(-acc * dt / 6);
   if (p.knock > 0) p.knock -= dt;
@@ -939,18 +984,19 @@ function updatePlayer(dt) {
 
   // springen: coyote-tijd + buffer; tweede sprong = salto
   p.coyote = p.grounded ? 0.12 : p.coyote - dt;
-  if (input.jump && !talking && state === 'play') p.jumpBuf = 0.15;
+  if (input.jump && !talking && state === 'play' && !(g.run?.cd > 0)) p.jumpBuf = 0.15;
   input.jump = false;
   p.jumpBuf -= dt;
   if (p.jumpBuf > 0) {
     if (p.coyote > 0) { p.vel.y = P.jumpV * effJump(g); p.grounded = false; p.coyote = 0; p.jumps = 1; p.jumpBuf = 0; audio.sfx('jump'); g.sparkles?.burst?.(tmpV.set(p.pos.x, p.pos.y + 0.1, p.pos.z), 8, [0xffd84a, 0xffffff]); }
-    else if (p.jumps < 2 && p.flip < 0) { p.vel.y = P.flipV; p.jumps = 2; p.flip = 0; p.jumpBuf = 0; audio.sfx('flip'); g.sparkles?.burst?.(tmpV.set(p.pos.x, p.pos.y + 0.6, p.pos.z), 22, [0xc9a8ff, 0xff6ad5, 0x5fd8ff]); }
+    else if (p.jumps < 2 + doseCount(g, 'pill', 'absint') && (p.flip < 0 || p.jumps >= 2)) { p.vel.y = P.flipV; p.jumps++; p.flip = 0; p.jumpBuf = 0; audio.sfx('flip'); g.sparkles?.burst?.(tmpV.set(p.pos.x, p.pos.y + 0.6, p.pos.z), 22, [0xc9a8ff, 0xff6ad5, 0x5fd8ff]); }
   }
   if (p.flip >= 0) { p.flip += dt / 0.55; if (p.flip >= 1) p.flip = -1; if (Math.random() < 0.6) g.sparkles?.trail?.(tmpV.set(p.pos.x, p.pos.y + 0.6, p.pos.z)); }
 
   // meebewegen met bewegend platform
   if (p.grounded && p.groundRef?.vel) { p.pos.x += p.groundRef.vel.x * dt; p.pos.z += p.groundRef.vel.z * dt; p.pos.y += Math.max(0, p.groundRef.vel.y * dt); }
 
+  if (L.playerHook) try { L.playerHook(p, dt, hookApi); } catch (e) { console.warn('playerHook', e); }
   // zwaartekracht (sneller vallen voelt strakker)
   const grav = P.gravity * (p.vel.y < 0 ? 1.25 : 1) * effGrav(g);
   p.vel.y -= grav * dt; if (p.vel.y < -30) p.vel.y = -30;
@@ -1019,14 +1065,16 @@ function updatePlayer(dt) {
   p.ch.root.position.copy(p.pos);
   p.ch.root.rotation.y = p.yaw;
   p.ch.root.visible = p.inv > 0 ? Math.sin(performance.now() / 50) > -0.4 : true;
-  const scn = g.sniff && g.sniff.anim >= 0 ? g.sniff : g.blow && g.blow.anim >= 0 ? g.blow : g.self && g.self.anim >= 0 ? g.self : null;
+  const scn = g.sniff && g.sniff.anim >= 0 ? g.sniff : g.blow && g.blow.anim >= 0 ? g.blow : g.self && g.self.anim >= 0 ? g.self : (g.th?.scn || null);
   if (scn && scn.rootPos) { p.ch.root.position.copy(scn.rootPos); p.ch.root.rotation.y = scn.curYaw; }   // scène: wortel van vorig frame (wereld-doelen voor de wanten)
-  p.ch.update(dt, { speed: scn ? scn.walk : hs, grounded: scn ? true : p.grounded, vy: p.vel.y, flip: p.flip, talking: talking && p.talkingTo?.snufSpeaks, hurt: p.hurt, wave: false, carried: false, celebrate: state === 'win', pose: scn ? scn.pose : null, noseLean: (noseBase - 1) / 2 });
+  p.ch.update(dt, { speed: scn ? scn.walk : hs, grounded: scn ? true : p.grounded || !!g.lgCeil, vy: p.vel.y, flip: p.flip, talking: talking && p.talkingTo?.snufSpeaks, hurt: p.hurt, wave: false, carried: false, celebrate: state === 'win', pose: scn ? scn.pose : null, noseLean: (noseBase - 1) / 2 });
 }
 
 function loseHeart(dir, fell) {
   const p = game.player;
   if (!fell && p.inv > 0) return;
+  // race-parcours: vallen kost geen hartje maar strafseconden (terug naar het laatste checkpoint)
+  if (fell && game.level.race) { raceFall(); return; }
   // HIGH (blowhoek): niks doet pijn — in het ravijn vallen zet je wel terug, maar zonder hartje
   if (game.high > 0 || game.blow?.anim >= 0 || game.self?.anim >= 0) {
     if (fell) { toast(TX().fellHigh); fadeFlash(); respawn(false); }
@@ -1051,13 +1099,14 @@ const monsterCtx = {
     const p = game?.player; if (!p || p.flip >= 0 || state !== 'play') return;
     // valt Snuf net bovenop het monster? dan is het een stomp, geen treffer
     if (p.vel.y < 0 && m.stompable !== false && p.pos.y > m.pos.y + (m.height || 1) * 0.55) return;
+    if (doseCount(game, 'pill', 'whisky') > 0) { killMonster(m, p.pos.x - m.pos.x, p.pos.z - m.pos.z); game.sparkles?.burst?.(tmpV.copy(m.pos).setY(m.pos.y + 0.6), 30, [0xff5a1a, 0xffb030]); toast(KIDS() ? 'Vonkjes! 🔥' : 'VUURSPUWER! 🔥', 900); return; }
     loseHeart(dir || new THREE.Vector3(0, 0, 1));
   },
   sfx: (n, o) => audio.sfx(n, o),
 };
 function updateMonsters(dt, t) {
   const g = game, p = g.player;
-  monsterCtx.playerPos.copy(p.pos); monsterCtx.playerAlive = p.alive && state === 'play' && !p.talkingTo && !(g.blow && g.blow.anim >= 0) && !(g.self && g.self.anim >= 0); monsterCtx.sparkles = g.sparkles;
+  monsterCtx.playerPos.copy(p.pos); monsterCtx.playerAlive = p.alive && state === 'play' && !p.talkingTo && !(g.blow && g.blow.anim >= 0) && !(g.self && g.self.anim >= 0) && !(doseCount(g, 'pill', 'wodka') > 0); monsterCtx.sparkles = g.sparkles;
   for (let i = g.monsters.length - 1; i >= 0; i--) {
     const m = g.monsters[i];
     if (m.actor && m.alive && !cullActor(m.actor, m.pos, p.pos.x, p.pos.z)) continue;   // ver weg: slapen
@@ -1114,7 +1163,7 @@ function updatePickups(dt, t) {
         p.cpIndex = i; p.checkpoint.copy(cp.position);
         // kijkrichting bij terugzetten: richting het volgende stuk route
         const nx = (g.level.debug?.route || []).find(r => r.p.z < cp.position.z - 6)?.p || g.level.goal?.position;
-        p.checkpointYaw = nx ? Math.atan2(nx.x - cp.position.x, nx.z - cp.position.z) : p.yaw;
+        p.checkpointYaw = cp.yaw ?? (nx ? Math.atan2(nx.x - cp.position.x, nx.z - cp.position.z) : p.yaw);
       }
       audio.sfx('checkpoint'); toast('Checkpoint!'); g.sparkles?.burst?.(tmpV.copy(cp.position).setY(cp.position.y + 1.8), 50, [0xffd84a, 0xffffff]);
       updateProgress(true);
@@ -1131,7 +1180,7 @@ function updatePickups(dt, t) {
     if (d < nd) { nd = d; near = n; }
   }
   const tb = $('talkB');
-  const inScene = (g.blow && g.blow.anim >= 0) || (g.self && g.self.anim >= 0);
+  const inScene = (g.blow && g.blow.anim >= 0) || (g.self && g.self.anim >= 0) || !!g.th?.busy;
   tb.hidden = !near || !!p.talkingTo || sniffNear(g) || inScene;
   if (inScene) input.talk = false;   // tijdens de hijs-scène niet gaan kletsen
   // veiligheidsnet: gesprek stopt als Snuf (bijv. door een portaal of val) ver weg is
@@ -1795,10 +1844,13 @@ function candyCart(g, spot) {
 }
 function wallet(g) { return Math.max(0, g.stats.orbs + (g.bonus || 0) - (g.spent || 0)); }
 function openShop(n) {
+  if (n?.shop === 'legend') return legend.openLegendShop(n);
   const g = game, w = wallet(g);
   $('shopW').textContent = 'Je hebt ' + w + ' bolletje' + (w === 1 ? '' : 's') + '.';
   $('shopList').innerHTML = '';
+  const bar = n?.shop === 'bar'; shopOwner = n?.name || TX().dealer; $('shopH').textContent = shopOwner;
   for (const [k, p] of Object.entries(PILLS)) {
+    if (!!p.drink !== bar || p.legend) continue;
     const b = document.createElement('button'); b.className = 'big alt pillB';
     b.innerHTML = '<i style="background:' + p.kleur + '"></i><span></span>';
     b.querySelector('span').textContent = p.naam + ' — ' + p.uitleg + ' (' + PILL_PRICE + ')';
@@ -1806,27 +1858,31 @@ function openShop(n) {
     b.onclick = () => { audio.sfx('click'); buyPill(k); };
     $('shopList').appendChild(b);
   }
-  $('shopMsg').textContent = (w < PILL_PRICE ? TX().shopBroke : TX().shopAsk);
+  $('shopMsg').textContent = bar ? (w < PILL_PRICE ? TX().barBroke : TX().barAsk) : (w < PILL_PRICE ? TX().shopBroke : TX().shopAsk);
+  shopBar = bar;
   $('shop').hidden = false; state = 'shop';
 }
 function closeShop(msg) {
   $('shop').hidden = true; if (state === 'shop') state = 'play';
   input.jump = input.talk = false;
-  if (msg) say(TX().dealer, msg, 2800);
+  if (msg) say(shopOwner || TX().dealer, msg, 2800);
 }
-$('shopClose').onclick = () => { audio.sfx('click'); closeShop(TX().shopClose); };
+let shopOwner = '', shopBar = false;
+$('shopClose').onclick = () => { audio.sfx('click'); closeShop(shopBar ? TX().barClose : TX().shopClose); };
 function buyPill(k) {
   const g = game; if (wallet(g) < PILL_PRICE) return;
-  g.spent += PILL_PRICE; closeShop(TX().shopBought); bagAdd(k);
+  g.spent += PILL_PRICE; closeShop(PILLS[k].drink ? TX().barBought : TX().shopBought); bagAdd(k); if (PILLS[k].drink) audio.sfx('clink');
 }
 function takePill(k) {
   const g = game, p = PILLS[k]; g.pills ||= {};
-  if (g.pills[k] > 0) (g.extra ||= []).push({ kind: 'pill', k, t: PILL_TIME }); else g.pills[k] = PILL_TIME;
+  if (g.pills[k] > 0) (g.extra ||= []).push({ kind: 'pill', k, t: p.time || PILL_TIME }); else g.pills[k] = p.time || PILL_TIME;
   noteUse(g, 'pill');
+  if (p.legend) { legend.onTake(k); toast(p.naam + '!', 1600); return; }
   audio.sfx('orb'); audio.sfx('trip');
   g.sparkles?.burst?.(tmpV.copy(g.player.pos).setY(g.player.pos.y + 1), 60, [parseInt(p.kleur.slice(1), 16), 0xffffff]);
   toast(p.naam + '!', 1600);
-  setTimeout(() => { if (game === g && g.pills?.[k] > 0) say('Snuf', TX().pillSays[k], 3000); }, 900);
+  if (p.drink) setTimeout(() => audio.sfx('hiccup'), 600);
+  setTimeout(() => { if (game === g && g.pills?.[k] > 0) say('Snuf', p.drink ? TX().drinkSays[k][Math.random() * TX().drinkSays[k].length | 0] : TX().pillSays[k], 3000); }, 900);
 }
 // pillen/snoepjes lopen los van elkaar af (stapelen kan); na afloop een kater die zwaarder wordt met elk gebruik + combo
 function updatePill(dt, t) {
@@ -1839,7 +1895,7 @@ function updatePill(dt, t) {
     if (g.pills[k] <= 0 && !promoteDose(g, 'pill', k)) {
       delete g.pills[k];
       const H = heavyness(g);
-      if (startAfter(g, 'kater', Math.min(60, 10 * H), afterK(H))) toast(TX().katerToast, 1400);
+      if (startAfter(g, 'kater', Math.min(60, 10 * H), afterK(H))) { toast(TX().katerToast, 1400); if (PILLS[k].drink) setTimeout(() => { if (game === g && g.kater > 0) say('Snuf', pickT('drinkKater'), 2800); }, 1200); }
     }
   }
   if (g.kater > 0) { g.kater -= dt; if (g.kater <= 0) { g.kater = 0; g.katerK = 0; } }
@@ -2205,11 +2261,20 @@ function setupBlowhoek(g) {
   };
   g.high = 0; g.munch = 0;
 }
+// Lichte 'blowhoek' zonder kring/Bas: alleen rook + HIGH-toestand, zodat de rugzak-joint / reuzen-marshmallow
+// overal werkt (race-parcours, hele bos). Wordt pas gemaakt bij het eerste gebruik.
+function blowLite(g) {
+  if (g.blow) return g.blow;
+  g.blow = { lite: true, C: new THREE.Vector3(1e6, 0, 1e6), smoke: makeSmoke(g.scene, 180), anim: -1, cd: 0, visits: 0, stretch: 0, stretchK: 0, chillT: 0, cssT: '',
+    faces: null, voiceT: 0, faceT: 0, sayT: 0, pulseT: 0, puffT: 0, takeCd: 0 };
+  g.high ??= 0; g.munch ??= 0;
+  return g.blow;
+}
 
 // ---- Bas praat ----
 function hijsBusy(g) { return (g.sniff && g.sniff.anim >= 0) || (g.self && g.self.anim >= 0); }
-function canHijs(g) { const b = g.blow; return !!b && !hijsBusy(g) && b.anim < 0; }
-function canTake(g) { const b = g.blow; return !!b && b.anim < 0 && !(b.takeCd > 0); }
+function canHijs(g) { const b = g.blow; return !!b && !b.lite && !hijsBusy(g) && b.anim < 0; }
+function canTake(g) { const b = g.blow; return !!b && !b.lite && b.anim < 0 && !(b.takeCd > 0); }
 function basLines(g) {
   const b = g.blow, X = TX();
   if (comboLevel(g) > 0 || g.down > 0 || g.kater > 0 || g.munch > 0) return [X.basBusy[0], X.moreBas];
@@ -2565,6 +2630,7 @@ function updateTimeScale(g, dt) {
   const cur = g.timeScale ?? 1;
   let ts = cur + (target - cur) * (1 - Math.exp(-dt * 2.2));
   if (target === 1 && ts > 0.998) ts = 1;
+  if (g.lgTime != null) ts = Math.min(ts, g.lgTime);   // Tijdstopper (legend.js)
   g.timeScale = ts;
   if (ts !== cur || ts < 1) audio.setSlow?.(clamp((1 - ts) / 0.75, 0, 1));
   return ts;
@@ -2758,6 +2824,7 @@ function highCamera(dt, t) {
 }
 function updateBlow(dt, t, wdt = dt, tw = t) {
   const g = game, b = g?.blow; if (!b) return;
+  if (b.lite) { b.smoke.update(wdt, tw, g.camera); updateHigh(dt, t); return; }   // geen kring/Bas
   const p = g.player, d = Math.hypot(p.pos.x - b.C.x, p.pos.z - b.C.z);
   audio.setDub?.(clamp(1 - (d - 3) / 22, 0, 1));
   if (b.anim >= 0) hijsScene(dt, t);
@@ -2793,8 +2860,8 @@ function useBlock(g, k) {
   if (!g || !g.player) return 'Nu even niet';
   if (!(bag[k] > 0)) return 'Op';
   if (g.self?.anim >= 0 || g.sniff?.anim >= 0 || g.blow?.anim >= 0 || g.player.talkingTo) return 'Even wachten…';
-  if (k === 'joint' && !g.blow) return 'Kan hier niet';
-  if (!g.player.grounded || !g.player.alive) return 'Eerst landen';
+  if (g.lgBlock) return g.lgBlock;
+  if (!g.player.alive) return 'Eerst landen';   // in de lucht mag wel: het scènetje wacht tot je geland bent (zie useItem)
   return '';
 }
 function openBag() {
@@ -2810,7 +2877,7 @@ function renderBag() {
     if (!(bag[k] > 0)) continue; any = true;
     const row = document.createElement('div'); row.className = 'bagRow';
     const ic = document.createElement('i'); ic.className = 'bagIc';
-    if (PILLS[k]) ic.style.background = PILLS[k].kleur; else ic.textContent = k === 'joint' ? (KIDS() ? '🍡' : '🌿') : (KIDS() ? '🍬' : '🤍');
+    if (PILLS[k]?.icon) ic.textContent = PILLS[k].icon[KIDS() ? 1 : 0]; else if (PILLS[k]) ic.style.background = PILLS[k].kleur; else ic.textContent = k === 'joint' ? (KIDS() ? '🍡' : '🌿') : (KIDS() ? '🍬' : '🤍');
     const tx = document.createElement('span'); tx.innerHTML = '<b></b><small></small>';
     tx.firstChild.textContent = bagName(k) + '  ×' + bag[k]; tx.lastChild.textContent = bagInfo(k);
     const why = useBlock(g, k), bt = document.createElement('button'); bt.className = 'useB';
@@ -2825,7 +2892,9 @@ $('bagB').onclick = () => openBag();
 $('bagClose').onclick = () => { audio.sfx('click'); closeBag(); };
 function useItem(k) {
   const g = game; if (useBlock(g, k)) return false;
-  bag[k]--; saveBag(); closeBag(); startSelf(g, k); return true;
+  if (k === 'joint') blowLite(g);   // werkt ook zonder blowhoek (race, bos)
+  if (!g.player.grounded) { g.pendingUse = k; closeBag(); toast('Eerst landen…', 900); return true; }   // updateSelf start hem bij de landing
+  g.pendingUse = null; bag[k]--; saveBag(); closeBag(); startSelf(g, k); return true;
 }
 
 // ---- eigen scènetjes bij gebruik ----
@@ -2905,7 +2974,7 @@ function startSelf(g, k) {
     s.puffs = s.puffs || makePuffs(g.scene);
   } else {
     const col = PILLS[k] ? parseInt(PILLS[k].kleur.slice(1), 16) : 0xff5ad8;
-    s.candy = makeCandy(col, kind === 'bonbon'); p.ch.attach('handR', s.candy); s.candy.position.set(0, 0.02, 0.04);
+    s.candy = PILLS[k]?.legend ? legend.makeProp(k) : PILLS[k]?.drink ? makeGlass(PILLS[k]) : makeCandy(col, kind === 'bonbon'); p.ch.attach('handR', s.candy); s.candy.position.set(0, 0.02, 0.04);
   }
 }
 function endSelf(g, done) {
@@ -2977,7 +3046,10 @@ function selfPose(s, T, t, g) {
   return P;
 }
 function updateSelf(dt, t) {
-  const g = game, s = g?.self; if (!s || s.anim < 0) return;
+  const g = game, s = g?.self;
+  // in de lucht gekozen rugzak-item: starten zodra Snuf weer staat
+  if (g?.pendingUse && !(s?.anim >= 0) && state === 'play' && g.player.grounded && g.player.alive) { const k = g.pendingUse; g.pendingUse = null; useItem(k); return; }
+  if (!s || s.anim < 0) return;
   const p = g.player, ch = p.ch, K = KIDS();
   s.anim += dt; let T = s.anim; const ev = s.ev, once = k => (ev[k] ? false : (ev[k] = true));
   p.vel.x = p.vel.z = 0; p.yaw = s.yaw; s.rootPos.copy(p.pos); s.curYaw = s.yaw;
@@ -3152,20 +3224,20 @@ function startAfter(g, type, dur, k) {
 }
 function effSpeed(g) {
   // alle boosts vermenigvuldigen (elke dosis telt), met een plafond zodat het bestuurbaar blijft
-  let m = Math.pow(2.3, doseCount(g, 'trip')) * Math.pow(1.4, doseCount(g, 'pill', 'roze'));
+  let m = Math.pow(2.3, doseCount(g, 'trip')) * Math.pow(1.4, doseCount(g, 'pill', 'roze')) * Math.pow(1.2, doseCount(g, 'pill', 'bier'));
   if (g.high > 0) m *= 0.95;
   if (g.down > 0) m *= KIDS() ? 0.8 : lerp(0.55, 0.38, g.downK || 0);
   if (g.kater > 0) m *= KIDS() ? 0.9 : lerp(0.78, 0.55, g.katerK || 0);
   if (g.munch > 0) m *= lerp(0.8, 0.6, g.munchK || 0);
-  return clamp(m, 0.3, 4);
+  return clamp(m * (g.lgSpeed || 1), 0.3, 4);
 }
 function effJump(g) {
-  let m = Math.pow(1.15, doseCount(g, 'trip')) * Math.pow(1.6, doseCount(g, 'pill', 'blauw'));
+  let m = Math.pow(1.15, doseCount(g, 'trip')) * Math.pow(1.6, doseCount(g, 'pill', 'blauw')) * Math.pow(1.15, doseCount(g, 'pill', 'whisky'));
   if (g.down > 0) m *= 0.8;
   if (g.kater > 0 && !KIDS()) m *= lerp(0.95, 0.8, g.katerK || 0);
-  return clamp(m, 0.5, 2.6);
+  return clamp(m * (g.lgJump || 1), 0.5, 2.6);
 }
-const effGrav = g => Math.max(0.2, Math.pow(0.33, doseCount(g, 'pill', 'groen')));
+const effGrav = g => Math.max(0.2, Math.pow(0.33, doseCount(g, 'pill', 'groen')) * Math.pow(0.55, doseCount(g, 'pill', 'bubbel'))) * (g.lgGrav ?? 1);
 // neus: Snufs setNose wordt omwikkeld zodat elke aanroep meeschaalt met de blijvende neusgroei (+ stuiter bij gebruik)
 let noseMul = 1;
 function wrapNose(ch) {
@@ -3237,7 +3309,7 @@ function updateFx(dt, t) {
   // --- neus: blijvend groter, stuiter bij gebruik, in een paar minuten weer kleiner als je nuchter bent ---
   if (lvl === 0 && !after && noseBase > 1) { noseBase = Math.max(1, noseBase * Math.pow(0.99, dt / 2.5)); g.noseSaveT = (g.noseSaveT || 0) + dt; if (g.noseSaveT > 10) { g.noseSaveT = 0; store.set('nose', noseBase); } }
   g.noseBounce = Math.max(0, (g.noseBounce || 0) - dt * 1.4);
-  const nb = g.noseBounce, newMul = noseBase * (1 + 0.35 * nb * Math.sin((1 - nb) * 14) * nb);
+  const nb = g.noseBounce, newMul = noseBase * (1 + 0.25 * doseCount(g, 'pill', 'schnaps')) * (1 + 0.35 * nb * Math.sin((1 - nb) * 14) * nb);
   if (Math.abs(newMul - noseMul) > 0.001) { noseMul = newMul; if (!(g.trip > 0) && !(g.down > 0) && !scene) p.ch.setNose?.(1, 1, 1, 0); }
   // --- kleurfilter van het canvas (stapelbaar) ---
   let f = '';
@@ -3349,6 +3421,7 @@ function bannerTex(text, bg) {
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 function setupRun(g) {
+  if (g.level.race) { setupRace(g); return; }
   const L = g.level, stems = (L.colliders || []).filter(c => c.tag === 'gatestem');
   const run = g.run = { active: false, ms: 0, portals: false, side: 0, asked: false };
   let C, ax;
@@ -3375,6 +3448,7 @@ function setupRun(g) {
 const sideOf = (run, p) => (p.x - run.S.x) * run.f.x + (p.z - run.S.z) * run.f.z;
 function updateRun(dt) {
   const g = game, run = g?.run; if (!run) return;
+  if (run.race) { updateRace(dt); return; }
   const p = g.player.pos, side = sideOf(run, p), lat = Math.abs((p.x - run.S.x) * run.ax.x + (p.z - run.S.z) * run.ax.z);
   // eerste keer bij de start: naam vragen (als die er nog niet is)
   if (!run.asked && !store.get('runName', '') && side > -7 && side < 1 && lat < run.halfW + 3 && !p.talkingTo && state === 'play') { run.asked = true; openName(); }
@@ -3387,6 +3461,53 @@ function updateRun(dt) {
   run.last = side;
   if (run.active) { run.ms += dt * 1000; const tx = fmtMs(run.ms) + (run.portals ? ' 🌀' : ''); if ($('runT').textContent !== tx) $('runT').textContent = tx; }
 }
+// ---- race-parcours (bv. De Hemeltoren): aftellen 3-2-1-GO, klok vanaf GO, vallen = checkpoint + strafseconden ----
+const RACE_CD = 3.9;   // eerste ~0,9 s niets, dan 3 · 2 · 1 · GO!
+function setupRace(g) {
+  g.run = { race: true, active: false, ms: 0, portals: false, cd: RACE_CD, shown: '', asked: false, pens: 0 };
+  $('runT').textContent = fmtMs(0); document.body.classList.add('running');
+  raceCountdown(null);
+}
+function updateRace(dt) {
+  const g = game, run = g.run, p = g.player;
+  // nog geen naam? eerst vragen (het aftellen wacht zolang het naamvenster open is)
+  if (!run.asked) { run.asked = true; if (!store.get('runName', '')) { openName(); return; } }
+  if (run.cd > 0) {
+    run.cd -= dt;
+    const n = run.cd > 3 ? '' : run.cd > 2 ? '3' : run.cd > 1 ? '2' : run.cd > 0 ? '1' : 'GO!';
+    if (n !== run.shown) {
+      run.shown = n;
+      if (n === 'GO!') { raceCountdown('GO!'); audio.sfx('checkpoint'); fadeFlash('#ffffff', 260); run.active = true; run.ms = 0; }
+      else if (n) { raceCountdown(n); audio.sfx('click'); }
+    }
+    if (p) { p.vel.x = p.vel.z = 0; }
+    if (run.cd > 0) return;
+    run.ms += -run.cd * 1000;   // wat er van deze tik na GO over was
+  } else if (run.active) run.ms += dt * 1000;
+  if (run.active) { const tx = fmtMs(run.ms); if ($('runT').textContent !== tx) $('runT').textContent = tx; }
+}
+function raceFall() {
+  const g = game, run = g.run, pen = (g.level.race.penalty ?? 3);
+  if (run?.active) { run.ms += pen * 1000; run.pens++; racePenalty('+' + pen + ' s'); }
+  toast('Oeps!', 900); fadeFlash(); audio.sfx('hurt'); respawn(false);
+}
+// opnieuw vanaf de start (zonder opnieuw te laden): checkpoints uit, bolletjes terug, opnieuw aftellen
+function restartRace() {
+  const g = game; if (!g?.level?.race) return;
+  const p = g.player, L = g.level;
+  $('win').hidden = true; $('pause').hidden = true; $('over').hidden = true; $('winRun').hidden = true;
+  for (const cp of g.checkpoints) {
+    cp.active = false; cp.gemMat.color.set(0x9a8cff); cp.gemMat.emissive.set(0x5a4cff); cp.gemMat.emissiveIntensity = 0.6;
+    cp.beam.material.color.set(0x8a7cff); cp.beam.material.opacity = 0.08;
+  }
+  for (const o of g.orbs) { o.taken = false; o.g.visible = true; }
+  g.stats = { t: 0, orbs: 0, ko: 0 };
+  p.checkpoint.copy(L.spawn); p.checkpointYaw = L.spawnYaw ?? Math.PI; p.cpIndex = -1; p.hearts = 3; p.speedMul = 1;
+  prog.best = 0; prog.last = -1;
+  respawn(true); snapCamera();
+  setupRace(g); g.run.asked = true;
+  state = 'play'; $('ctl').hidden = false; input.jump = false; updateHud(); updateProgress(true);
+}
 const fmtMs = ms => { const t = Math.max(0, Math.round(ms / 10)), cs = t % 100, s = Math.floor(t / 100) % 60, m = Math.floor(t / 6000); return m + ':' + String(s).padStart(2, '0') + '.' + String(cs).padStart(2, '0'); };
 // finish (vanuit win()): tijd stoppen, persoonlijk record, naam + insturen
 function finishRun(g) {
@@ -3394,13 +3515,14 @@ function finishRun(g) {
   const ok = !!run?.active && run.ms > 10000;
   if (run) run.active = false;
   $('winRun').hidden = false;
-  if (!ok) { $('winRunT').textContent = 'Geen geldige run'; $('winPB').textContent = 'Start bij de startstrepen bij de bospoort om op het scorebord te komen.'; $('winSend').hidden = true; $('winName').hidden = true; return; }
-  const key = 'pb_' + (KIDS() ? 'kids' : 'adult'), pb = store.get(key, 0), isPB = !pb || run.ms < pb;
+  if (!ok) { $('winRunT').textContent = 'Geen geldige run'; $('winPB').textContent = g.level.race ? 'Wacht op GO! bij de start om op het scorebord te komen.' : 'Start bij de startstrepen bij de bospoort om op het scorebord te komen.'; $('winSend').hidden = true; $('winName').hidden = true; return; }
+  const key = pbKey(courseId()), pb = store.get(key, 0), isPB = !pb || run.ms < pb;
   if (isPB) store.set(key, run.ms);
   $('winRunT').textContent = 'Jouw tijd: ' + fmtMs(run.ms) + (run.portals ? ' 🌀' : '');
-  $('winPB').textContent = isPB ? '🏆 Nieuw persoonlijk record!' : 'Jouw record: ' + fmtMs(pb);
+  if (run.pens) $('winRunT').title = run.pens + '× gevallen (+' + run.pens * (g.level.race?.penalty ?? 3) + ' s)';
+  $('winPB').textContent = (isPB ? '🏆 Nieuw persoonlijk record!' : 'Jouw record: ' + fmtMs(pb)) + (run.pens ? ' · ' + run.pens + '× gevallen (+' + run.pens * (g.level.race?.penalty ?? 3) + ' s)' : '');
   $('winName').hidden = false; $('winName').value = store.get('runName', ''); $('winSend').hidden = false; $('winSend').disabled = false; $('winSend').textContent = 'Zet je tijd op het scorebord';
-  g.runResult = { ms: run.ms, portals: run.portals };
+  g.runResult = { ms: run.ms, portals: run.portals, course: courseId() };
   confetti();
 }
 function confetti() {
@@ -3417,7 +3539,7 @@ $('winSend').onclick = async () => {
   const g = game, r = g?.runResult; if (!r) return;
   const name = cleanName($('winName').value); if (!name) { $('winName').focus(); toast('Vul eerst je naam in', 1200); return; }
   store.set('runName', name); $('winSend').disabled = true; audio.sfx('click');
-  const ok = await scores.submit({ name, ms: r.ms, portals: r.portals, mode: KIDS() ? 'kids' : 'adult' });
+  const ok = await scores.submit({ name, ms: r.ms, portals: r.portals, mode: KIDS() ? 'kids' : 'adult', course: r.course || courseId() });
   $('winSend').textContent = ok ? '✔ Op het scorebord!' : 'Mislukt…'; g.runResult = null;
   refreshBoard();
 };
@@ -3484,7 +3606,7 @@ function drawBoard(rows) {
   });
   b.tex.needsUpdate = true; b.rows = rows;
 }
-function refreshBoard() { scores.top(10).then(rows => { if (game?.board) drawBoard(rows); if (!$('boardP').hidden) fillBoardPanel(rows); }).catch(() => {}); }
+function refreshBoard() { scores.top(10, courseId()).then(rows => { if (game?.board) drawBoard(rows); if (!$('boardP').hidden) fillBoardPanel(rows); }).catch(() => {}); }
 function fillBoardPanel(rows) {
   const list = $('boardList'); list.innerHTML = '';
   if (!rows.length) { list.textContent = 'Nog niemand… wees de eerste!'; return; }
@@ -3499,8 +3621,8 @@ function fillBoardPanel(rows) {
 let boardFromPause = false;
 function openBoard(fromPause) {
   boardFromPause = !!fromPause; $('boardP').hidden = false; if (!fromPause) { state = 'shop'; endAllPointers(); }
-  $('boardList').textContent = 'Laden…'; scores.top(10).then(rows => { fillBoardPanel(rows); if (game?.board) drawBoard(rows); }).catch(() => fillBoardPanel([]));
-  $('boardMine').textContent = (store.get('runName', '') ? 'Jouw naam: ' + store.get('runName', '') + ' · ' : '') + 'record: ' + (store.get('pb_' + (KIDS() ? 'kids' : 'adult'), 0) ? fmtMs(store.get('pb_' + (KIDS() ? 'kids' : 'adult'), 0)) : '—');
+  $('boardList').textContent = 'Laden…'; scores.top(10, courseId()).then(rows => { fillBoardPanel(rows); if (game?.board) drawBoard(rows); }).catch(() => fillBoardPanel([]));
+  $('boardMine').textContent = (store.get('runName', '') ? 'Jouw naam: ' + store.get('runName', '') + ' · ' : '') + 'record: ' + (store.get(pbKey(courseId()), 0) ? fmtMs(store.get(pbKey(courseId()), 0)) : '—');
 }
 function closeBoard() { $('boardP').hidden = true; if (!boardFromPause && state === 'shop') state = 'play'; input.jump = input.talk = false; }
 $('boardClose').onclick = () => { audio.sfx('click'); closeBoard(); };
@@ -3511,6 +3633,140 @@ function updateBoardBtn() {
   const g = game, b = g?.board, p = g?.player; if (!b || !p) return;
   const near = state === 'play' && !p.talkingTo && Math.hypot(p.pos.x - b.spot.x, p.pos.z - b.spot.z) < 3.2 && !(g.self?.anim >= 0) && !(g.blow?.anim >= 0);
   if ($('boardB').hidden === near) $('boardB').hidden = !near;
+}
+
+// ---------- De Zwammenkroeg (achterdorp): barman Kroeg-Koos verkoopt drankjes (kinderversie: IJs-Koos, limonades) ----------
+// Drankjes zijn gewone stapelbare 'pil'-doses (zelfde rugzak, schijf van 5, kater via de schuld), elk met een eigen effect.
+const DRINKS = {
+  bier:    { kleur: '#e8b040', css: 'sepia(.2) saturate(1.25)', icon: ['🍺', '🥤'] },
+  whisky:  { kleur: '#ff7a2a', css: 'sepia(.35) saturate(1.5) hue-rotate(-15deg)', icon: ['🥃', '🧋'] },
+  wodka:   { kleur: '#cfe8ff', css: 'saturate(.7) brightness(1.1)', icon: ['🍸', '👻'] },
+  bubbel:  { kleur: '#ff9ae6', css: 'saturate(1.3) hue-rotate(160deg)', icon: ['🍾', '🫧'] },
+  absint:  { kleur: '#5fff8a', css: 'hue-rotate(70deg) saturate(1.6)', icon: ['🧚', '🧚'] },
+  schnaps: { kleur: '#ffd84a', css: 'saturate(1.2) brightness(1.05)', icon: ['👃', '👃'] },
+};
+for (const k in DRINKS) {
+  PILLS[k] = Object.assign(DRINKS[k], { drink: true, shop: 'bar' });
+  Object.defineProperties(PILLS[k], { naam: { get: () => TX().drinks[k][0] }, uitleg: { get: () => TX().drinks[k][1] } });
+  BAG_KEYS.push(k);
+}
+// Meneer Kwak's legendarische combi's (js/legend.js): ook gewone stapelbare 'pil'-doses met een eigen transformatie
+for (const it of legend.LEGEND_ITEMS) {
+  PILLS[it.id] = { kleur: it.kleur, css: it.css, icon: it.icon, time: it.time, legend: true, shop: 'legend' };
+  Object.defineProperties(PILLS[it.id], { naam: { get: () => legend.itemName(it.id) }, uitleg: { get: () => legend.itemInfo(it.id) } });
+  BAG_KEYS.push(it.id);
+}
+legend.setupLegend({
+  env, audio, P, cam, input, canvas, renderer, createCharacter, monsterCtx, KIDS, bag, toast, say: (n, t, ms) => say(n, t, ms),
+  get game() { return game; }, getState: () => state, setState: v => { state = v; }, endAllPointers: () => endAllPointers(),
+  doseCount: (g, kind, k) => doseCount(g, kind, k), wallet: g => wallet(g), spend: n => { if (game) game.spent = (game.spent || 0) + n; },
+  bagAdd: k => bagAdd(k), useItem: k => useItem(k), takePill: k => takePill(k), updateHud: () => updateHud(),
+  killMonster: (m, dx, dz) => killMonster(m, dx, dz), collidersNear: (L, a, b, c, d) => collidersNear(L, a, b, c, d),
+  camFree: (o, d, m) => Math.min(camClearance(o, d, m), camIndexHit(game?.camIndex, o, d, m)),
+});
+const drinkN = (g, k) => doseCount(g, 'pill', k);
+function setupBar(g) {
+  const sp = g.village?.spots?.kroeg; if (!sp) return;
+  const X = TX(), pos = sp.barman.clone(); pos.y = g.level.groundHeight(pos.x, pos.z) ?? 0;
+  const n = makeNpc(g.scene, { name: X.barman, position: pos, yaw: sp.barmanYaw, hoodie: KIDS() ? 0xff9ae6 : 0x7a3a1a, scarf: KIDS() ? 0x9ad8ff : 0xf2e6d0, hair: 0x2a1a10, shop: 'bar', lines: X.barLines.slice() });
+  n.ch.update(0, { speed: 0 }); g.npcs.push(n);
+  g.bar = { n, center: sp.center.clone(), jukebox: sp.jukebox.clone(), fairy: null, arrows: [], wodkaOn: false };
+}
+// ---------- Feeënboomhuis (js/treehouse.js): eigen grond/colliders/camera-ruimtes erbij, wezens praten via makeNpc-achtige records ----------
+function mountTreehouse(g, mod) {
+  const L = g.level, th = mod.buildTreehouse(g.scene, env, { createCharacter, kids: KIDS() });
+  const gh = L.groundHeight;
+  L.groundHeight = (x, z) => (th.footprint(x, z) ? th.groundHeight(x, z) : gh(x, z));
+  L.colliders.push(...th.colliders);
+  L.interiors = (L.interiors || []).concat(th.interiors);
+  g.th = th;
+}
+function treehouseApi(g) {
+  return {
+    game: g, kids: KIDS(), renderer, cam, input,
+    say, toast, hint, letterbox, snapCamera, endTalk, sfx: (n, o) => audio.sfx(n, o),
+    addNpc(data, ch) {   // ch = { root, update(dt, s), dispose() } — eigen wezen i.p.v. een poppetje
+      ch.root.position.copy(data.position); ch.root.rotation.y = data.yaw || 0; g.scene.add(ch.root);
+      const tag = document.createElement('div'); tag.className = 'tag'; tag.innerHTML = '<i>!</i><span></span>';
+      tag.querySelector('span').textContent = data.name; $('tags').appendChild(tag);
+      const n = { ...data, ch, tag, talked: false, talking: false, yaw0: data.yaw || 0, actor: makeActor(ch.root) };
+      g.npcs.push(n); return n;
+    },
+    ask: (title, text, yes, no) => new Promise(res => {
+      $('feeQh').textContent = title; $('feeQp').textContent = text; $('feeYes').textContent = yes; $('feeNo').textContent = no;
+      $('feeQ').hidden = false; state = 'shop'; endAllPointers(); clearHint();
+      const done = v => { $('feeQ').hidden = true; if (state === 'shop') state = 'play'; input.jump = input.talk = false; $('feeYes').onclick = $('feeNo').onclick = null; audio.sfx('click'); res(v); };
+      $('feeYes').onclick = () => done(true); $('feeNo').onclick = () => done(false);
+    }),
+    openLegend: async n => { try { n.shop = 'legend'; openShop(n); return true; } catch (e) { console.warn(e); return false; } },
+  };
+}
+// glaasje/mok voor het drink-scènetje (in de rechterwant)
+function makeGlass(p) {
+  const col = parseInt(p.kleur.slice(1), 16);
+  const g = new THREE.Group();
+  const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.035, 0.12, 10), new THREE.MeshStandardMaterial({ color: 0xdff4ff, transparent: true, opacity: 0.45, roughness: 0.05 }));
+  const drink = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.032, 0.09, 10), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.6 }));
+  drink.position.y = -0.012; glass.add(drink); g.add(glass);
+  if (KIDS()) { const straw = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.14, 5), new THREE.MeshStandardMaterial({ color: 0xffffff })); straw.position.set(0.015, 0.07, 0); straw.rotation.z = 0.3; g.add(straw); }
+  return g;
+}
+// effecten van drankjes die niet in snelheid/sprong/zwaartekracht zitten (echte tijd, na de speler-update)
+const _dR = new THREE.Vector3(), _dV = new THREE.Vector3();
+function updateBar(dt, t) {
+  const g = game, b = g?.bar, p = g?.player; if (!p) return;
+  if (b) audio.setTavern?.(clamp(1 - (Math.hypot(p.pos.x - b.jukebox.x, p.pos.z - b.jukebox.z) - 4) / 34, 0, 1));
+  const nB = drinkN(g, 'bier'), nW = drinkN(g, 'whisky'), nV = drinkN(g, 'wodka'), nBu = drinkN(g, 'bubbel'), nA = drinkN(g, 'absint'), nS = drinkN(g, 'schnaps');
+  // paddenbier: zigzaggen + boertjes
+  if (nB > 0 && p.grounded && Math.hypot(p.vel.x, p.vel.z) > 1) {
+    _dR.set(Math.cos(p.yaw), 0, -Math.sin(p.yaw)); const w = Math.sin(t * 2.2) * 1.6 * Math.min(2, nB);
+    p.pos.x += _dR.x * w * dt; p.pos.z += _dR.z * w * dt;
+  }
+  if ((nB > 0 || nBu > 0) && Math.random() < dt * 0.12) audio.sfx(Math.random() < 0.5 ? 'burp' : 'hiccup');
+  // vuurwhisky: vuurspoor bij springen
+  if (nW > 0 && !p.grounded && Math.random() < 0.8) g.sparkles?.burst?.(tmpV.set(p.pos.x, p.pos.y + 0.1, p.pos.z), 2, [0xff5a1a, 0xffb030, 0xffe060]);
+  // mistwodka: half doorzichtig (monsters negeren je, zie updateMonsters)
+  const ghost = nV > 0;
+  if (b && ghost !== b.wodkaOn) {
+    b.wodkaOn = ghost;
+    p.ch.root.traverse(o => { if (o.isMesh && o.material && !o.material.userData?.shared) { o.material.transparent = ghost; o.material.opacity = ghost ? 0.38 : 1; o.material.depthWrite = !ghost; o.material.needsUpdate = true; } });
+  }
+  // bubbelwijn: belletjes
+  if (nBu > 0 && Math.random() < 0.6) g.sparkles?.burst?.(tmpV.set(p.pos.x + (Math.random() - 0.5) * 0.6, p.pos.y + 0.3 + Math.random() * 0.8, p.pos.z + (Math.random() - 0.5) * 0.6), 1, [0xbff6ff, 0xffffff, 0xff9ae6]);
+  // groene fee: zweeft om Snuf heen
+  if (b) {
+    if (nA > 0 && !b.fairy) { b.fairy = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0x7aff9a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); b.fairy.scale.setScalar(0.35); g.scene.add(b.fairy); }
+    if (b.fairy) {
+      b.fairy.visible = nA > 0;
+      if (nA > 0) { b.fairy.position.set(p.pos.x + Math.cos(t * 2.1) * 0.7, p.pos.y + 1.4 + Math.sin(t * 3.3) * 0.15, p.pos.z + Math.sin(t * 2.1) * 0.7); b.fairy.scale.setScalar(0.3 + 0.08 * Math.sin(t * 12)); if (Math.random() < 0.5) g.sparkles?.burst?.(b.fairy.position, 1, [0x7aff9a, 0xffffff]); }
+    }
+    // snufschnaps: pijltjes naar de dichtstbijzijnde bolletjes
+    const want = nS > 0 ? 3 : 0;
+    while (b.arrows.length < want) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: arrowTex(), color: 0xffd84a, transparent: true, depthTest: false })); s.scale.setScalar(0.55); s.renderOrder = 10; g.scene.add(s); b.arrows.push(s); }
+    for (const a of b.arrows) a.visible = false;
+    if (want) {
+      const near = (g.orbs || []).filter(o => !o.taken).map(o => [o, Math.hypot(o.base.x - p.pos.x, o.base.z - p.pos.z)]).sort((a, c) => a[1] - c[1]).slice(0, want);
+      near.forEach(([o, d], i) => {
+        const a = b.arrows[i]; _dV.set(o.base.x - p.pos.x, 0, o.base.z - p.pos.z).normalize();
+        a.position.set(p.pos.x + _dV.x * (1.3 + i * 0.35), p.pos.y + 1.5 + i * 0.25, p.pos.z + _dV.z * (1.3 + i * 0.35));
+        tmpV.copy(o.base).project(g.camera); tmpV2.copy(p.pos).setY(p.pos.y + 1.5).project(g.camera);
+        a.material.rotation = Math.atan2(tmpV.y - tmpV2.y, tmpV.x - tmpV2.x) - Math.PI / 2; a.visible = true; a.material.opacity = clamp(1.4 - d / 60, 0.35, 1);
+      });
+    }
+  }
+}
+let _arrowTex = null;
+function arrowTex() {
+  if (_arrowTex) return _arrowTex;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d');
+  x.fillStyle = '#fff'; x.strokeStyle = '#1d1240'; x.lineWidth = 5; x.beginPath(); x.moveTo(32, 4); x.lineTo(56, 36); x.lineTo(40, 36); x.lineTo(40, 60); x.lineTo(24, 60); x.lineTo(24, 36); x.lineTo(8, 36); x.closePath(); x.stroke(); x.fill();
+  _arrowTex = new THREE.CanvasTexture(cv); _arrowTex.colorSpace = THREE.SRGBColorSpace; SHARED.add(_arrowTex); return _arrowTex;
+}
+// tipsy camera (paddenbier): zachte zwaai, meer per biertje
+function barCamera(dt, t) {
+  const g = game; if (!g?.player) return; const n = drinkN(g, 'bier'); if (!n) return;
+  if (g.blow?.anim >= 0 || g.self?.anim >= 0) return;
+  g.camera.rotateZ(Math.sin(t * 0.9) * 0.05 * Math.min(3, n)); g.camera.rotateX(Math.sin(t * 0.6 + 1) * 0.02 * Math.min(3, n));
 }
 
 // ---------- HUD ----------
@@ -3524,16 +3780,17 @@ function updateHud() {
 const prog = { z0: 0, z1: -1, last: -1, best: 0 };
 function setupProgress(L, cps) {
   prog.z0 = L.spawn.z; prog.z1 = L.goal?.position.z ?? L.spawn.z - 250; prog.last = -1; prog.best = 0;
+  prog.fn = typeof L.progressAt === 'function' ? L.progressAt : null;   // parcours met eigen route (klimt, draait rond)
   const el = $('prog'); el.querySelectorAll('.cp').forEach(e => e.remove());
   for (const cp of cps) {
     const t = document.createElement('i'); t.className = 'cp';
-    t.style.left = (clamp((prog.z0 - cp.position.z) / (prog.z0 - prog.z1), 0, 1) * 100).toFixed(1) + '%';
+    t.style.left = (clamp(prog.fn ? prog.fn(cp.position) : (prog.z0 - cp.position.z) / (prog.z0 - prog.z1), 0, 1) * 100).toFixed(1) + '%';
     el.appendChild(t); cp.tick = t;
   }
 }
 function updateProgress(force) {
   const g = game; if (!g) return;
-  const f = clamp((prog.z0 - g.player.pos.z) / (prog.z0 - prog.z1 || 1), 0, 1);
+  const f = clamp(prog.fn ? prog.fn(g.player.pos) : (prog.z0 - g.player.pos.z) / (prog.z0 - prog.z1 || 1), 0, 1);
   prog.best = Math.max(prog.best, f);
   if (!force && Math.abs(f - prog.last) < 0.002) return;
   prog.last = f;
@@ -3558,7 +3815,7 @@ function updateTags() {
     const d = near ? n.ch.root.position.distanceTo(g.player.pos) : 99;
     let vis = near && d < 22 && !(g.player.talkingTo === n);
     if (vis && inside) { const q = n.ch.root.position; vis = q.x > inside.min.x && q.x < inside.max.x && q.z > inside.min.z && q.z < inside.max.z; }
-    if (vis) { projV.copy(n.ch.root.position); projV.y += 1.55; projV.project(g.camera); vis = projV.z < 1 && Math.abs(projV.x) < 1.1; }
+    if (vis) { projV.copy(n.ch.root.position); projV.y += n.tagY ?? 1.55; projV.project(g.camera); vis = projV.z < 1 && Math.abs(projV.x) < 1.1; }
     const x = (projV.x * 0.5 + 0.5) * innerWidth, y = (-projV.y * 0.5 + 0.5) * innerHeight;
     if (vis && y < top) vis = false;
     // alleen DOM aanraken als er iets verandert (scheelt layout-werk op telefoons)
@@ -3583,10 +3840,9 @@ function win() {
   state = 'win'; audio.sfx('win'); endTalk(); hideSay(); clearHint(); endAllPointers(); $('talkB').hidden = true;
   const s = game.stats, m = Math.floor(s.t / 60), sec = Math.floor(s.t % 60);
   $('wsTime').textContent = m + ':' + String(sec).padStart(2, '0'); $('wsOrbs').textContent = s.orbs + '/' + game.orbs.length; $('wsKo').textContent = s.ko;
-  $('winT').textContent = 'De reuzenvogel vloog met Pip door de magische poort… Volgende halte: de Kristalgrotten!';
+  $('winT').textContent = course.win?.text || game.level.winText || 'De reuzenvogel vloog met Pip door de magische poort… Volgende halte: de Kristalgrotten!';
   game.sparkles?.burst?.(tmpV.copy(game.player.pos).setY(game.player.pos.y + 1), 80, [0xffd84a, 0xff6ad5, 0x5fd8ff, 0xffffff]);
-  const best = store.get('best1', 0); if (!best || s.t < best) store.set('best1', s.t);
-  store.set('done1', true);
+  if (!game.level.race) { const best = store.get('best1', 0); if (!best || s.t < best) store.set('best1', s.t); store.set('done1', true); }
   $('ctl').hidden = true;
   safe(() => finishRun(game));
   setTimeout(() => { $('win').hidden = false; }, 1600);
@@ -3597,12 +3853,18 @@ $('winMapB').onclick = () => { audio.sfx('click'); $('win').hidden = true; enter
 function togglePause() {
   if (state === 'play') { state = 'pause'; $('pause').hidden = false; endAllPointers(); input.jump = false; soundLabel(); fsLabel(); }
   else if (state === 'pause') { state = 'play'; $('pause').hidden = true; input.jump = false; input.talk = false; clock.getDelta(); }
+  music.setPaused(state === 'pause');
 }
 // App naar de achtergrond (telefoon op slot, ander app) → automatisch pauze
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') togglePause(); });
 $('pauseB').onclick = () => { audio.sfx('click'); togglePause(); };
 $('resumeB').onclick = () => { audio.sfx('click'); togglePause(); };
 $('mapB').onclick = () => { audio.sfx('click'); $('pause').hidden = true; enterMenu(true); };
+// race-knoppen: "↺ Opnieuw starten" in de pauze en "↺ Nog een keer!" na de finish (alleen bij race-parcours zichtbaar)
+for (const [id, before, txt] of [['restartB', 'mapB', '↺ Opnieuw starten'], ['winAgainB', 'winMapB', '↺ Nog een keer!']]) {
+  const b = document.createElement('button'); b.id = id; b.className = 'big' + (id === 'restartB' ? ' alt' : ''); b.textContent = txt; b.hidden = true;
+  $(before).before(b); b.onclick = () => { audio.sfx('click'); restartRace(); };
+}
 function soundLabel() { $('soundB').textContent = 'Geluid: ' + (audio.muted ? 'uit' : 'aan'); }
 $('soundB').onclick = () => { audio.start(); audio.setMuted(!audio.muted); soundLabel(); };
 
@@ -3641,6 +3903,8 @@ function tick(dt) {
       updatePill(dt, tAll);
       updateSelf(dt, tAll);
       updateBlow(dt, tAll, wdt, tW);
+      updateBar(dt, tAll);
+      try { legend.updateLegend(dt, tAll); } catch (e) { console.warn('legend', e); }
       updateExtras(dt);
       updateFx(dt, tAll);
       if (state === 'play') updatePortals(dt);
@@ -3659,8 +3923,11 @@ function tick(dt) {
       }
       g.shake = Math.max(0, g.shake - dt);
       placeCamera(dt);
+      if (g.th) try { g.th.update(dt, tAll, wdt, tW); } catch (e) { console.warn('boomhuis', e); }   // Feeënboomhuis: scènes, LOD, camera binnen
       tripCamera(dt, tAll);
       highCamera(dt, tAll);
+      barCamera(dt, tAll);
+      try { legend.legendCamera(dt, tAll); } catch (e) { console.warn('legendCam', e); }
       updateTags();
       cullWorld();
       updateProgress();
@@ -3771,7 +4038,7 @@ addEventListener('pointerdown', () => {
 addEventListener('pointerdown', () => audio.start(), { once: true });
 
 // Handig voor testen
-window.__snuf = { get game() { return game; }, bag, useItem: k => useItem(k), openBag: () => openBag(), setMode: m => setMode(m), get mode() { return MODE; }, get state() { return state; }, input, cam, startLevel, enterMenu, renderer, get view() { return view; }, loseHeart: (d, f) => loseHeart(d, f),
+window.__snuf = { get game() { return game; }, get course() { return course?.id; }, restartRace: () => restartRace(), step: (dt = 1 / 30, n = 1) => { for (let i = 0; i < n; i++) tick(dt); }, bag, useItem: k => useItem(k), openBag: () => openBag(), setMode: m => setMode(m), get mode() { return MODE; }, get state() { return state; }, input, cam, startLevel, enterMenu, renderer, get view() { return view; }, loseHeart: (d, f) => loseHeart(d, f),
   hijs: () => { if (game?.blow && canHijs(game)) { game.blow.visits++; startHijs(game); return true; } return false; },
   manual: on => { manualTick = !!on; }, tick: (dt = 1 / 30, n = 1) => { for (let i = 0; i < n; i++) tick(dt); renderFrame(); },
   get nose() { return noseBase; }, get uses() { return usesTotal; },

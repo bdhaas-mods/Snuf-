@@ -46,9 +46,22 @@ function damp(cur, target, k, dt) { return cur + (target - cur) * (1 - Math.exp(
 // Dorpsgebied + grond
 // ---------------------------------------------------------------------------
 const REGION = { x0: -60, x1: 60, z0: -6, z1: 95 };
+// achterdorp (veel groter, ruimte voor later) + De Zwammenkroeg
+const BACK = { x0: -80, x1: 80, z0: 88, z1: 170 };
+const KROEG = { x: 0, z: 136 }, KR = { cap: 20, stem: 3.3, capY: 13.5, counterR: 5.3 };
+const BACK_PLAZAS = [[KROEG.x, KROEG.z, KR.cap + 2.5], [-40, 146, 9], [42, 124, 9], [0, 104, 6]];
+const BACK_PATHS = [
+  [[8, 80], [9, 89], [4, 97], [0, 104]], [[-8, 80], [-9, 89], [-4, 97], [0, 104]], [[0, 104], [0, KROEG.z - KR.cap - 1]],
+  [[-4, 104], [-22, 106], [-40, 110]], [[4, 104], [24, 108], [42, 114], [42, 124]],
+  [[-KR.cap - 1, KROEG.z], [-32, 140], [-40, 146]], [[KR.cap + 1, KROEG.z - 4], [34, 128], [42, 124]],
+  [[-40, 146], [-54, 140], [-62, 132]], [[KR.cap + 1, KROEG.z + 6], [40, 148], [54, 150]],
+  [[-12, KROEG.z + KR.cap], [-26, 160], [-36, 160]], [[12, KROEG.z + KR.cap], [26, 160], [38, 160]],
+];
 const SQ = V(0, 0, 13);              // midden van het dorpsplein (kampvuur); zuidrand ≈ introSpot (0,0,0)
 function groundH(x, z) {
-  const k = Math.max(smooth((Math.abs(x) - 40) / 12), smooth((z - 74) / 12));
+  let k = Math.max(smooth((Math.abs(x) - 40) / 12), smooth((z - 74) / 12));
+  if (k <= 0) return 0;
+  if (z > 86) for (const [px, pz, pr] of BACK_PLAZAS) k *= smooth((Math.hypot(x - px, z - pz) - pr) / 6);   // pleinen + kroeg vlak
   if (k <= 0) return 0;
   return k * (0.34 * Math.sin(x * 0.21 + z * 0.13) + 0.24 * Math.sin(x * 0.11 - z * 0.27));
 }
@@ -633,6 +646,16 @@ const HOUSES = [
   { id: 'H20', x: -31, z: 1.8, r: 2.4, h: 2.7, cap: CAPS.pink, wall: WALLS[3], door: towards(-31, 1.8, -15, 3) },
   { id: 'H21', x: 31, z: 1.8, r: 2.6, h: 2.8, cap: CAPS.teal, wall: WALLS[0], door: towards(31, 1.8, 15, 3) },
 ];
+// huisjes in het achterdorp (dicht, alleen buitenkant)
+const BACK_HOUSES = [
+  { id: 'B1', x: -42, z: 101, r: 3.4, h: 3.2, cap: CAPS.teal, wall: WALLS[0], door: towards(-42, 101, -30, 108) },
+  { id: 'B2', x: 46, z: 104, r: 3.6, h: 3.3, cap: CAPS.violet, wall: WALLS[2], door: towards(46, 104, 30, 108) },
+  { id: 'B3', x: -62, z: 122, r: 3.0, h: 3.0, cap: CAPS.gold, wall: WALLS[3], door: towards(-62, 122, -56, 136) },
+  { id: 'B4', x: 62, z: 138, r: 3.2, h: 3.1, cap: CAPS.red, wall: WALLS[1], door: towards(62, 138, 52, 150) },
+  { id: 'B5', x: -50, z: 159, r: 2.8, h: 2.9, cap: CAPS.pink, wall: WALLS[4], door: towards(-50, 159, -36, 160) },
+  { id: 'B6', x: 52, z: 160, r: 3.0, h: 3.0, cap: CAPS.blue, wall: WALLS[0], door: towards(52, 160, 38, 160) },
+  { id: 'B7', x: -20, z: 115, r: 2.6, h: 2.8, cap: CAPS.orange, wall: WALLS[2], door: towards(-20, 115, -22, 106) },
+];
 // paden (polylijnen) — grondkleur, stapstenen, keep-out
 const PATHS = [
   [[0, -6], [0, 2]],
@@ -685,7 +708,7 @@ const NPCS = [
 ];
 
 // ===========================================================================
-export function buildVillage(scene, env, { createCharacter } = {}) {
+export function buildVillage(scene, env, { createCharacter, kids = false } = {}) {
   const root = new THREE.Group(); root.name = 'Zwammendorp'; scene.add(root);
   const mats = { fs: makeVMat(false), ds: makeVMat(true) };
   const S = new StaticSet();
@@ -799,7 +822,7 @@ export function buildVillage(scene, env, { createCharacter } = {}) {
       if (fringe) ground.renderOrder = -1000;     // als eerste van de doorzichtige dingen (schrijft diepte)
       root.add(ground); disposables.push(gg, gm);
     };
-    mkGround(FRINGE_Z, 98, false);
+    mkGround(FRINGE_Z, BACK.z0, false);
     mkGround(REGION.z0, FRINGE_Z, true);
     disposables.push(gtex);
   }
@@ -1483,8 +1506,11 @@ export function buildVillage(scene, env, { createCharacter } = {}) {
           gl_FragColor = vec4(mix(uFogC, c, f), 1.0);
           #include <colorspace_fragment>
         }`,
+      // de dorpsgrond heeft zelf polygonOffset (−1/−2) om z-fighting met de bosgrond te voorkomen; zonder een
+      // sterkere offset 'won' die grond het van het water zodra je verder dan ~10 m stond → vijver weg
+      polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -16,
     });
-    const pond = new THREE.Mesh(pg, pm); pond.position.set(POND.x, 0.035, POND.z); pond.receiveShadow = false; root.add(pond);
+    const pond = new THREE.Mesh(pg, pm); pond.position.set(POND.x, 0.05, POND.z); pond.name = 'village_pond'; pond.receiveShadow = false; root.add(pond);
     pond.onBeforeRender = (r, s) => { const f = s.fog; if (f) { pondU.uFogC.value.copy(f.color); pondU.uFogD.value = f.isFogExp2 ? f.density : 0; } };
     disposables.push(pg, pm);
     // oeverstenen, riet, waterlelies
@@ -1497,8 +1523,8 @@ export function buildVillage(scene, env, { createCharacter } = {}) {
     }
     for (let k = 0; k < 7; k++) {
       const a = R(0, TAU), r = POND_R * R(0.25, 0.85), x = POND.x + Math.sin(a) * r, z = POND.z + Math.cos(a) * r, s = R(0.35, 0.6);
-      S.add(new THREE.CircleGeometry(s, 10, 0.4, TAU - 0.4).rotateX(-Math.PI / 2), 0x2f9a6a, 0.12, { m: mat4(x, 0.05, z, R(0, TAU)), cat: 'flat' });
-      if (k % 2 === 0) { S.add(new THREE.ConeGeometry(0.12, 0.14, 6, 1, false).rotateX(Math.PI).translate(0, 0.12, 0), 0xff9ae6, 1.3, { m: mat4(x + 0.1, 0.05, z, 0) }); halo(V(x + 0.1, 0.2, z), 0xff8ae0, 0.8, 0.45); }
+      S.add(new THREE.CircleGeometry(s, 10, 0.4, TAU - 0.4).rotateX(-Math.PI / 2), 0x2f9a6a, 0.12, { m: mat4(x, 0.085, z, R(0, TAU)), cat: 'flat' });   // net boven het (opgetilde) water
+      if (k % 2 === 0) { S.add(new THREE.ConeGeometry(0.12, 0.14, 6, 1, false).rotateX(Math.PI).translate(0, 0.12, 0), 0xff9ae6, 1.3, { m: mat4(x + 0.1, 0.085, z, 0) }); halo(V(x + 0.1, 0.2, z), 0xff8ae0, 0.8, 0.45); }
     }
     for (let k = 0; k < 10; k++) {
       const a = Math.PI * R(0.9, 2.1), r = POND_R + R(-0.2, 0.3), x = POND.x + Math.sin(a) * r, z = POND.z + Math.cos(a) * r;
@@ -1641,8 +1667,8 @@ export function buildVillage(scene, env, { createCharacter } = {}) {
   // =========================================================================
   {
     const ring = [];
-    for (let z = -4; z <= 92; z += 4.2) { ring.push([-56.5 + R(-1, 1), z + R(-1, 1)]); ring.push([56.5 + R(-1, 1), z + R(-1, 1)]); }
-    for (let x = -54; x <= 54; x += 4.2) ring.push([x + R(-1, 1), 91.5 + R(-1, 1)]);
+    for (let z = -4; z <= 92; z += 4.2) { const a = [-56.5 + R(-1, 1), z + R(-1, 1)], b = [56.5 + R(-1, 1), z + R(-1, 1)]; if (z <= 84) ring.push(a, b); }
+    for (let x = -54; x <= 54; x += 4.2) { R(-1, 1); R(-1, 1); }   // (vroeger: achterrij bij z 91,5 — nu loopt het dorp daar door; R() blijft gelijk zodat de rest niet verschuift)
     for (let x = 15.5; x <= 54; x += 4.2) { ring.push([x + R(-1, 1), -4.3 + R(-0.9, 0.9)]); ring.push([-x + R(-1, 1), -4.3 + R(-0.9, 0.9)]); }
     ring.forEach(([x, z], i) => {
       const y = groundH(x, z), k = i % 5;
@@ -1667,9 +1693,220 @@ export function buildVillage(scene, env, { createCharacter } = {}) {
       if (i % 2 === 0) { const bs = R(1.2, 1.8); place('bush' + (i % 4 ? 0 : 1), () => safeEnv(() => env.createBush({ size: 1.4, color: [0x3aff7a, 0x3ad8ff][i % 4 ? 0 : 1], seed: 90 + (i % 4 ? 0 : 1) })), mat4(jx, groundH(jx, iz), iz, R(0, TAU), bs), false, 0.5); solidCyl('borderBush', jx, iz, 0.45 * bs, 1.0 * bs); }
     });
     // onzichtbare randmuren (zuidkant open rond de route: |x| < 13)
-    cbox(-63, -2, -7, -55.5, 40, 97, 'border'); cbox(55.5, -2, -7, 63, 40, 97, 'border');
-    cbox(-63, -2, 90.5, 63, 40, 97, 'border');
+    cbox(-63, -2, -7, -55.5, 40, 86, 'border'); cbox(55.5, -2, -7, 63, 40, 86, 'border');
     cbox(-63, -2, -7, -13, 40, -4.6, 'border'); cbox(13, -2, -7, 63, 40, -4.6, 'border');
+  }
+
+
+  // =========================================================================
+  // ACHTERDORP (z 88 … 170, x ±80): extra ruimte achter het dorp — paden, lantaarns, een paar huisjes,
+  // open pleintjes voor later, en De Zwammenkroeg (reuzenpaddenstoel-kroeg / kinderversie: IJssalon).
+  // Eigen random-bron (rb) zodat de indeling van het voorste dorp niet verschuift.
+  // =========================================================================
+  const rb = mulberry(777), RB = (a, b) => a + (b - a) * rb();
+  const backHouseInfo = BACK_HOUSES.map((H, i) => buildHouse(H, 40 + i));
+  {
+    // grond achterdorp (sluit naadloos aan op de voorste grond bij z = 88)
+    const gtex = makeGroundTexture();
+    const GX0 = -83, GX1 = 83, GZ0 = BACK.z0, GZ1 = BACK.z1 + 3, gw = GX1 - GX0, gd = GZ1 - GZ0;
+    const gg = new THREE.PlaneGeometry(gw, gd, gw, gd);
+    gg.rotateX(-Math.PI / 2); gg.translate((GX0 + GX1) / 2, 0, (GZ0 + GZ1) / 2);
+    const P = gg.attributes.position, UV = gg.attributes.uv, n = P.count, col = new Float32Array(n * 3);
+    const cA = C(0x252e6a), cB = C(0x30266c), cMoss = C(0x245a6c), cPath = C(0x5e4e90), cPl = C(0x6a5290), cPl2 = C(0x4c3a72), cDark = C(0x18163c), cc = new THREE.Color(), c2 = new THREE.Color();
+    for (let i = 0; i < n; i++) {
+      const x = P.getX(i), z = P.getZ(i);
+      P.setY(i, groundH(x, z) + 0.012); UV.setXY(i, x / 3, z / 3);
+      const nn = vnoise(x * 0.13, z * 0.13), n2 = vnoise(x * 0.5 + 7, z * 0.5 - 3);
+      cc.copy(cA).lerp(cB, nn); if (n2 > 0.55) cc.lerp(cMoss, (n2 - 0.55) * 1.7);
+      let dp = 1e9; for (const p of BACK_PATHS) dp = Math.min(dp, distPoly(x, z, p));
+      cc.lerp(cPath, smooth((1.9 - dp) / 0.9) * (0.55 + 0.4 * n2));
+      for (const [px, pz, pr] of BACK_PLAZAS) { const d = Math.hypot(x - px, z - pz); if (d < pr) { c2.copy(cPl).lerp(cPl2, hash2(Math.floor(x * 1.2), Math.floor(z * 1.2)) * 0.8); cc.lerp(c2, smooth((pr - d) / 1.4) * 0.9); } }
+      for (const H of BACK_HOUSES) { const d = Math.hypot(x - H.x, z - H.z); if (d < H.r * 1.75) cc.lerp(cDark, smooth((H.r * 1.75 - d) / (H.r * 0.75)) * 0.5); }
+      cc.multiplyScalar(1.3); col[i * 3] = cc.r; col[i * 3 + 1] = cc.g; col[i * 3 + 2] = cc.b;
+    }
+    gg.setAttribute('color', new THREE.BufferAttribute(col, 3)); gg.computeVertexNormals();
+    const gm = new THREE.MeshStandardMaterial({ vertexColors: true, map: gtex, roughness: 0.96, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+    const ground = new THREE.Mesh(gg, gm); ground.receiveShadow = true; ground.name = 'village_ground_back'; ground.matrixAutoUpdate = false;
+    root.add(ground); disposables.push(gg, gm, gtex);
+    // stoepjes naar de deuren van de achterhuisjes
+    for (const H of BACK_HOUSES) { const dx = Math.sin(H.door), dz = Math.cos(H.door); BACK_PATHS.push([[H.x + dx * (H.r + 0.6), H.z + dz * (H.r + 0.6)], [H.x + dx * (H.r + 3.4), H.z + dz * (H.r + 3.4)]]); }
+    // lantaarns langs de achterpaden (om de ~11 m)
+    const BL = [];
+    for (const p of BACK_PATHS.slice(0, BACK_PATHS.length - BACK_HOUSES.length)) {
+      let acc = 6;
+      for (let i = 0; i < p.length - 1; i++) {
+        const [ax, az] = p[i], [bx, bz] = p[i + 1], L = Math.hypot(bx - ax, bz - az);
+        for (let s = acc; s < L; s += 11) { const u = s / L, side = (BL.length % 2 ? 1 : -1) * 2.2, nx = -(bz - az) / L, nz = (bx - ax) / L; BL.push([ax + (bx - ax) * u + nx * side, az + (bz - az) * u + nz * side]); }
+        acc = Math.max(0, acc - L) || 4;
+      }
+    }
+    BL.forEach(([x, z], i) => {
+      if (Math.hypot(x - KROEG.x, z - KROEG.z) < KR.cap - 1.5) return;   // onder de kroeg hangen eigen lampjes
+      const y = groundH(x, z), lm = mat4(x, y, z, hash2(i, 19) * TAU), cyan = i % 3 === 2;
+      S.add(new THREE.CylinderGeometry(0.06, 0.09, 1.95, 6).translate(0, 0.975, 0), 0x3a2a4a, 0.02, { m: lm });
+      S.add(new THREE.TorusGeometry(0.22, 0.03, 4, 10, Math.PI).translate(0.22, 1.95, 0), 0x3a2a4a, 0.02, { m: lm });
+      S.add(new THREE.CylinderGeometry(0.12, 0.09, 0.26, 6).translate(0.44, 1.78, 0), cyan ? 0x9ff6ff : 0xffd06a, 2.0, { m: lm });
+      S.add(new THREE.ConeGeometry(0.17, 0.12, 6).translate(0.44, 1.97, 0), 0x2a2036, 0.02, { m: lm });
+      solidCyl('lantern', x, z, 0.14, 2.0);
+      halo(wpos(lm, 0.44, 1.78, 0), cyan ? 0x7fe8ff : 0xffc060, 1.3, 0.45);
+    });
+    // rand van het achterdorp: reuzenbomen, paddenstoelen, varens en rotsen + onzichtbare muren
+    const ring = [];
+    for (let z = BACK.z0 + 2; z <= BACK.z1 - 2; z += 4.4) { ring.push([-76.5 + RB(-1, 1), z + RB(-1, 1)]); ring.push([76.5 + RB(-1, 1), z + RB(-1, 1)]); }
+    for (let x = -74; x <= 74; x += 4.4) ring.push([x + RB(-1, 1), BACK.z1 - 1.5 + RB(-1, 1)]);
+    for (let x = 59; x <= 74; x += 4.4) { ring.push([x + RB(-1, 1), 86.4 + RB(-0.6, 0.6)]); ring.push([-x + RB(-1, 1), 86.4 + RB(-0.6, 0.6)]); }
+    ring.forEach(([x, z], i) => {
+      const y = groundH(x, z), k = i % 5;
+      if (k === 0 || k === 3) {
+        const v = i % 2, s = RB(0.9, 1.35);
+        place('tree' + v, () => safeEnv(() => env.createTree({ height: 18, trunkRadius: 1.4, canopyColor: [0x4a2f9e, 0x2f4a9e, 0x5a2f8e][v], seed: 120 + v })), mat4(x, y - 0.2, z, RB(0, TAU), s), false, 0.5);
+        solidCyl('borderTree', x, z, 1.5 * s, 20 * s);
+      } else if (k === 1) {
+        const v = i % 4, s = RB(1.6, 2.6);
+        const e = place('mush' + v, () => safeEnv(mushV[v]), mat4(x, y, z, RB(0, TAU), s), false, 0.6);
+        solidCyl('borderMushroom', x, z, Math.max(0.06, (e.ud.capRadius ?? 2.2) * 0.22) * 1.3 * s + 0.08, (e.ud.height ?? 4) * s);
+      } else {
+        const v = i % 2;
+        place('fern' + v, () => safeEnv(() => env.createFern({ size: 1.7, color: [0x2a1f7a, 0x1f4a6a, 0x3a1f6a][v], seed: 80 + v })), mat4(x, y, z, RB(0, TAU), RB(1.6, 2.6)), false, 0.5);
+        const rx = x + RB(-1, 1), rz = z + RB(-1, 1), rs = RB(1.2, 2.2);
+        place('rock' + (i % 2), () => safeEnv(() => env.createRock({ size: 1.0, seed: 100 + (i % 2) })), mat4(rx, y - 0.2, rz, RB(0, TAU), rs), false, 0);
+        solidCyl('borderRock', rx, rz, 0.55 * rs, 0.9 * rs);
+      }
+    });
+    cbox(-83, -2, 84.6, -55.5, 40, 88, 'border'); cbox(55.5, -2, 84.6, 83, 40, 88, 'border');   // schouders
+    cbox(-83, -2, 84.6, -75.5, 40, BACK.z1 + 5, 'border'); cbox(75.5, -2, 84.6, 83, 40, BACK.z1 + 5, 'border');
+    cbox(-83, -2, BACK.z1 - 3.5, 83, 40, BACK.z1 + 5, 'border');
+    // aankleding: reuzenpaddenstoelen, bloemen, varens, struiken, kristallen (niet op paden/pleinen/huizen/kroeg)
+    const bFree = (x, z, rad) => {
+      if (Math.abs(x) > 72 || z < 91 || z > BACK.z1 - 6) return false;
+      if (Math.hypot(x - KROEG.x, z - KROEG.z) < KR.cap + 3 + rad) return false;
+      for (const [px, pz, pr] of BACK_PLAZAS) if (Math.hypot(x - px, z - pz) < pr + 1 + rad) return false;
+      for (const H of BACK_HOUSES) if (Math.hypot(x - H.x, z - H.z) < H.r * 1.65 + rad + 0.3) return false;
+      for (const H of HOUSES) if (Math.hypot(x - H.x, z - H.z) < H.r * 1.65 + rad + 0.3) return false;
+      for (const p of BACK_PATHS) if (distPoly(x, z, p) < 1.9 + rad) return false;
+      for (const [lx, lz] of BL) if (Math.hypot(x - lx, z - lz) < 1 + rad) return false;
+      for (const q of placed) if (Math.hypot(x - q.x, z - q.z) < q.r + rad + 0.4) return false;
+      return true;
+    };
+    const bScatter = (nn, rad, fn) => { let ok = 0, tries = 0; while (ok < nn && tries++ < nn * 60) { const x = RB(-72, 72), z = RB(91, BACK.z1 - 6); if (!bFree(x, z, rad)) continue; placed.push({ x, z, r: rad }); fn(x, z, ok++); } };
+    bScatter(26, 2.2, (x, z, i) => { const s = RB(0.7, 2.2), v = i % 4; const e = place('mush' + v, () => safeEnv(mushV[v]), mat4(x, groundH(x, z), z, RB(0, TAU), s), true, 0.8); solidCyl('giantMushroom', x, z, Math.max(0.06, (e.ud.capRadius ?? 2.2) * 0.22) * 1.3 * s + 0.08, (e.ud.height ?? 4) * s); });
+    bScatter(30, 1.1, (x, z, i) => { const v = i % 3, s = RB(0.7, 1.5); place('flower' + v, () => safeEnv(() => env.createFlower({ size: 2.6, color: flowerC[v], seed: 70 + v })), mat4(x, groundH(x, z), z, RB(0, TAU), s), true, 0.8); solidCyl('giantFlower', x, z, 0.12 * s + 0.05, 2.4 * s); });
+    bScatter(40, 0.9, (x, z, i) => { const v = i % 2; place('fern' + v, () => safeEnv(() => env.createFern({ size: 1.7, color: [0x2a1f7a, 0x1f4a6a][v], seed: 80 + v })), mat4(x, groundH(x, z), z, RB(0, TAU), RB(0.7, 1.4)), false, 0.6); });
+    bScatter(24, 0.9, (x, z, i) => { const v = i % 2, s = RB(0.7, 1.3); place('bush' + v, () => safeEnv(() => env.createBush({ size: 1.4, color: [0x3aff7a, 0x3ad8ff][v], seed: 90 + v })), mat4(x, groundH(x, z), z, RB(0, TAU), s), true, 0.6); solidCyl('bush', x, z, 0.45 * s, 1.0 * s); });
+    bScatter(12, 0.8, (x, z, i) => { const v = i % 2, s = RB(0.6, 1.3); place('crystal' + v, () => safeEnv(() => env.createCrystal({ size: 1.4, color: [0xb07aff, 0x5fd8ff][v], seed: 110 + v })), mat4(x, groundH(x, z), z, RB(0, TAU), s), false, 0.7); solidCyl('crystal', x, z, 0.4 * s, 1.4 * s); });
+  }
+
+  // =========================================================================
+  // DE ZWAMMENKROEG — reuzenpaddenstoel met open terras onder de hoed (kinderversie: IJssalon)
+  // =========================================================================
+  const kroeg = { tables: [], stools: [], counterStools: [], dartBoard: null, shuffle: null, jukebox: null, barman: null, light: null };
+  {
+    const K = KROEG, km = (x, y, z, ry = 0, s = 1) => mat4(K.x + x, y, K.z + z, ry, s);
+    const wood = 0x8a5a36, woodD = 0x5a3a22, stemC = 0xf1e4cf;
+    // steel (licht taps, warme ring-lampjes) + hoed (draaiend profiel, onderkant met lamellen)
+    S.add(new THREE.CylinderGeometry(KR.stem, KR.stem + 0.2, KR.capY + 0.5, 28, 4), (p, nn, c) => { c.set(stemC).lerp(C(0xd8c4a6), vnoise(Math.atan2(p.x, p.z) * 4, p.y * 0.4) * 0.5); return 0.04; }, 0, { m: km(0, (KR.capY + 0.5) / 2, 0) });
+    const capPts = [[0.2, KR.capY - 0.6], [KR.cap * 0.55, KR.capY - 0.3], [KR.cap * 0.92, KR.capY + 0.4], [KR.cap, KR.capY + 1.6], [KR.cap * 0.97, KR.capY + 4.0], [KR.cap * 0.8, KR.capY + 7.6], [KR.cap * 0.5, KR.capY + 10.6], [KR.cap * 0.18, KR.capY + 12.0], [0.0, KR.capY + 12.2]];
+    S.add(new THREE.LatheGeometry(capPts.map(([r, y]) => V2(r, y)), 48), (p, nn, c) => {
+      const under = nn.y < -0.2;
+      if (under) { c.set(0xb89ab0).lerp(C(0xffd8a0), Math.abs(Math.sin(Math.atan2(p.x, p.z) * 36)) * 0.35); return 0.12; }
+      c.set(0xd0284a).lerp(C(0xff5a6a), vnoise(p.x * 0.2, p.z * 0.2) * 0.5); return 0.03;
+    }, 0, { m: km(0, 0, 0), ds: true });
+    for (let i = 0; i < 26; i++) {   // witte stippen op de hoed
+      const a = rb() * TAU, u = RB(0.15, 0.85), r = KR.cap * (0.95 - 0.8 * u), y = KR.capY + 2 + 10 * u;
+      S.add(new THREE.SphereGeometry(RB(0.9, 1.8), 10, 6).scale(1, 0.25, 1), 0xfff4ea, 0.15, { m: mat4(K.x + Math.sin(a) * r, y, K.z + Math.cos(a) * r, a, 1, -(1 - u) * 1.0) });
+    }
+    ccyl(K.x, K.z, KR.stem + 0.75, 0, KR.capY, 'kroegStem'); solid('kroegStem', K.x, K.z, KR.stem + 0.75);
+    // ronde bar rond de steel (opening aan de achterkant voor de barman)
+    const CR = KR.counterR, gap = 0.5;
+    for (let i = 0; i < 40; i++) {
+      const a0 = i / 40 * TAU, a1 = (i + 1) / 40 * TAU; if (Math.abs(angDiff(a0, 0)) < gap) continue;   // opening aan de achterkant
+      const am = (a0 + a1) / 2, seg = CR * (a1 - a0) + 0.02;
+      S.add(new THREE.BoxGeometry(seg, 1.0, 0.5).translate(0, 0.5, 0), woodD, 0.03, { m: mat4(K.x + Math.sin(am) * CR, 0, K.z + Math.cos(am) * CR, am) });
+      S.add(new THREE.BoxGeometry(seg + 0.02, 0.08, 0.75).translate(0, 1.04, 0.08), wood, 0.05, { m: mat4(K.x + Math.sin(am) * CR, 0, K.z + Math.cos(am) * CR, am) });
+      if (i % 2 === 0) ccyl(K.x + Math.sin(am) * CR, K.z + Math.cos(am) * CR, 0.45, 0, 1.1, 'kroegBar');
+    }
+    // planken met gloeiende flessen (kinderversie: potten met snoep + milkshakeglazen)
+    const bottleC = kids ? [0xffb0e0, 0x9af0ff, 0xfff07a, 0xb0ffb0, 0xffc080] : [0x5fff8a, 0xffb030, 0x7ad8ff, 0xff5a8a, 0xd0a0ff, 0xfff0a0];
+    for (const y of [1.45, 2.15, 2.85]) {
+      S.add(new THREE.CylinderGeometry(KR.stem + 0.68, KR.stem + 0.68, 0.06, 28), woodD, 0.02, { m: km(0, y, 0) });
+      for (let i = 0; i < 30; i++) {
+        const a = i / 30 * TAU + y, r = KR.stem + 0.48, h = RB(0.22, 0.38), c = bottleC[(i + (y * 10 | 0)) % bottleC.length];
+        const g = kids ? new THREE.CylinderGeometry(0.08, 0.08, h * 0.8, 8) : new THREE.CylinderGeometry(0.03, 0.07, h, 7);
+        S.add(g.translate(0, y + 0.04 + h / 2, 0), c, 1.1, { m: mat4(K.x + Math.sin(a) * r, 0, K.z + Math.cos(a) * r, a) });
+      }
+      halo(V(K.x + KR.stem + 0.5, y + 0.3, K.z), 0xffc080, 1.6, 0.3); halo(V(K.x - KR.stem - 0.5, y + 0.3, K.z), 0xffc080, 1.6, 0.3); halo(V(K.x, y + 0.3, K.z - KR.stem - 0.5), 0xffc080, 1.6, 0.3);
+    }
+    // barkrukken rond de bar
+    for (let i = 0; i < 14; i++) {
+      const a = i / 14 * TAU + 0.11; if (Math.abs(angDiff(a, 0)) < 0.6 || Math.abs(angDiff(a, Math.PI)) < 0.3) continue;
+      const r = CR + 1.0, x = K.x + Math.sin(a) * r, z = K.z + Math.cos(a) * r;
+      S.add(new THREE.CylinderGeometry(0.05, 0.08, 0.62, 6).translate(0, 0.31, 0), woodD, 0.02, { m: mat4(x, 0, z, a) });
+      S.add(new THREE.CylinderGeometry(0.24, 0.22, 0.1, 10).translate(0, 0.66, 0), 0xd2382a, 0.05, { m: mat4(x, 0, z, a) });
+      kroeg.counterStools.push({ x, z, yaw: a + Math.PI });
+    }
+    // ronde tafels met krukjes
+    const TBL = [[9.5, 0.4], [10.5, 1.3], [9.8, 2.2], [11.2, -0.5], [10.2, -1.5], [13.6, 2.9], [14.2, -2.5]];
+    TBL.forEach(([r, a], ti) => {
+      const x = K.x + Math.sin(a) * r, z = K.z + Math.cos(a) * r, big = ti >= 5;
+      S.add(new THREE.CylinderGeometry(0.12, 0.2, 0.72, 8).translate(0, 0.36, 0), woodD, 0.02, { m: mat4(x, 0, z) });
+      S.add(new THREE.CylinderGeometry(big ? 1.05 : 0.8, big ? 1.05 : 0.8, 0.08, 18).translate(0, 0.76, 0), wood, 0.06, { m: mat4(x, 0, z) });
+      S.add(new THREE.SphereGeometry(0.1, 8, 6).translate(0, 0.86, 0), 0xffc060, 1.6, { m: mat4(x, 0, z) }); halo(V(x, 0.95, z), 0xffb060, 0.9, 0.5);
+      ccyl(x, z, big ? 1.0 : 0.75, 0, 0.8, 'kroegTable'); solid('kroegTable', x, z, big ? 1.0 : 0.75);
+      const seats = [];
+      for (let k = 0; k < (big ? 4 : 3); k++) {
+        const sa = a + k / (big ? 4 : 3) * TAU + 0.4, sr = big ? 1.65 : 1.35, sx = x + Math.sin(sa) * sr, sz = z + Math.cos(sa) * sr;
+        S.add(new THREE.CylinderGeometry(0.26, 0.22, 0.32, 10).translate(0, 0.16, 0), 0xa06a3a, 0.02, { m: mat4(sx, 0, sz) });
+        seats.push({ x: sx, z: sz, yaw: Math.atan2(x - sx, z - sz) });
+      }
+      kroeg.tables.push({ x, z, seats, big });
+    });
+    // dartbord (paddenstoel-schijf op een paal) + werplijn, sjoelbak, jukebox
+    { const a = -2.0, r = 17.2, x = K.x + Math.sin(a) * r, z = K.z + Math.cos(a) * r, face = a + Math.PI;
+      S.add(new THREE.CylinderGeometry(0.1, 0.12, 2.0, 6).translate(0, 1.0, 0), woodD, 0.02, { m: mat4(x, 0, z, face) });
+      const bm = mat4(x, 1.7, z, face).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2));
+      for (let k = 0; k < 5; k++) S.add(new THREE.CylinderGeometry(0.5 - k * 0.1, 0.5 - k * 0.1, 0.05 + k * 0.008, 20).translate(0, 0.08, 0), k % 2 ? 0xfff0d0 : 0xd2382a, k === 4 ? 1.2 : 0.15, { m: bm });
+      ccyl(x, z, 0.3, 0, 2.2, 'dartboard');
+      kroeg.dartBoard = { p: V(x + Math.sin(face) * 0.14, 1.7, z + Math.cos(face) * 0.14), face, thrower: { x: K.x + Math.sin(a) * (r - 4.2), z: K.z + Math.cos(a) * (r - 4.2), yaw: face + Math.PI } };
+    }
+    { const a = 2.1, r = 16.5, x = K.x + Math.sin(a) * r, z = K.z + Math.cos(a) * r, yaw = a + Math.PI / 2;
+      S.add(new THREE.BoxGeometry(0.8, 0.7, 4.6).translate(0, 0.35, 0), woodD, 0.03, { m: mat4(x, 0, z, yaw) });
+      S.add(new THREE.BoxGeometry(0.66, 0.04, 4.5).translate(0, 0.72, 0), 0xe8c890, 0.1, { m: mat4(x, 0, z, yaw) });
+      for (let k = 0; k < 3; k++) S.add(new THREE.BoxGeometry(0.62, 0.012, 0.04).translate(0, 0.745, 1.4 + k * 0.32), 0xd2382a, 0.4, { m: mat4(x, 0, z, yaw) });
+      cbox(x - 1.4, 0, z - 1.4, x + 1.4, 0.75, z + 1.4, 'shuffleboard');
+      kroeg.shuffle = { x, z, yaw };
+    }
+    { const a = -0.55, r = KR.cap - 3.2, x = K.x + Math.sin(a) * r, z = K.z + Math.cos(a) * r, yaw = a + Math.PI;
+      S.add(new THREE.BoxGeometry(1.1, 1.5, 0.7).translate(0, 0.75, 0), 0x6a3a8a, 0.1, { m: mat4(x, 0, z, yaw) });
+      S.add(new THREE.CylinderGeometry(0.55, 0.55, 0.72, 16, 1, false, -Math.PI / 2, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2).translate(0, 1.5, 0), 0xffd84a, 1.4, { m: mat4(x, 0, z, yaw) });
+      for (let k = 0; k < 5; k++) S.add(new THREE.BoxGeometry(0.9, 0.06, 0.02).translate(0, 0.35 + k * 0.18, 0.36), [0xff5a8a, 0x5fd8ff, 0xb0ff6a, 0xffb030, 0xd0a0ff][k], 1.6, { m: mat4(x, 0, z, yaw) });
+      halo(V(x, 1.6, z), 0xffc060, 2.2, 0.5); cbox(x - 0.7, 0, z - 0.7, x + 0.7, 1.9, z + 0.7, 'jukebox');
+      kroeg.jukebox = V(x, 0, z);
+    }
+    // hangende lantaarns onder de hoed
+    for (let i = 0; i < 16; i++) {
+      const a = i / 16 * TAU, r = i % 2 ? 9 : 14.5, x = K.x + Math.sin(a) * r, z = K.z + Math.cos(a) * r, y = KR.capY - (i % 2 ? 2.4 : 1.2);
+      S.add(new THREE.CylinderGeometry(0.015, 0.015, KR.capY + 0.5 - y, 3).translate(0, (KR.capY + 0.5 - y) / 2 + y, 0), 0x2a2036, 0, { m: mat4(x, 0, z) });
+      S.add(new THREE.SphereGeometry(0.32, 10, 8).translate(0, y, 0), i % 3 ? 0xffc060 : 0xff8ad8, 2.2, { m: mat4(x, 0, z) });
+      halo(V(x, y, z), i % 3 ? 0xffb050 : 0xff8ad8, 2.6, 0.55);
+    }
+    // naambord bij de ingang (canvas-tekst, eigen mesh)
+    {
+      const cv = document.createElement('canvas'); cv.width = 512; cv.height = 160; const x = cv.getContext('2d');
+      x.fillStyle = '#3a2418'; x.fillRect(0, 0, 512, 160); x.strokeStyle = '#ffd84a'; x.lineWidth = 8; x.strokeRect(6, 6, 500, 148);
+      x.fillStyle = '#ffd84a'; x.font = 'bold 54px serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillText(kids ? 'IJssalon De Zwam' : 'De Zwammenkroeg', 256, 64); x.font = 'italic 28px serif'; x.fillStyle = '#ffe8c0';
+      x.fillText(kids ? 'ijs · limonade · spelletjes' : 'bier · spelletjes · gezelligheid', 256, 118);
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+      const sm = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0x8a6a4a, roughness: 0.8 });
+      const sg = new THREE.PlaneGeometry(4.2, 1.3), sign = new THREE.Mesh(sg, sm);
+      const sz = K.z - KR.cap - 1.5; sign.position.set(K.x, 3.2, sz); sign.rotation.y = Math.PI; root.add(sign);
+      for (const e of [-1, 1]) { S.add(new THREE.CylinderGeometry(0.1, 0.13, 3.9, 6).translate(0, 1.95, 0), woodD, 0.02, { m: mat4(K.x + e * 2.2, 0, sz + 0.05) }); ccyl(K.x + e * 2.2, sz, 0.16, 0, 3.9, 'kroegSign'); }
+      disposables.push(sg, sm, tex);
+      const sb = new THREE.Mesh(sg, sm); sb.position.set(K.x, 3.2, sz + 0.02); root.add(sb);   // achterkant ook leesbaar
+    }
+    // één warm licht onder de hoed
+    kroeg.light = new THREE.PointLight(0xffb070, 10, 26, 1.4); kroeg.light.position.set(K.x, KR.capY - 3, K.z); root.add(kroeg.light);
+    kroeg.barman = { x: K.x, z: K.z - (KR.stem + 1.3), yaw: Math.PI };   // achter de bar, kijkt naar de ingang (dorpskant)
   }
 
   // =========================================================================
@@ -1764,8 +2001,8 @@ export function buildVillage(scene, env, { createCharacter } = {}) {
         const t = (i + 0.5) / Lr.n, a = -2.2 + t * 4.4 + R(-0.12, 0.12);
         const dir = V(Math.sin(a), 0, Math.cos(a));
         // afstand gemeten vanaf de dorpsrand (rechthoek), plus de laag-afstand
-        const cx = 0, cz = 44;
-        const tx = dir.x !== 0 ? Math.abs(60 / dir.x) : 1e9, tz = dir.z > 0 ? 50 / dir.z : dir.z < 0 ? 50 / -dir.z : 1e9;
+        const cx = 0, cz = 82;   // dorp loopt nu tot z 170 (x ±80 achterin)
+        const tx = dir.x !== 0 ? Math.abs(80 / dir.x) : 1e9, tz = dir.z > 0 ? 88 / dir.z : dir.z < 0 ? 88 / -dir.z : 1e9;
         const edge = Math.min(tx, tz), d = edge + R(Lr.dist[0], Lr.dist[1]);
         const x = cx + dir.x * d, z = cz + dir.z * d;
         const H = R(Lr.H[0], Lr.H[1]), W = H * 0.5, v = (i + li) % 4;
@@ -1798,7 +2035,8 @@ export function buildVillage(scene, env, { createCharacter } = {}) {
       if (!geo || !e.list.length) continue;
       const im = new THREE.InstancedMesh(geo, mat, e.list.length);
       e.list.forEach((m, i) => im.setMatrixAt(i, m));
-      im.castShadow = false; im.receiveShadow = true;   // deco werpt geen schaduw (bespaart een schaduw-pass per variant) im.computeBoundingSphere(); im.name = 'village_inst_' + key;
+      im.castShadow = false; im.receiveShadow = true;   // deco werpt geen schaduw (bespaart een schaduw-pass per variant)
+      im.computeBoundingSphere(); im.name = 'village_inst_' + key;   // stond per ongeluk in het commentaar → deco verdween bij draaien
       root.add(im); instMeshes.push(im); disposables.push(geo);
     }
   }
@@ -2333,6 +2571,137 @@ export function buildVillage(scene, env, { createCharacter } = {}) {
     });
   }
 
+
+  // ---- 9. De Zwammenkroeg: gasten aan tafels (drinken, proosten, kaarten, dobbelen, armworstelen),
+  //         darts en sjoelen. Alles in één activiteit (verborgen als je ver weg bent). ----
+  {
+    const K = KROEG, guests = [], props = [];
+    const LOOKS = [[0xc8402a, 0xf2c21a, 0x2a1a10], [0x2a8a5a, 0xd2382a, 0xe8b060], [0x6a4acf, 0x3ad8a0, 0x1a1a22], [0xe07a2a, 0x5fd8ff, 0x8a5a2a],
+      [0x3a7aff, 0xfff3a0, 0xd8283a], [0xff6ad5, 0x5fd8ff, 0x7a4cff], [0x4a3a7a, 0xc9a8ff, 0xe6dcff], [0x2f6a4a, 0xffc23a, 0xb8642a]];
+    let li = 0;
+    const guest = (x, z, yaw, role, extra = {}) => {
+      const L = LOOKS[li++ % LOOKS.length];
+      const v = mkV({ hoodie: L[0], scarf: L[1], hair: L[2], name: 'kroeggast' }, x, groundH(x, z), z, yaw, role === 'stand' ? 0.28 : 0);
+      if (!v) return null;
+      const P = { w: 1, gL: [-0.2, 0.37, 0.36, -0.55, 0, 0.75], gR: [0.2, 0.37, 0.36, -0.55, 0, -0.75], wR: V(), wRw: 0, wL: V(), wLw: 0, mo: 0, eye: 1, eyeS: 1, hrx: 0, hry: 0, hrz: 0, lx: 0, lz: 0, tw: 0, udy: 0, brow: 0, sy: 0 };
+      const g = { v, P, role, ph: rb() * 6, next: 2 + rb() * 6, t: -1, cheer: 0, ...extra };
+      v.s.sit = role !== 'stand'; v.s.pose = P;
+      guests.push(g); return g;
+    };
+    // mok (18+) of milkshake/ijsje (kinderversie) in de rechterwant
+    const mugGeo = kids
+      ? mergeGeometries([paint(new THREE.CylinderGeometry(0.05, 0.035, 0.13, 8).translate(0, 0.065, 0), 0xffb0e0, 0.4), paint(new THREE.CylinderGeometry(0.006, 0.006, 0.12, 4).rotateZ(0.3).translate(0.02, 0.16, 0), 0xffffff, 0.2)])
+      : mergeGeometries([paint(new THREE.CylinderGeometry(0.055, 0.05, 0.14, 8).translate(0, 0.07, 0), 0xe8c070, 0.35), paint(new THREE.CylinderGeometry(0.056, 0.056, 0.03, 8).translate(0, 0.15, 0), 0xfff8f0, 0.3), paint(new THREE.TorusGeometry(0.035, 0.01, 4, 8, Math.PI).rotateZ(-Math.PI / 2).translate(0.06, 0.07, 0), 0xd8b060, 0.2)]);
+    disposables.push(mugGeo);
+    const giveMug = (g) => { const m = new THREE.Mesh(mugGeo, mats.fs); if (canAttach(g.v)) { g.v.ch.attach('handR', m); g.mug = m; } };
+    const mouthOf = (v, out) => { const m = v._mouth || (v._mouth = v.ch.root.getObjectByName('mouth')?.parent); if (m) { m.updateWorldMatrix(true, false); return out.setFromMatrixPosition(m.matrixWorld); } return out.copy(v.ch.root.position).setY(v.ch.root.position.y + 0.6); };
+    const set6 = (a, x, y, z, rx, ry, rz) => { a[0] = x; a[1] = y; a[2] = z; a[3] = rx; a[4] = ry; a[5] = rz; };
+    const mix6 = (a, k, x, y, z, rx, ry, rz) => { a[0] += (x - a[0]) * k; a[1] += (y - a[1]) * k; a[2] += (z - a[2]) * k; a[3] += (rx - a[3]) * k; a[4] += (ry - a[4]) * k; a[5] += (rz - a[5]) * k; };
+    const sst = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+    const baseSit = (g, t) => { const P = g.P; P.wRw = P.wLw = 0; P.mo = 0; P.eye = 1; P.hrx = 0.02; P.hry = Math.sin(t * 0.4 + g.ph) * 0.15; P.hrz = Math.sin(t * 0.7 + g.ph) * 0.05; P.lx = 0; P.udy = 0;
+      set6(P.gL, -0.2, 0.42 + Math.sin(t * 2 + g.ph) * 0.01, 0.4, -0.55, 0, 0.75); set6(P.gR, 0.22, 0.5, 0.42, -0.7, 0, -0.5); };
+    const _m = V(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
+    // drinken: mok naar de mond, hoofd achterover; mok blijft rechtop behalve tijdens de slok
+    function drink(g, t, dt) {
+      const P = g.P; g.next -= dt;
+      if (g.t < 0 && g.next <= 0) { g.t = 0; g.next = 5 + rb() * 6; }
+      let k = 0;
+      if (g.t >= 0) { g.t += dt; const u = g.t; k = sst(0, 0.5, u) * (1 - sst(1.6, 2.1, u)); if (u > 2.2) g.t = -1; }
+      if (k > 0) { mix6(P.gR, k, 0.1, 0.85, 0.5, -1.3, 0, 0.4); mouthOf(g.v, P.wR); P.wR.y -= 0.03; P.wR.addScaledVector(_m.set(Math.sin(g.v.yaw), 0, Math.cos(g.v.yaw)), 0.05); P.wRw = k; P.hrx -= 0.3 * k; P.eye = 1 - 0.6 * k; }
+      if (g.mug) { _e.set(-1.2 * k, g.v.yaw, 0, 'YXZ'); _q.setFromEuler(_e); setWorldQuat(g.mug, _q); }
+    }
+    function cheer(g, t) { const c = g.cheer; if (c <= 0) return; const P = g.P, j = Math.abs(Math.sin(t * 9)); mix6(P.gR, c, 0.3, 1.1 + 0.05 * j, 0.35, -1.6, 0, -0.4); mix6(P.gL, c * 0.7, -0.4, 0.9 + 0.05 * j, 0.3, -1.2, 0, 0.6); P.mo = 0.7 * c; P.hrx -= 0.2 * c; P.udy += 0.02 * j * c; if (g.mug) { _q.setFromEuler(_e.set(0, g.v.yaw, 0, 'YXZ')); setWorldQuat(g.mug, _q); } }
+
+    // gasten: drinkers aan de tafels + aan de bar
+    const T = kroeg.tables;
+    const drinkers = [];
+    [[0, 0], [1, 2], [5, 0], [6, 1]].forEach(([ti, si]) => { const st = T[ti]?.seats[si]; if (!st) return; const g = guest(st.x, st.z, st.yaw, 'drink'); if (g) { giveMug(g); drinkers.push(g); } });
+    [2, 7].forEach((i) => { const st = kroeg.counterStools[i]; if (!st) return; const g = guest(st.x, st.z, st.yaw, 'drink'); if (g) { giveMug(g); g.v.ch.root.position.y += 0.33; drinkers.push(g); } });
+    // kaarten (tafel 2): kaartwaaier in de linkerwant, om beurten een kaart op tafel slaan
+    const cardGeo = paint(new THREE.BoxGeometry(0.07, 0.1, 0.004), 0xfff8f0, 0.25); disposables.push(cardGeo);
+    const cardT = T[2], cardPlayers = cardT ? cardT.seats.map((st) => guest(st.x, st.z, st.yaw, 'cards')).filter(Boolean) : [];
+    const pile = [];
+    for (let i = 0; i < 6; i++) { const c = new THREE.Mesh(cardGeo, mats.fs); c.visible = false; c.rotation.set(-Math.PI / 2, 0, rb() * TAU); if (cardT) c.position.set(cardT.x + RB(-0.15, 0.15), 0.81 + i * 0.004, cardT.z + RB(-0.15, 0.15)); root.add(c); pile.push(c); props.push(c); }
+    for (const g of cardPlayers) { if (!canAttach(g.v)) continue; const fan = new THREE.Group(); for (let k = 0; k < 4; k++) { const c = new THREE.Mesh(cardGeo, mats.fs); c.position.set(-0.03 + k * 0.02, 0.04, 0); c.rotation.z = -0.4 + k * 0.25; fan.add(c); } g.v.ch.attach('handL', fan); g.fan = fan; }
+    let cardTurn = 0, cardT0 = 2, pileN = 0;
+    // dobbelen (tafel 3): schudden, gooien, juichen of balen
+    const dieGeo = paint(new THREE.BoxGeometry(0.07, 0.07, 0.07), 0xfff8f0, 0.5); disposables.push(dieGeo);
+    const diceT = T[3], dicers = diceT ? diceT.seats.slice(0, 2).map((st) => guest(st.x, st.z, st.yaw, 'dice')).filter(Boolean) : [];
+    const dice = [0, 1].map(() => { const d = new THREE.Mesh(dieGeo, mats.fs); if (diceT) d.position.set(diceT.x, 0.84, diceT.z); root.add(d); props.push(d); return d; });
+    const diceSt = { t: 0, who: 0, from: V(), to: [V(), V()] };
+    // armworstelen (tafel 4): twee gasten tegenover elkaar, handen samen, heen en weer tot iemand wint
+    const armT = T[4], arm = [];
+    if (armT) { const a0 = Math.atan2(armT.seats[0].x - armT.x, armT.seats[0].z - armT.z); for (const sd of [0, Math.PI]) { const x = armT.x + Math.sin(a0 + sd) * 1.15, z = armT.z + Math.cos(a0 + sd) * 1.15; const g = guest(x, z, Math.atan2(armT.x - x, armT.z - z), 'arm'); if (g) arm.push(g); } }
+    const armSt = { t: 0, win: 0 };
+    // darts: staande speler gooit pijltjes in de paddenstoel-schijf
+    const dartGeo = paint(new THREE.ConeGeometry(0.02, 0.16, 5).rotateX(Math.PI / 2), 0xd2382a, 0.4); disposables.push(dartGeo);
+    const DB = kroeg.dartBoard, darter = DB ? guest(DB.thrower.x, DB.thrower.z, DB.thrower.yaw, 'stand') : null;
+    const darts = [0, 1, 2].map(() => { const d = new THREE.Mesh(dartGeo, mats.fs); d.visible = false; root.add(d); props.push(d); return d; });
+    const dartSt = { t: 0, n: 0, fly: null };
+    // sjoelen: staande speler duwt een schijf over de lange bak
+    const SB = kroeg.shuffle, puck = new THREE.Mesh(paint(new THREE.CylinderGeometry(0.1, 0.1, 0.04, 12), 0x3a7aff, 0.6), mats.fs); disposables.push(puck.geometry);
+    const sDir = SB ? V(Math.sin(SB.yaw + Math.PI / 2), 0, Math.cos(SB.yaw + Math.PI / 2)) : V();
+    const slider = SB ? guest(SB.x - sDir.x * 2.9, SB.z - sDir.z * 2.9, Math.atan2(sDir.x, sDir.z), 'stand') : null;
+    if (SB) { root.add(puck); props.push(puck); }
+    const shufSt = { t: 0, d: 0 };
+
+    act('kroeg', K.x, K.z, guests.map((g) => g.v), props, (dt, t, pp) => {
+      for (const g of guests) baseSit(g, t);
+      // drinken + af en toe samen proosten
+      for (const g of drinkers) drink(g, t, dt);
+      if (rb() < dt * 0.12 && drinkers.length > 1) { const a = drinkers[(rb() * drinkers.length) | 0]; for (const g of drinkers) if (Math.hypot(g.v.ch.root.position.x - a.v.ch.root.position.x, g.v.ch.root.position.z - a.v.ch.root.position.z) < 3) g.cheer = 1; sound('clink', a.v.ch.root.position); }
+      for (const g of guests) { if (g.cheer > 0) { cheer(g, t); g.cheer = Math.max(0, g.cheer - dt * 0.6); } }
+      // kaarten
+      if (cardT && cardPlayers.length) {
+        cardT0 -= dt;
+        for (let i = 0; i < cardPlayers.length; i++) { const g = cardPlayers[i], P = g.P; set6(P.gL, -0.12, 0.7, 0.42, -1.0, 0, 0.9); P.hrx += 0.12; if (g.fan) { _q.setFromEuler(_e.set(0.4, g.v.yaw + Math.PI, 0, 'YXZ')); setWorldQuat(g.fan, _q); } }
+        const g = cardPlayers[cardTurn % cardPlayers.length], u = 2 - cardT0;
+        if (cardT0 < 0.6) { const k = sst(0.6, 0.3, cardT0) * sst(-0.2, 0.05, cardT0 + 0.2); mix6(g.P.gR, Math.min(1, k), 0.05, 0.9, 0.6, -1.4, 0, 0); g.P.wR.set(cardT.x, 0.88, cardT.z); g.P.wRw = Math.min(1, k); }
+        if (cardT0 <= 0) { cardT0 = 1.6 + rb() * 1.5; cardTurn++; const c = pile[pileN % pile.length]; c.visible = true; c.rotation.z = rb() * TAU; pileN++; sound('pop', c.position); if (pileN % 7 === 0) { for (const q of pile) q.visible = false; for (const p2 of cardPlayers) p2.cheer = 0.8; } }
+        void u;
+      }
+      // dobbelen
+      if (diceT && dicers.length) {
+        diceSt.t += dt; const g = dicers[diceSt.who % dicers.length], u = diceSt.t;
+        if (u < 1.2) { const sh = Math.sin(t * 28) * 0.06; mix6(g.P.gR, sst(0, 0.3, u), 0.05 + sh, 0.95, 0.55, -1.0, 0, 0); for (const d of dice) d.visible = false; }
+        else if (u < 1.9) { const k = (u - 1.2) / 0.7; dice.forEach((d, i) => { d.visible = true; d.position.set(diceT.x + (i - 0.5) * 0.2 * k + Math.sin(g.v.yaw) * 0.4 * (1 - k), 0.84 + Math.sin(k * Math.PI) * 0.35, diceT.z + Math.cos(g.v.yaw) * 0.4 * (1 - k) + (i - 0.5) * 0.1); d.rotation.set(k * 9 + i, k * 7, k * 5); }); if (u - dt < 1.9 && u >= 1.9 - dt) sound('thud', dice[0].position); }
+        else if (u < 1.95) { /* geland */ }
+        else if (u > 4.2) { diceSt.t = 0; diceSt.who++; if (rb() < 0.5) g.cheer = 1; else { g.P.hrx += 0.4; } }
+      }
+      // armworstelen
+      if (arm.length === 2) {
+        armSt.t += dt; const u = armSt.t, sw = u < 6 ? Math.sin(u * 2.3) * 0.12 * (1 - u / 7) + Math.sin(u * 7) * 0.02 : (armSt.win ? 1 : -1) * Math.min(0.35, (u - 6) * 1.2);
+        const ax = arm[1].v.ch.root.position.x - arm[0].v.ch.root.position.x, az = arm[1].v.ch.root.position.z - arm[0].v.ch.root.position.z, al = Math.hypot(ax, az) || 1;
+        const px = -az / al, pz = ax / al;
+        for (const g of arm) { mix6(g.P.gR, 1, 0.1, 0.75, 0.55, -0.9, 0, 0); g.P.wR.set(armT.x + px * sw, 0.95, armT.z + pz * sw); g.P.wRw = 1; g.P.lx += 0.12; g.P.mo = 0.2 + 0.15 * Math.abs(Math.sin(t * 6)); g.P.eye = 0.6; }
+        if (u > 6 && u - dt <= 6) armSt.win = rb() < 0.5 ? 1 : 0;
+        if (u > 6.5 && u - dt <= 6.5) { arm[armSt.win].cheer = 1; sound('thud', arm[0].v.ch.root.position); }
+        if (u > 9) armSt.t = 0;
+      }
+      // darts
+      if (darter && DB) {
+        dartSt.t += dt; const u = dartSt.t, P = darter.P;
+        set6(P.gL, -0.35, 0.55, 0.2, 0, 0, 0.4); set6(P.gR, 0.3, 0.6, 0.15, 0, 0, -0.4);
+        const wind = sst(0.2, 0.7, u) * (1 - sst(0.75, 0.85, u)), thr = sst(0.75, 0.85, u) * (1 - sst(1.2, 1.6, u));
+        mix6(P.gR, wind, 0.25, 1.15, -0.05, -0.6, 0, -0.3); mix6(P.gR, thr, 0.2, 1.05, 0.55, -1.4, 0, -0.2);
+        if (u > 0.8 && !dartSt.fly) { const d = darts[dartSt.n % 3]; d.visible = true; dartSt.fly = { d, t: 0, a: darter.v.ch.getAnchor ? darter.v.ch.getAnchor('handR', V()) : darter.v.ch.root.position.clone().setY(1.1), b: DB.p.clone().add(V(RB(-0.25, 0.25), RB(-0.25, 0.25), 0)) }; }
+        if (dartSt.fly) { const f = dartSt.fly; f.t = Math.min(1, f.t + dt / 0.45); f.d.position.copy(f.a).lerp(f.b, f.t); f.d.position.y += Math.sin(f.t * Math.PI) * 0.35; f.d.lookAt(f.b); if (f.t >= 1 && !f.done) { f.done = true; sound('pop', f.b); } }
+        if (u > 2.6) { dartSt.t = 0; dartSt.fly = null; dartSt.n++; if (dartSt.n % 3 === 0) { for (const d of darts) d.visible = false; darter.cheer = 0.8; } }
+      }
+      // sjoelen
+      if (slider && SB) {
+        shufSt.t += dt; const u = shufSt.t, P = slider.P;
+        set6(P.gL, -0.35, 0.55, 0.2, 0, 0, 0.4); P.lx += 0.25 * sst(0.2, 0.6, u) * (1 - sst(1.0, 1.4, u));
+        mix6(P.gR, sst(0.2, 0.6, u) * (1 - sst(1.0, 1.4, u)), 0.15, 0.62, 0.7, -0.5, 0, 0);
+        if (u < 0.9) shufSt.d = 0.4 * sst(0.3, 0.9, u);
+        else { if (!shufSt.go) { shufSt.go = 2.2 + rb() * 1.6; } shufSt.d = Math.min(shufSt.go, shufSt.d + dt * Math.max(0.2, (shufSt.go - shufSt.d) * 2.5)); }
+        puck.position.set(SB.x + sDir.x * (shufSt.d - 2.1), 0.76, SB.z + sDir.z * (shufSt.d - 2.1));
+        if (u > 5) { shufSt.t = 0; shufSt.go = 0; if (shufSt.d > 3.1) slider.cheer = 1; }
+      }
+      for (const g of guests) g.v.ch.update(dt, g.v.s);
+    });
+  }
+
   // =========================================================================
   // Update
   // =========================================================================
@@ -2343,11 +2712,11 @@ export function buildVillage(scene, env, { createCharacter } = {}) {
     const pp = playerPos ? _pp.copy(playerPos) : _pp.copy(SQ);
     for (const A of acts) {
       const d = pdist(pp, A.c.x, A.c.z);
-      const vis = A.vis ? d < 44 : d < 40;      // ver weg: niet tekenen (mist) — hysterese tegen knipperen
+      const vis = A.vis ? d < 62 : d < 56;      // ver weg: niet tekenen — pas waar de mist ze al grotendeels verbergt (was 40 m: zichtbaar 'ploppen')
       if (vis !== A.vis) { A.vis = vis; for (const o of A.objs) o.visible = vis; }
       if (!vis) continue;
       A.acc += dt;
-      const every = d > 32 ? 3 : d > 18 ? 2 : 1;
+      const every = d > 44 ? 4 : d > 32 ? 3 : d > 18 ? 2 : 1;
       A.frame = (A.frame + 1) % every;
       if (A.frame !== 0) continue;
       const step = Math.min(A.acc, 0.12); A.acc = 0;
@@ -2411,7 +2780,7 @@ export function buildVillage(scene, env, { createCharacter } = {}) {
     scene.remove(root);
   }
 
-  const contains = (x, z) => x >= REGION.x0 && x <= REGION.x1 && z >= REGION.z0 && z <= REGION.z1;
+  const contains = (x, z) => (x >= REGION.x0 && x <= REGION.x1 && z >= REGION.z0 && z <= REGION.z1) || (x >= BACK.x0 && x <= BACK.x1 && z >= BACK.z0 && z <= BACK.z1);
   const npcs = NPCS.map((n) => ({ ...n, position: V(n.position.x, groundH(n.position.x, n.position.z), n.position.z), lines: n.lines.slice() }));
   const api = {
     name: 'Zwammendorp',
@@ -2422,7 +2791,9 @@ export function buildVillage(scene, env, { createCharacter } = {}) {
     onSound: null,              // optioneel: main kan (name, pos) koppelen: 'creak','thud','pop','grow','splash','meow'
     spots: { square: SQ.clone(), campfire: SQ.clone(), saw: SAW.clone(), laundry: V(-26, 0, LAUNDRY.z), table: TABLE.clone(), pond: POND.clone(), well: WELL.clone(),
       stall: V(9.7, 0, 10), sweeper: V(-5.35, 0, 50), waver: V(7.6, 0, 49), welcomeSign: V(10.5, 0, -3.2), signpost: V(-9.6, 0, -2.4),
-      portalSuggest: [V(14, 0, 14), V(-16, 0, 13)],   // vrije plekken (≥2.6 m) voor het dorps-spiraalpoortje van world.js
+      portalSuggest: [V(14, 0, 14), V(-16, 0, 13)],
+      kroeg: { center: V(KROEG.x, 0, KROEG.z), barman: V(kroeg.barman.x, 0, kroeg.barman.z), barmanYaw: kroeg.barman.yaw, jukebox: kroeg.jukebox?.clone() || V(KROEG.x, 0, KROEG.z), radius: KR.cap,
+        tables: kroeg.tables.map((t) => V(t.x, 0, t.z)), dart: kroeg.dartBoard?.p.clone(), dartThrower: kroeg.dartBoard ? V(kroeg.dartBoard.thrower.x, 0, kroeg.dartBoard.thrower.z) : null, shuffle: kroeg.shuffle ? V(kroeg.shuffle.x, 0, kroeg.shuffle.z) : null },   // vrije plekken (≥2.6 m) voor het dorps-spiraalpoortje van world.js
       doors: HOUSES.filter((H) => H.enter).map((H) => ({ id: H.id, door: V(H.x + Math.sin(H.door) * (H.r + 0.5), 0, H.z + Math.cos(H.door) * (H.r + 0.5)), center: V(H.x, 0, H.z) })) },
     debug: { solids, houses: HOUSES, berryRoute: BERRY_ROUTE, catPts: CAT_PTS, get catGraph() { return catGraph; }, sawA: SAW_A, sawB: SAW_B, villagers, acts, staticMeshes, instMeshes, halos: halos.length,
       laundryLane: { x0: LAUNDRY.x0 + 0.5, x1: LAUNDRY.x1 - 0.5, z: LAUNDRY.z - 0.45 }, sweepLane: { x: -5.35, z0: 46.6, z1: 50.0 }, kidsLoop: { c: SQ.clone(), r0: 5.05, r1: 5.95 } },

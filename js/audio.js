@@ -678,6 +678,14 @@ function tick() {
         for (const k in ambNext) if (k !== 'bubble') ambNext[k] = t + rand(0.2, 1.5);
       }
 
+      // --- kroeg-jukebox: vrolijk 3/4 hoempa-deuntje (alleen dichtbij, via setTavern) ---
+      if (tav.level > 0.01 && tav.out && ctx.state === 'running') {
+        const beat = 60 / TAV_BPM;
+        if (tav.next < t) tav.next = t + 0.05;
+        let guard = 0;
+        while (tav.next < horizon && guard++ < 8) { tavStep(tav.next, beat); tav.next += beat; }
+      } else tav.next = t + 0.1;
+
       // --- dub-lusje bij de blowhoek (alleen hoorbaar dichtbij, via setDub) ---
       if (dub.level > 0.01 && dub.out && ctx.state === 'running') {
         const stepDur = 60 / DUB_BPM / 2;
@@ -705,7 +713,7 @@ function tick() {
 
 // ================= SFX =================
 const RATE = { step: 0.085, talk: 0.05, frog: 0.12, splash: 0.1, land: 0.07, orb: 0.04, jump: 0.05,
-  bird: 0.25, birdCry: 0.4, bounce: 0.08, spit: 0.06, stomp: 0.05, hurt: 0.15, whoosh: 0.08, click: 0.03, chill: 0.3, voices: 0.6, cough: 0.4, gibber: 0.15 };
+  bird: 0.25, birdCry: 0.4, bounce: 0.08, spit: 0.06, stomp: 0.05, hurt: 0.15, whoosh: 0.08, click: 0.03, chill: 0.3, voices: 0.6, cough: 0.4, gibber: 0.15, burp: 1.2, hiccup: 0.8, clink: 0.2 };
 
 function whooshAt(t, o = {}) {
   const v = V();
@@ -776,6 +784,26 @@ function noiseHit(t, o) {
 }
 
 const VOWELS = [[800, 1200], [500, 900], [450, 1900], [320, 2300], [350, 800], [650, 1700]];
+
+// ---------- kroeg: hoempa-wals (eigen akkoorden), accordeon-achtige stabs + bas + simpele melodie ----------
+const TAV_BPM = 168;
+const tav = { level: 0, next: 0, step: 0, out: null };
+const TAV_CH = [{ bass: 48, pad: [60, 64, 67] }, { bass: 43, pad: [59, 62, 67] }, { bass: 48, pad: [60, 64, 67] }, { bass: 41, pad: [60, 65, 69] },
+  { bass: 48, pad: [60, 64, 67] }, { bass: 43, pad: [59, 62, 65] }, { bass: 45, pad: [60, 64, 69] }, { bass: 43, pad: [59, 62, 67] }];
+const TAV_MEL = [72, 74, 76, 79, 76, 74, 72, 71, 72, 76, 79, 81, 79, 76, 74, 72];
+function buildTav() { tav.out = ctx.createGain(); tav.out.gain.value = 0; tav.out.connect(master); }
+function tavStep(t, beat) {
+  const s = tav.step % 3, bar = (tav.step / 3 | 0) % TAV_CH.length, ch = TAV_CH[bar];
+  if (s === 0) { const v = V(), o = osc(v, 'triangle', mtof(ch.bass - 12)), g = gain(v, 0); o.connect(g); env(g.gain, t, 0.005, 0.2, beat * 0.8); g.connect(tav.out); v.s(o, t, t + beat); }
+  else {
+    const v = V(), lp = filt(v, 'lowpass', 2200, 0.8), g = gain(v, 0), tr = osc(v, 'sine', 6), tg = gain(v, 0.02);
+    tr.connect(tg); tg.connect(g.gain);
+    for (const m of ch.pad) for (const d of [-6, 6]) { const o = osc(v, 'sawtooth', mtof(m)); o.detune.value = d; o.connect(lp); v.s(o, t, t + beat * 0.6); }
+    lp.connect(g); env(g.gain, t, 0.01, 0.045, beat * 0.45); g.connect(tav.out); v.s(tr, t, t + beat * 0.6);
+  }
+  if (s !== 1 || Math.random() < 0.5) { const m = TAV_MEL[(tav.step >> 1) % TAV_MEL.length]; const v = V(), o = osc(v, 'square', mtof(m)), lp = filt(v, 'lowpass', 1800, 1), g = gain(v, 0); o.connect(lp); lp.connect(g); env(g.gain, t, 0.01, 0.035, beat * 0.7); g.connect(tav.out); v.s(o, t, t + beat * 0.8); }
+  tav.step++;
+}
 
 // ---------- blowhoek: zacht procedureel dub/reggae-lusje (eigen akkoorden, geen bestaande muziek) ----------
 // Eén-drop ritme: rimshot + zachte kick op tel 3, 'skank'-akkoordjes op de tegentijd met dub-echo, ronde bas.
@@ -1000,6 +1028,15 @@ const SFX = {
     route(v, g, buses.sfx, (o && o.pan) || 0, 0.1);
     v.s(s, t, t + dur + 0.03);
   },
+  // Feeënboomhuis: feeënstof-glinster en de piep van de pasjeslezer (o.ok = hoge 'goedgekeurd'-piep)
+  fee(t) {
+    [84, 88, 91, 96, 100].forEach((m, i) => bell(t + i * 0.06, mtof(m), 0.035, buses.sfx, (i - 2) * 0.3, 0.8, 1.2));
+    chime(t + 0.25, { count: 5, bus: buses.sfx, gain: 0.025, step: 0.05, rev: 0.9, dur: 1.4 });
+  },
+  beep(t, o) {
+    const v = V(), f = o && o.ok ? 1760 : 1320, s = osc(v, 'square', f), g = gain(v, 0), lp = filt(v, 'lowpass', 3500, 0.7);
+    s.connect(lp); lp.connect(g); env(g.gain, t, 0.004, 0.05, o && o.ok ? 0.28 : 0.1); route(v, g, buses.sfx, 0, 0.1); v.s(s, t, t + 0.35);
+  },
   checkpoint(t) {
     [69, 73, 76, 81].forEach((m, i) => bell(t + i * 0.09, mtof(m), 0.07, buses.sfx, 0, 0.7, 1.4));
     chime(t + 0.4, { count: 4, bus: buses.sfx, gain: 0.03, step: 0.06, rev: 0.8, dur: 1.2 });
@@ -1049,6 +1086,10 @@ const SFX = {
     sweepTone(t, { type: 'sine', f0: 140, f1: 620, sweep: 0.25, dur: 0.5, gain: 0.3, vib: 13, vibDepth: 60, vibDecay: true });
     sweepTone(t, { type: 'triangle', f0: 280, f1: 1240, sweep: 0.25, dur: 0.35, gain: 0.06 });
   },
+  // ---- kroeg ----
+  burp(t) { sweepTone(t, { type: 'sawtooth', f0: 110, f1: 70, dur: 0.35, gain: 0.12, lp: 500, vib: 18, vibDepth: 12 }); noiseHit(t, { type: 'lowpass', f: 400, dur: 0.3, gain: 0.06 }); },
+  hiccup(t) { sweepTone(t, { type: 'triangle', f0: 380, f1: 720, dur: 0.09, gain: 0.16 }); noiseHit(t, { type: 'bandpass', f: 1200, Q: 2, dur: 0.05, gain: 0.05 }); },
+  clink(t) { bell(t, 2350, 0.05, buses.sfx, 0.2, 0.3, 0.6); bell(t + 0.015, 3120, 0.035, buses.sfx, -0.2, 0.3, 0.5); },
   // ---- blowhoek ----
   gulp(t) { gulpAt(t); sweepTone(t + 0.25, { type: 'triangle', f0: 600, f1: 900, dur: 0.08, gain: 0.06 }); },
   lighter(t) {
@@ -1231,6 +1272,16 @@ export const audio = {
     if (fx) { fx.wobDepth.gain.cancelScheduledValues(t); fx.wobDepth.gain.setTargetAtTime(0.006 + 0.006 * l, t, 0.5); }
   }),
 
+  // kroeg-jukebox: 0 = stil, 1 = vlakbij
+  setTavern: safe(function (level) {
+    const l = clamp(+level || 0, 0, 1);
+    if (Math.abs(l - tav.level) < 0.005 && (tav.out || !ctx)) return;
+    tav.level = l;
+    if (!ctx || !master) return;
+    if (!tav.out) buildTav();
+    const t = now(); tav.out.gain.cancelScheduledValues(t); tav.out.gain.setValueAtTime(tav.out.gain.value, t); tav.out.gain.setTargetAtTime(l * l * 0.6, t, 0.3);
+  }),
+
   setWater: safe(function (level) {
     const l = clamp(+level || 0, 0, 1);
     if (Math.abs(l - waterLevel) < 0.002) return; // elke frame aanroepen is goedkoop
@@ -1250,3 +1301,89 @@ export const audio = {
   }),
 };
 
+
+// ================= LEGENDARISCHE COMBI'S (legend.js, Meneer Kwak) =================
+// Eigen sfx (allemaal 'lg…') + twee lussen: disco-beat en propeller-gezoem. Los blok, raakt de rest niet.
+Object.assign(RATE, { lgThud: 0.2, lgSqueak: 0.08, lgTick: 0.3, lgFire: 0.12, lgCroak: 0.4, lgTongue: 0.15, lgBuy: 0.15 });
+function lgBells(t, notes, gap, peak, rev = 0.6, dur = 0.9) { notes.forEach((m, i) => bell(t + i * gap, mtof(m), peak, buses.sfx, -0.6 + 1.2 * i / Math.max(1, notes.length - 1), rev, dur)); }
+Object.assign(SFX, {
+  lgBuy(t) { lgBells(t, [84, 88, 91, 96], 0.05, 0.06, 0.5, 0.7); noiseHit(t, { type: 'highpass', f: 5000, dur: 0.25, gain: 0.05 }); croak(t + 0.25, { gain: 0.2, base: 95, pulses: 2, bus: buses.sfx, pan: 0, rev: 0.3 }); },
+  lgShop(t) { [48, 55, 60, 63].forEach((m, i) => sweepTone(t + i * 0.03, { type: 'triangle', f0: mtof(m), f1: mtof(m), dur: 1.4, attack: 0.15, gain: 0.05, lp: 900, rev: 0.6 })); },
+  lgMagic(t) { lgBells(t, [72, 79, 84, 88, 91, 96], 0.06, 0.05, 0.8, 1.1); whooshAt(t, { dur: 0.8, f0: 600, f1: 4000, gain: 0.1, rev: 0.5 }); },
+  lgInflate(t, o) { const d = o.dur || 0.5; sweepTone(t, { type: 'sawtooth', f0: 140 * (o.pitch || 1), f1: 420 * (o.pitch || 1), dur: d, gain: 0.07, lp: 1400, vib: 16, vibDepth: 25 }); noiseHit(t, { type: 'bandpass', f: 1800, f1: 3500, Q: 2, dur: d, attack: 0.05, gain: 0.06 }); },
+  lgDeflate(t, o) { const d = o.dur || 1.2; noiseHit(t, { type: 'bandpass', f: 3000, f1: 500, Q: 3, dur: d, attack: 0.05, gain: 0.11 }); sweepTone(t, { type: 'sawtooth', f0: 380, f1: 120, dur: d, gain: 0.04, lp: 900, vib: 24, vibDepth: 40 }); },
+  lgPop(t) { noiseHit(t, { type: 'highpass', f: 900, dur: 0.09, gain: 0.45 }); sweepTone(t, { type: 'sine', f0: 220, f1: 50, dur: 0.18, gain: 0.35 }); lgBells(t + 0.08, [88, 91, 96], 0.04, 0.04); },
+  lgFire(t) { noiseHit(t, { type: 'lowpass', f: 2600, f1: 500, dur: 0.45, attack: 0.02, gain: 0.3 }); sweepTone(t, { type: 'sawtooth', f0: 160, f1: 70, dur: 0.4, gain: 0.08, lp: 700, vib: 30, vibDepth: 20 }); for (let i = 0; i < 5; i++) noiseHit(t + rand(0.05, 0.4), { type: 'highpass', f: 3000, dur: 0.02, gain: 0.05 }); },
+  lgBoom(t, o) { const k = o.big ? 1.6 : 1; noiseHit(t, { type: 'lowpass', f: 1800 * k, f1: 120, dur: 0.6 * k, gain: 0.35 }); sweepTone(t, { type: 'sine', f0: 120, f1: 32, dur: 0.5 * k, gain: 0.45 }); },
+  lgPoof(t) { noiseHit(t, { type: 'bandpass', f: 600, f1: 3000, Q: 1.2, dur: 0.5, attack: 0.02, gain: 0.25 }); lgBells(t + 0.12, [79, 83, 86, 91], 0.05, 0.05); },
+  lgCroak(t, o) { const b = 85 * (o.pitch || 1); croak(t, { gain: 0.3, base: b, pulses: 2, dur: 0.16, gap: 0.06, bus: buses.sfx, pan: 0, rev: 0.3 }); },
+  lgTongue(t) { sweepTone(t, { type: 'sine', f0: 300, f1: 1400, dur: 0.12, gain: 0.2 }); noiseHit(t, { type: 'bandpass', f: 1200, Q: 4, dur: 0.1, gain: 0.08 }); },
+  lgSlurp(t) { sweepTone(t, { type: 'sine', f0: 900, f1: 200, dur: 0.25, gain: 0.18, vib: 30, vibDepth: 60 }); gulpAt(t + 0.22); },
+  lgShrink(t) { sweepTone(t, { type: 'square', f0: 900, f1: 1800, dur: 0.9, gain: 0.05, lp: 3000, vib: 9, vibDepth: 60 }); lgBells(t, [96, 93, 91, 88, 84], 0.1, 0.04); },
+  lgGrow(t) { sweepTone(t, { type: 'sawtooth', f0: 55, f1: 110, dur: 1.4, attack: 0.2, gain: 0.14, lp: 600 }); sweepTone(t, { type: 'sawtooth', f0: 82, f1: 165, dur: 1.4, attack: 0.2, gain: 0.08, lp: 900 }); noiseHit(t, { type: 'lowpass', f: 200, dur: 1.4, attack: 0.3, gain: 0.25 }); },
+  lgStomp(t) { sweepTone(t, { type: 'sine', f0: 90, f1: 28, dur: 0.7, gain: 0.6 }); noiseHit(t, { type: 'lowpass', f: 900, f1: 80, dur: 0.6, gain: 0.35 }); },
+  lgThud(t) { sweepTone(t, { type: 'sine', f0: 70, f1: 35, dur: 0.25, gain: 0.3 }); },
+  lgSqueak(t) { sweepTone(t, { type: 'square', f0: 1400, f1: 2600, dur: 0.09, gain: 0.05, lp: 4000 }); },
+  lgMirror(t) { lgBells(t, [91, 95, 98, 103, 98, 95], 0.05, 0.05, 0.9, 1.4); },
+  lgShatter(t) { for (let i = 0; i < 10; i++) { const tt = t + rand(0, 0.35); noiseHit(tt, { type: 'highpass', f: rand(4000, 8000), dur: 0.04, gain: 0.08 }); bell(tt, rand(2500, 5000), 0.025, buses.sfx, rand(-0.8, 0.8), 0.4, 0.3); } },
+  lgFlip(t) { whooshAt(t, { dur: 0.9, f0: 2400, f1: 200, gain: 0.25 }); sweepTone(t, { type: 'triangle', f0: 900, f1: 120, dur: 0.9, gain: 0.08, vib: 7, vibDepth: 50 }); },
+  lgFart(t, o) {
+    if (o.kids) { [0, 0.12].forEach((d, i) => sweepTone(t + d, { type: 'square', f0: i ? 520 : 390, f1: i ? 600 : 440, dur: 0.16, gain: 0.08, lp: 2500 })); lgBells(t + 0.2, [84, 88, 91, 96], 0.04, 0.05); return; }
+    const d = o.dur || 0.55;
+    sweepTone(t, { type: 'sawtooth', f0: 95, f1: 62, dur: d, gain: 0.2, lp: 650, vib: 34, vibDepth: 22 });
+    noiseHit(t, { type: 'lowpass', f: 500, dur: d, gain: 0.12 }); lgBells(t + d * 0.6, [84, 88, 91], 0.05, 0.04);
+  },
+  lgTimeStop(t) { sweepTone(t, { type: 'sine', f0: 900, f1: 60, dur: 1.2, gain: 0.25, rev: 0.8 }); whooshAt(t, { dur: 1.0, f0: 3000, f1: 300, gain: 0.2, rev: 0.7 }); bell(t + 0.9, mtof(60), 0.12, buses.sfx, 0, 0.9, 2.5); },
+  lgTimeGo(t) { sweepTone(t, { type: 'sine', f0: 60, f1: 900, dur: 0.8, gain: 0.2, rev: 0.6 }); whooshAt(t, { dur: 0.8, f0: 300, f1: 3000, gain: 0.18 }); },
+  lgTick(t, o) { noiseHit(t, { type: 'bandpass', f: o.tock ? 1800 : 2600, Q: 8, dur: 0.03, gain: 0.25, rev: 0.5 }); },
+  lgOracle(t) { [60, 64, 67, 71, 76].forEach((m, i) => sweepTone(t + i * 0.08, { type: 'sine', f0: mtof(m), f1: mtof(m), dur: 2.2, attack: 0.4, gain: 0.05, vib: 5, vibDepth: 4, rev: 0.9 })); lgBells(t + 0.3, [84, 91, 96], 0.2, 0.04, 0.9, 1.5); },
+  lgScratch(t) { noiseHit(t, { type: 'bandpass', f: 600, f1: 2500, Q: 3, dur: 0.18, gain: 0.25 }); noiseHit(t + 0.2, { type: 'bandpass', f: 2500, f1: 500, Q: 3, dur: 0.2, gain: 0.25 }); },
+  lgProp(t) { sweepTone(t, { type: 'sawtooth', f0: 40, f1: 160, dur: 0.9, gain: 0.08, lp: 900 }); },
+  lgBreak(t) { noiseHit(t, { type: 'highpass', f: 1500, dur: 0.2, gain: 0.2 }); sweepTone(t, { type: 'square', f0: 600, f1: 90, dur: 0.5, gain: 0.06, lp: 1500 }); },
+});
+// ---- lussen ----
+const lgl = { disco: 0, prop: 0, timer: 0, next: 0, step: 0, out: null, pr: null };
+const DISCO_BPM = 122, DISCO_B = [36, 36, 48, 36, 39, 39, 51, 41];
+function lgDiscoStep(t, sd) {
+  const s = lgl.step % 16, bar = (lgl.step >> 4) % 2, o = lgl.out;
+  const hit = (fn) => { const v = V(); fn(v); };
+  if (s % 4 === 0) hit(v => { const k = osc(v, 'sine', 150), g = gain(v, 0); k.frequency.setValueAtTime(150, t); k.frequency.exponentialRampToValueAtTime(45, t + 0.15); k.connect(g); env(g.gain, t, 0.002, 0.5, 0.22); g.connect(o); v.s(k, t, t + 0.3); });
+  if (s % 4 === 2) hit(v => { const n = noise(v), h = filt(v, 'highpass', 7500, 0.7), g = gain(v, 0); n.connect(h); h.connect(g); env(g.gain, t, 0.002, 0.09, 0.09); g.connect(o); startNoise(v, n, t, t + 0.12); });
+  if (s % 8 === 4) hit(v => { const n = noise(v), b = filt(v, 'bandpass', 1800, 1.4), g = gain(v, 0); n.connect(b); b.connect(g); env(g.gain, t, 0.002, 0.16, 0.14); g.connect(o); startNoise(v, n, t, t + 0.2); });
+  if (s % 2 === 0) hit(v => { const m = DISCO_B[(s >> 1) % 8] + (bar ? 5 : 0), b = osc(v, 'sawtooth', mtof(m)), lp = filt(v, 'lowpass', 500, 4), g = gain(v, 0); b.connect(lp); lp.connect(g); env(g.gain, t, 0.005, 0.14, sd * 1.6); g.connect(o); v.s(b, t, t + sd * 2); });
+  if (s === 3 || s === 11) hit(v => { const lp = filt(v, 'lowpass', 3000, 1), g = gain(v, 0); for (const m of (bar ? [65, 69, 72] : [60, 64, 67])) { const so = osc(v, 'sawtooth', mtof(m + 12)); so.detune.value = rand(-8, 8); so.connect(lp); v.s(so, t, t + 0.3); } lp.connect(g); env(g.gain, t, 0.005, 0.05, 0.22); g.connect(o); });
+  lgl.step++;
+}
+function lgLoop() {
+  try {
+    if (!ctx) return;
+    const t = now(), sd = 60 / DISCO_BPM / 4;
+    if (lgl.disco > 0.01) { if (lgl.next < t) lgl.next = t + 0.05; while (lgl.next < t + 0.25) { lgDiscoStep(lgl.next, sd); lgl.next += sd; } }
+  } catch (e) {}
+}
+audio.setLegendLoop = safe(function (name, level) {
+  if (!ctx || !master) return;
+  const l = clamp(+level || 0, 0, 1), t = now();
+  if (name === 'disco') {
+    if (!lgl.out) { lgl.out = ctx.createGain(); lgl.out.gain.value = 0; lgl.out.connect(master); }
+    if (Math.abs(l - lgl.disco) < 0.01) return;
+    lgl.disco = l; lgl.out.gain.cancelScheduledValues(t); lgl.out.gain.setValueAtTime(lgl.out.gain.value, t); lgl.out.gain.setTargetAtTime(l * 0.55, t, 0.2);
+  } else if (name === 'prop') {
+    if (l > 0.01 && !lgl.pr) {   // zaagtand door een lowpass, gehakt door een snelle blokgolf (wiekslag)
+      const o = ctx.createOscillator(), lp = ctx.createBiquadFilter(), am = ctx.createGain(), g = ctx.createGain(), lfo = ctx.createOscillator(), lg = ctx.createGain();
+      o.type = 'sawtooth'; o.frequency.value = 85; lp.type = 'lowpass'; lp.frequency.value = 700; am.gain.value = 0.5; g.gain.value = 0;
+      lfo.type = 'square'; lfo.frequency.value = 22; lg.gain.value = 0.45; lfo.connect(lg); lg.connect(am.gain);
+      o.connect(lp); lp.connect(am); am.connect(g); g.connect(master); o.start(); lfo.start();
+      lgl.pr = { o, lp, am, g, lfo, lg };
+    }
+    if (!lgl.pr) return;
+    lgl.prop = l; const p = lgl.pr;
+    p.g.gain.setTargetAtTime(l * 0.09, t, 0.08); p.o.frequency.setTargetAtTime(70 + 70 * l, t, 0.15); p.lfo.frequency.setTargetAtTime(14 + 20 * l, t, 0.15); p.lp.frequency.setTargetAtTime(500 + 900 * l, t, 0.15);
+    if (l <= 0.01) { const q = p; lgl.pr = null; setTimeout(() => { try { q.o.stop(); q.lfo.stop(); for (const n of Object.values(q)) n.disconnect(); } catch (e) {} }, 600); }
+  }
+  if (!lgl.timer && (lgl.disco > 0.01)) lgl.timer = setInterval(lgLoop, 60);
+  if (lgl.timer && lgl.disco <= 0.01) { clearInterval(lgl.timer); lgl.timer = 0; }
+});
+
+// music.js (zone-muziek) haakt hier in: context, master (→ trip-FX → comp), galm-ingang en bussen
+export function audioCore() { return { ctx, master, reverbIn, buses, get muted() { return _muted; } }; }

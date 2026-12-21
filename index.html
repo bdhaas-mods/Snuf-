@@ -193,11 +193,13 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 #blowQ .card{max-width:420px}
 #blowQ .card h2{color:#9dffb0}
 #blowQ p{font-size:22px;font-style:italic}
+#feeQ .card{max-width:420px;background:linear-gradient(160deg,#3a2a6a,#5a2a6a)}#feeQ .card h2{color:#ffd8f4}#feeQ p{font-size:21px}
 </style>
 <div id="smokeFx"><i></i><i></i><i></i><i></i></div>
 <div id="cloudFx"></div>
 <div id="schijf"></div><div id="sub"><span id="subG"></span><span id="subS"></span></div>
 <div id="chillPop">chill ✌</div>
+<div class="screen" id="feeQ" hidden><div class="card"><h2 id="feeQh">Pluis</h2><p id="feeQp"></p><button class="big" id="feeYes">Ja!</button><button class="big alt" id="feeNo">Nee</button></div></div>
 <div class="screen" id="blowQ" hidden><div class="card"><h2 id="blowQh">Blowende Bas</h2><p id="blowQp">“Eeyyy… moet je?”</p><button class="big" id="blowYes">Ja, flinke hijs!</button><button class="big alt" id="blowTake">Eentje voor onderweg</button><button class="big alt" id="blowNo">Nee, laat maar</button></div></div>
 <style>
 /* rugzak */
@@ -289,7 +291,7 @@ body.running #tripChip{top:calc(90px + env(safe-area-inset-top))}
 })();
 </script>
 <script type="module" src="js/main.js" onerror="snufFail('Een onderdeel van het spel kon niet geladen worden. Controleer je internet.')"></script>
-<div id="appver" style="position:fixed;left:8px;bottom:4px;font-size:11px;opacity:.55;color:#fff;pointer-events:none;z-index:70">versie 32</div>
+<div id="appver" style="position:fixed;left:8px;bottom:4px;font-size:11px;opacity:.55;color:#fff;pointer-events:none;z-index:70">versie 33</div>
 <script>if("serviceWorker" in navigator){let r=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!r){r=true;location.reload();}});addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(g=>g.update()).catch(()=>{}));}</script>
 </body>
 </html>
