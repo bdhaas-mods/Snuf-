@@ -1010,15 +1010,20 @@ const SFX = {
     [88, 91, 95, 98, 100].forEach((m, i) => bell(t + 0.25 + i * 0.09, mtof(m), 0.02, buses.sfx, rand(-0.6, 0.6), 0.9, 0.6));
   },
   talk(t, o) {
-    const p = (o && o.pitch) || 1;
+    const p = (o && o.pitch) || 1, fm = (o && o.formant) || 1, grit = (o && o.grit) || 0;
     const v = V();
     const f = 210 * p * rand(0.85, 1.3);
-    const dur = rand(0.07, 0.13);
+    const dur = rand(0.07, 0.13) * ((o && o.dur) || 1);
+    if (grit > 0) {   // grom/rasp: sub-octaaf blok + dof geruis (Meneer Kwak)
+      const sq = osc(v, 'square', f * 0.5), lpG = filt(v, 'lowpass', 520, 1.2), gg = gain(v, 0);
+      sq.connect(lpG); lpG.connect(gg); env(gg.gain, t, 0.01, 0.22 * grit, dur * 1.1); route(v, gg, buses.sfx, (o && o.pan) || 0, 0.15); v.s(sq, t, t + dur * 1.2);
+      const am = osc(v, 'square', 38 + rand(0, 10)), amg = gain(v, 0.5 * grit); am.connect(amg); amg.connect(gg.gain); v.s(am, t, t + dur * 1.2);
+    }
     const s = osc(v, 'sawtooth', f);
     s.frequency.setValueAtTime(f, t);
     s.frequency.exponentialRampToValueAtTime(f * rand(0.85, 1.2), t + dur);
     const vw = pick(VOWELS);
-    const f1 = filt(v, 'bandpass', vw[0] * Math.sqrt(p), 4), f2 = filt(v, 'bandpass', vw[1] * Math.sqrt(p), 5);
+    const f1 = filt(v, 'bandpass', vw[0] * Math.sqrt(p) * fm, 4), f2 = filt(v, 'bandpass', vw[1] * Math.sqrt(p) * fm, 5);
     const g = gain(v, 0);
     s.connect(f1); s.connect(f2); f1.connect(g); f2.connect(g);
     g.gain.setValueAtTime(0.0001, t);

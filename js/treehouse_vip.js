@@ -10,11 +10,12 @@
 import * as THREE from 'three';
 
 export function buildVip(h) {
-  const { kids, CR, wrapC, G, cb, cg, ct, actors, disposers, colBox, colCyl, colliders, cboxL, M, cyl, sph, glowMat, makeTwinkles, twinkles, neonTex, cvs, R, sst, clamp, lerp, TX, F, TZ } = h;
+  const { ROOMS, kids, CR, wrapC, G, cb, cg, ct, actors, disposers, colBox, colCyl, colliders, cboxL, M, cyl, sph, glowMat, makeTwinkles, twinkles, neonTex, cvs, R, sst, clamp, lerp, TX, F, TZ } = h;
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
   const yawTo = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
   const _w = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
   const toLocal = v => v.set(v.x - TX, v.y - F, v.z - TZ);
+  const K = ROOMS.club, SX = -1.35, SZ = 3.25;   // groter VIP: podium-inhoud verschoven t.o.v. het oude ontwerp
   const GOLD = 0xffc830, VELVET = kids ? 0xff3aa0 : 0xa0102a;
   let nCalls = 0;
   // creatures.js-kikker (val terug op niets als creatures.js ontbreekt: dan alleen decor)
@@ -71,37 +72,37 @@ export function buildVip(h) {
   } });
 
   // ================= VIP-podium (achter links) =================
-  const PL = { x0: -8.4, x1: -3.25, z0: 40.65, z1: 45.85, y: 0.35 };
+  const PL = { x0: K.x0 + 0.1, x1: -4.6, z0: 40.9, z1: K.z1 - 0.15, y: 0.35 };
   cb.add(new THREE.BoxGeometry(PL.x1 - PL.x0, PL.y, PL.z1 - PL.z0), kids ? 0x5a2a7a : 0x1a1214, M((PL.x0 + PL.x1) / 2, PL.y / 2, (PL.z0 + PL.z1) / 2));
   cb.add(new THREE.BoxGeometry(PL.x1 - PL.x0 - 0.3, 0.02, PL.z1 - PL.z0 - 0.3), kids ? 0x8a3ab0 : 0x2a0a14, M((PL.x0 + PL.x1) / 2, PL.y + 0.005, (PL.z0 + PL.z1) / 2));   // tapijt
   for (const [x0, z0, x1, z1] of [[PL.x0, PL.z0, PL.x1, PL.z0], [PL.x1, PL.z0, PL.x1, PL.z1]]) { const L = Math.hypot(x1 - x0, z1 - z0); cg.add(z0 === z1 ? new THREE.BoxGeometry(L, 0.06, 0.06) : new THREE.BoxGeometry(0.06, 0.06, L), GOLD, M((x0 + x1) / 2, PL.y, (z0 + z1) / 2)); }
-  cb.add(new THREE.BoxGeometry(0.8, 0.17, 1.0), kids ? 0x6a3a8a : 0x2a1a1a, M(PL.x1 + 0.35, 0.085, 41.4));   // trapje bij de opening
+  cb.add(new THREE.BoxGeometry(0.8, 0.17, 1.0), kids ? 0x6a3a8a : 0x2a1a1a, M(PL.x1 + 0.35, 0.085, 41.65));   // trapje bij de opening
   colliders.push(cboxL(PL.x0, -0.5, PL.z0, PL.x1, PL.y, PL.z1, 'vip'));
-  colliders.push(cboxL(PL.x1 - 0.05, -0.5, 40.95, PL.x1 + 0.75, 0.17, 41.95, 'viptrap'));   // trapje: eerst 0.17, dan het podium op
+  colliders.push(cboxL(PL.x1 - 0.05, -0.5, 41.2, PL.x1 + 0.75, 0.17, 42.2, 'viptrap'));   // trapje: eerst 0.17, dan het podium op
   // fluwelen koord met messing paaltjes (opening bij de portier: oostkant z 40.7–42.1)
   const postsAt = [];
-  for (let x = PL.x0 + 0.15; x <= PL.x1 + 0.01; x += (PL.x1 - PL.x0 - 0.15) / 4) postsAt.push([x, PL.z0 + 0.1]);
-  for (let z = 42.15; z <= PL.z1 - 0.1; z += (PL.z1 - 0.15 - 42.15) / 3) postsAt.push([PL.x1 - 0.1, z]);
+  for (let x = PL.x0 + 0.15; x <= PL.x1 + 0.01; x += (PL.x1 - PL.x0 - 0.15) / 5) postsAt.push([x, PL.z0 + 0.1]);
+  for (let z = 42.4; z <= PL.z1 - 0.1; z += (PL.z1 - 0.15 - 42.4) / 5) postsAt.push([PL.x1 - 0.1, z]);
   for (const [x, z] of postsAt) { cb.add(cyl(0.04, 0.05, 0.9, 8), GOLD, M(x, PL.y + 0.45, z), 0.35); cb.add(sph(0.06, 8, 6), GOLD, M(x, PL.y + 0.92, z), 0.45); }
   const rope = (a, b) => { const g = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(V3(a[0], PL.y + 0.8, a[1]), V3((a[0] + b[0]) / 2, PL.y + 0.55, (a[1] + b[1]) / 2), V3(b[0], PL.y + 0.8, b[1])), 8, 0.03, 5); cb.add(g, VELVET); };
-  for (let i = 0; i < 4; i++) rope(postsAt[i], postsAt[i + 1]);
-  for (let i = 5; i < postsAt.length - 1; i++) rope(postsAt[i], postsAt[i + 1]);
-  colliders.push(cboxL(PL.x0, PL.y, PL.z0 - 0.05, PL.x1, PL.y + 0.75, PL.z0 + 0.2, 'vipkoord'), cboxL(PL.x1 - 0.2, PL.y, 42.1, PL.x1 + 0.05, PL.y + 0.75, PL.z1, 'vipkoord'));
+  for (let i = 0; i < 5; i++) rope(postsAt[i], postsAt[i + 1]);
+  for (let i = 6; i < postsAt.length - 1; i++) rope(postsAt[i], postsAt[i + 1]);
+  colliders.push(cboxL(PL.x0, PL.y, PL.z0 - 0.05, PL.x1, PL.y + 0.75, PL.z0 + 0.2, 'vipkoord'), cboxL(PL.x1 - 0.2, PL.y, 42.35, PL.x1 + 0.05, PL.y + 0.75, PL.z1, 'vipkoord'));
   // neon "VIP" + gouden sterren op de muur
   const vip = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.0), new THREE.MeshBasicMaterial({ map: neonTex('★ VIP ★', kids ? '#ff8ad8' : '#ffd84a', 768, 256), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-  vip.position.set(-8.44, 3.1, 43.2); vip.rotation.y = Math.PI / 2; G.add(vip); nCalls++;
-  for (let i = 0; i < 16; i++) ct.push({ x: -8.4, y: 2.4 + (i % 2) * 1.4, z: 41.8 + i * 0.19, c: kids ? 0xff8ad8 : 0xffd84a, s: 0.25, tw: 0.6 });
+  vip.position.set(K.x0 + 0.06, 3.1, (PL.z0 + PL.z1) / 2); vip.rotation.y = Math.PI / 2; G.add(vip); nCalls++;
+  for (let i = 0; i < 16; i++) ct.push({ x: K.x0 + 0.1, y: 2.4 + (i % 2) * 1.4, z: (PL.z0 + PL.z1) / 2 - 1.5 + i * 0.19, c: kids ? 0xff8ad8 : 0xffd84a, s: 0.25, tw: 0.6 });
   // portier bij de opening
-  const bouncer = place(frog({ variant: 'guard', scale: 1.5, seed: 77 }, kids ? 'wave' : 'crossArms'), PL.x1 + 0.5, 0, 42.45, 2.0);
-  if (bouncer) { colCyl(PL.x1 + 0.5, 42.45, 0.45, 1.6); actors.push({ area: 'club', update: (dt, t) => bouncer.update(dt, t, { act: kids && Math.sin(t * 0.4) > 0.6 ? 'wave' : (kids ? 'idle' : 'crossArms') }) }); }
+  const bouncer = place(frog({ variant: 'guard', scale: 1.5, seed: 77 }, kids ? 'wave' : 'crossArms'), PL.x1 + 0.5, 0, 42.75, 2.0);
+  if (bouncer) { colCyl(PL.x1 + 0.5, 42.75, 0.45, 1.6); actors.push({ area: 'club', update: (dt, t) => bouncer.update(dt, t, { act: kids && Math.sin(t * 0.4) > 0.6 ? 'wave' : (kids ? 'idle' : 'crossArms') }) }); }
   // bankstel in L-vorm op het podium
   const sofaCol = kids ? 0xff8ad0 : 0x3a0a1a;
-  cb.add(new THREE.BoxGeometry(0.85, 0.38, 3.0), sofaCol, M(-7.75, PL.y + 0.19, 43.3)); cb.add(new THREE.BoxGeometry(0.25, 0.8, 3.0), sofaCol, M(-8.2, PL.y + 0.5, 43.3));
-  cb.add(new THREE.BoxGeometry(2.6, 0.38, 0.85), sofaCol, M(-5.9, PL.y + 0.19, 45.25)); cb.add(new THREE.BoxGeometry(2.6, 0.8, 0.25), sofaCol, M(-5.9, PL.y + 0.5, 45.7));
-  for (let i = 0; i < 12; i++) cb.add(sph(0.025, 5, 4), GOLD, M(i < 6 ? -8.06 : -7.1 + (i - 6) * 0.4, PL.y + 0.75, i < 6 ? 42.2 + i * 0.45 : 45.56), 0.3);
-  colBox(-7.75, 43.3, 0.9, 3.0, PL.y + 0.45); colBox(-5.9, 45.25, 2.6, 0.9, PL.y + 0.45);
+  cb.add(new THREE.BoxGeometry(0.85, 0.38, 3.0), sofaCol, M(-9.10, PL.y + 0.19, 46.55)); cb.add(new THREE.BoxGeometry(0.25, 0.8, 3.0), sofaCol, M(-9.55, PL.y + 0.5, 46.55));
+  cb.add(new THREE.BoxGeometry(2.6, 0.38, 0.85), sofaCol, M(-7.25, PL.y + 0.19, 48.50)); cb.add(new THREE.BoxGeometry(2.6, 0.8, 0.25), sofaCol, M(-7.25, PL.y + 0.5, 48.95));
+  for (let i = 0; i < 12; i++) cb.add(sph(0.025, 5, 4), GOLD, M(i < 6 ? -9.41 : -8.45 + (i - 6) * 0.4, PL.y + 0.75, i < 6 ? 45.45 + i * 0.45 : 48.81), 0.3);
+  colBox(-9.10, 46.55, 0.9, 3.0, PL.y + 0.45); colBox(-7.25, 48.50, 2.6, 0.9, PL.y + 0.45);
 
-  const CT = V3(-5.95, 0, 43.35), TOP = PL.y + 0.42;
+  const CT = V3(-7.3, 0, 46.6), TOP = PL.y + 0.42;
   if (!kids) {
     // ---- glazen tafeltje met lijntjes + Kwakpagne-emmer ----
     const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.03, 28), new THREE.MeshStandardMaterial({ color: 0xc8f0ff, transparent: true, opacity: 0.35, roughness: 0.05, metalness: 0.2, depthWrite: false }));
@@ -115,7 +116,7 @@ export function buildVip(h) {
     for (let i = 0; i < 3; i++) { const a = 0.6 + i * 1.9; cg.add(new THREE.ConeGeometry(0.035, 0.07, 8), 0xfff0a0, M(CT.x + Math.cos(a) * 0.45, TOP + 0.08, CT.z + Math.sin(a) * 0.45, Math.PI)); cb.add(cyl(0.004, 0.004, 0.06, 3), 0xeeeeee, M(CT.x + Math.cos(a) * 0.45, TOP + 0.04, CT.z + Math.sin(a) * 0.45)); }
     colCyl(CT.x, CT.z, 0.65, TOP + 0.05);
     // drie kikkers rond het tafeltje
-    const seats = [[-7.55, 43.15], [-6.2, 45.0], [-4.55, 43.9]];
+    const seats = [[-8.9, 46.4], [-7.55, 48.25], [-5.9, 47.15]];
     const lines = new THREE.InstancedMesh(new THREE.BoxGeometry(0.26, 0.014, 0.04), new THREE.MeshBasicMaterial({ color: 0xffffff }), 3); lines.frustumCulled = false; G.add(lines); nCalls++;
     const billR = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.16, 8), new THREE.MeshBasicMaterial({ color: 0x7ad08a })); billR.visible = false; G.add(billR); nCalls++;
     const cokers = seats.map(([x, z], i) => {
@@ -162,17 +163,17 @@ export function buildVip(h) {
     colCyl(CT.x, CT.z, 0.7, 1.6);
     actors.push({ area: 'club', update: (dt, t) => { for (let i = 0; i < 14; i++) { const u = (t * 0.5 + i / 14) % 1, a = i * 2.4 + t * 0.3; fxSet(24 + i, CT.x + Math.cos(a) * (0.2 + u * 0.35), PL.y + 1.5 - u * 1.2, CT.z + Math.sin(a) * (0.2 + u * 0.35), 0.12, CONF[i % 5]); } } });
     // limonadebar langs de westmuur
-    cb.add(new THREE.BoxGeometry(0.6, 1.0, 2.6), 0xffd0e8, M(-7.65, PL.y + 0.5, 42.7)); cg.add(new THREE.BoxGeometry(0.66, 0.05, 2.66), 0xffd84a, M(-7.65, PL.y + 1.02, 42.7));
-    for (let i = 0; i < 4; i++) { cg.add(cyl(0.08, 0.07, 0.24, 12), [0xffe040, 0xff8ad0, 0x9aff6a, 0x5fd8ff][i], M(-7.6, PL.y + 1.17, 41.7 + i * 0.6)); ct.push({ x: -7.6, y: PL.y + 1.2, z: 41.7 + i * 0.6, c: [0xffe040, 0xff8ad0, 0x9aff6a, 0x5fd8ff][i], s: 0.4, tw: 0.3 }); }
-    colBox(-7.65, 42.7, 0.65, 2.7, PL.y + 1.05);
-    const bar = place(frog({ variant: 'guest', seed: 64, cloth: 0xff8ad0, scale: 1.0 }, 'idle', 'wave'), -8.15, PL.y, 42.7, Math.PI / 2);
+    cb.add(new THREE.BoxGeometry(0.6, 1.0, 2.6), 0xffd0e8, M(-9.00, PL.y + 0.5, 45.95)); cg.add(new THREE.BoxGeometry(0.66, 0.05, 2.66), 0xffd84a, M(-9.00, PL.y + 1.02, 45.95));
+    for (let i = 0; i < 4; i++) { cg.add(cyl(0.08, 0.07, 0.24, 12), [0xffe040, 0xff8ad0, 0x9aff6a, 0x5fd8ff][i], M(-8.95, PL.y + 1.17, 44.95 + i * 0.6)); ct.push({ x: -8.95, y: PL.y + 1.2, z: 44.95 + i * 0.6, c: [0xffe040, 0xff8ad0, 0x9aff6a, 0x5fd8ff][i], s: 0.4, tw: 0.3 }); }
+    colBox(-9.00, 45.95, 0.65, 2.7, PL.y + 1.05);
+    const bar = place(frog({ variant: 'guest', seed: 64, cloth: 0xff8ad0, scale: 1.0 }, 'idle', 'wave'), -9.5, PL.y, 45.95, Math.PI / 2);
     if (bar) actors.push({ area: 'club', update: (dt, t) => bar.update(dt, t, { act: Math.sin(t * 0.5) > 0.7 ? 'wave' : 'idle' }) });
-    const kid = place(frog({ variant: 'guest', seed: 101, scale: 0.85 }, 'sit', 'laugh'), -6.2, PL.y + 0.36, 45.0, Math.PI);
+    const kid = place(frog({ variant: 'guest', seed: 101, scale: 0.85 }, 'sit', 'laugh'), -7.55, PL.y + 0.36, 48.25, Math.PI);
     if (kid) { kid.cr.seated = true; actors.push({ area: 'club', update: (dt, t) => kid.update(dt, t, { act: Math.sin(t * 0.7) > 0.5 ? 'laugh' : 'sit' }) }); }
   }
 
   // ================= twee podia (paaldans 18+ / goochelaar + disco kinderen) =================
-  const STAGES = [V3(-2.85, 0, 38.6), V3(2.85, 0, 38.6)], SH = 0.32;
+  const STAGES = [V3(-3.4, 0, 39.0), V3(3.4, 0, 39.0)], SH = 0.32;
   const poles = [];
   for (const S of STAGES) {
     cb.add(cyl(1.1, 1.18, SH, 32), kids ? 0x5a2a8a : 0x120c10, M(S.x, SH / 2, S.z)); cg.add(new THREE.TorusGeometry(1.14, 0.035, 6, 40), kids ? 0xff8ad8 : GOLD, M(S.x, SH, S.z, Math.PI / 2));
@@ -237,7 +238,7 @@ export function buildVip(h) {
     watchers.push(...STAGES);
   }
   // publiek: twee kikkers bij de podia (juichen, klappen; 18+: briefjes gooien)
-  const crowd = [[-1.35, 37.0, 0], [1.35, 37.0, 1]].map(([x, z, si]) => {
+  const crowd = [[-1.5, 37.2, 0], [1.5, 37.2, 1]].map(([x, z, si]) => {
     const S = STAGES[si], w = place(frog({ variant: si ? 'player' : 'guest', seed: 260 + si * 37, scale: 1.0 }, 'clap', 'cheer'), x, 0, z, yawTo(V3(x, 0, z), S));
     if (w) colCyl(x, z, 0.35, 1.2);
     return { w, S, x, z, si };
@@ -250,7 +251,7 @@ export function buildVip(h) {
 
   // ================= pokertafel (18+) — de kinderen houden de kwartettafel van treehouse.js =================
   if (!kids) {
-    const PT = V3(4.4, 0, 42.0), TH = 0.74, RT = 0.95;
+    const PT = V3(5.6, 0, 44.6), TH = 0.74, RT = 0.95;
     cb.add(cyl(RT + 0.08, RT + 0.08, 0.1, 32), 0x2a120a, M(PT.x, TH - 0.03, PT.z)); cb.add(cyl(RT - 0.05, RT - 0.05, 0.02, 32), 0x0f6a34, M(PT.x, TH + 0.02, PT.z));
     cg.add(new THREE.TorusGeometry(RT + 0.02, 0.02, 5, 40), GOLD, M(PT.x, TH + 0.03, PT.z, Math.PI / 2)); cb.add(cyl(0.18, 0.32, TH - 0.06, 10), 0x2a120a, M(PT.x, (TH - 0.06) / 2, PT.z));
     cg.add(new THREE.CylinderGeometry(0.15, 0.55, 0.25, 16, 1, true), 0x9affb0, M(PT.x, 2.6, PT.z)); cb.add(cyl(0.01, 0.01, 2.3, 3), 0x222222, M(PT.x, 3.85, PT.z)); ct.push({ x: PT.x, y: 2.5, z: PT.z, c: 0xfff0c0, s: 1.6, tw: 0.05 });
@@ -326,19 +327,19 @@ export function buildVip(h) {
 
   // ================= lounge-DJ, discobal, lichtbundels, ober =================
   {
-    const DJ = V3(7.65, 0, 43.2);
+    const DJ = V3(K.x1 - 0.85, 0, 47.4);
     cb.add(new THREE.BoxGeometry(0.8, 1.0, 1.7), 0x1a1a22, M(DJ.x, 0.5, DJ.z)); cb.add(new THREE.BoxGeometry(0.9, 0.05, 1.8), GOLD, M(DJ.x, 1.02, DJ.z), 0.3);
     for (let i = 0; i < 5; i++) cg.add(new THREE.BoxGeometry(0.02, 0.06, 1.5), [0xff3aa0, 0x5fd8ff, 0xffd84a, 0x9aff6a, 0xb07aff][i], M(DJ.x - 0.41, 0.2 + i * 0.16, DJ.z));
     for (const dz of [-0.45, 0.45]) { cb.add(cyl(0.2, 0.2, 0.03, 18), 0x0a0a0a, M(DJ.x, 1.05, DJ.z + dz)); cg.add(cyl(0.06, 0.06, 0.035, 10), kids ? 0xff8ad8 : 0x3aff7a, M(DJ.x, 1.06, DJ.z + dz)); }
     colBox(DJ.x, DJ.z, 0.85, 1.75, 1.05);
-    const dj = place(frog({ variant: 'guest', seed: 64 + 32 * 3, cloth: 0x1a1a22, scale: 1.05 }, 'dance', 'dance'), 8.15, 0, DJ.z, -Math.PI / 2);
+    const dj = place(frog({ variant: 'guest', seed: 64 + 32 * 3, cloth: 0x1a1a22, scale: 1.05 }, 'dance', 'dance'), K.x1 - 0.35, 0, DJ.z, -Math.PI / 2);
     if (dj) {
       const hp = new THREE.Mesh(mergeGeos([new THREE.TorusGeometry(0.3, 0.03, 6, 16, Math.PI), new THREE.CylinderGeometry(0.09, 0.09, 0.06, 12).rotateZ(Math.PI / 2).translate(-0.3, 0, 0), new THREE.CylinderGeometry(0.09, 0.09, 0.06, 12).rotateZ(Math.PI / 2).translate(0.3, 0, 0)]), new THREE.MeshStandardMaterial({ color: 0x22222a, emissive: kids ? 0x601040 : 0x0a4020 }));
       onHead(dj, hp, 0, 0.2, 0);
       actors.push({ area: 'club', update: (dt, t, bt) => dj.update(dt, t, { act: 'dance', beatPhase: bt.ph, bpm: bt.bpm }) });
     }
     // discobal + ronddraaiende lichtvlekjes
-    const BC = V3(0, 4.25, 39.4);
+    const BC = V3(0, 4.25, 41.5);
     cb.add(cyl(0.008, 0.008, 0.75, 3), 0x888888, M(BC.x, 4.62, BC.z));
     const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32, 2), new THREE.MeshStandardMaterial({ color: 0xdadae8, metalness: 1, roughness: 0.18, flatShading: true, emissive: 0x404050 }));
     ball.position.copy(BC); G.add(ball); nCalls++;
@@ -352,8 +353,37 @@ export function buildVip(h) {
     STAGES.forEach((S, i) => { beam(V3(S.x * 0.4, 4.85, 34.2), V3(S.x, SH, S.z), BCOL[i]); beam(V3(S.x * 1.6, 4.85, 41.5), V3(S.x, SH, S.z), BCOL[1 - i]); });
     const beams = new THREE.Mesh(mergeGeos(bm), glowMat({ additive: true, side: THREE.DoubleSide, fogK: 0.5 })); beams.renderOrder = 2; G.add(beams); nCalls++;
     actors.push({ area: 'club', update: (dt, t, bt) => { ball.rotation.y = t * 0.6; spots.rotation.y = t * 0.35; beams.material.opacity = 0.55 + 0.45 * bt.k; } });
+    // ---- lichtshow: stroboscoop-lampen op de tel (sneller tijdens de "drop"), bewegende lasers, knipperende vloertegels ----
+    // telefoon-vriendelijk: geen schermvullende flitsen, helderheid begrensd, hoogstens 6 flitsen per seconde
+    const strobeL = []; for (let i = 0; i < 12; i++) strobeL.push({ x: -8 + (i % 6) * 3.2, y: 4.8, z: 36 + ((i / 6) | 0) * 7.5, c: kids ? CONF[i % 5] : (i % 3 ? 0xffffff : 0x8aff9a), s: 2.6, tw: 0 });
+    const strobe = makeTwinkles(strobeL, { fogK: 0.3, maxPx: 180 }); G.add(strobe); twinkles.push(strobe); nCalls++;
+    const lz = [];
+    for (const [ox, oz, col] of [[-1.2, K.z1 - 0.6, kids ? 0xff6ad5 : 0x3aff6a], [1.2, K.z1 - 0.6, kids ? 0x5fd8ff : 0x3aff6a]]) {
+      const gs = []; for (let i = 0; i < 6; i++) { const g = new THREE.CylinderGeometry(0.012, 0.03, 14, 4, 1, true); g.translate(0, -7, 0); g.rotateX(-Math.PI / 2 + 0.25 + i * 0.06); g.rotateY((i - 2.5) * 0.22); const P2 = g.attributes.position, cc = new Float32Array(P2.count * 3); _c.set(col); for (let k = 0; k < P2.count; k++) cc.set([_c.r * 0.9, _c.g * 0.9, _c.b * 0.9], k * 3); g.setAttribute('color', new THREE.BufferAttribute(cc, 3)); gs.push(g); }
+      const piv = new THREE.Group(); piv.position.set(ox, 4.6, oz); G.add(piv);
+      const m = new THREE.Mesh(mergeGeos(gs), glowMat({ additive: true, side: THREE.DoubleSide, fogK: 0.5 })); m.renderOrder = 3; piv.add(m); nCalls++; lz.push(piv);
+    }
+    const NT = 36, tiles = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.62, 0.62).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }), NT);
+    tiles.frustumCulled = false; G.add(tiles); nCalls++;
+    for (let i = 0; i < NT; i++) { tiles.setMatrixAt(i, _m.makeTranslation(-1.75 + (i % 6) * 0.7, 0.02, 36.9 + ((i / 6) | 0) * 0.7)); tiles.setColorAt(i, _c.set(0x000000)); }
+    const TC = kids ? CONF : [0x3aff6a, 0xffd84a, 0xff3aa0, 0x5fd8ff, 0xffffff];
+    let lastBeat = -1;
+    actors.push({ area: 'club', update: (dt, t, bt) => {
+      const drop = !kids && (bt.n % 32) >= 24;                      // laatste 8 tellen van elke 32: "drop"
+      let f = kids ? 0.35 * bt.k : 0.75 * bt.k * bt.k;
+      if (drop) f = ((t * 6) % 1) < 0.35 ? 0.8 : 0.05;               // 6 Hz stroboscoop
+      strobe.material.uniforms.uBright.value = Math.min(0.85, f + 0.03);
+      for (let i = 0; i < 2; i++) { const L = lz[i]; L.rotation.y = Math.sin(t * (0.7 + i * 0.25) + i * 2) * 1.0 + (i ? 0.2 : -0.2); L.rotation.x = Math.sin(t * 0.5 + i) * 0.2; L.children[0].material.opacity = drop ? 1 : 0.55 + 0.4 * bt.k; }
+      if (bt.n !== lastBeat) {                                       // nieuw patroon per tel
+        lastBeat = bt.n; const pat = (bt.n >> 2) % 4;
+        for (let i = 0; i < NT; i++) { const cx = i % 6, cz = (i / 6) | 0; const on = pat === 0 ? (cx + cz + bt.n) % 2 : pat === 1 ? (cz === bt.n % 6) : pat === 2 ? (Math.abs(cx - 2.5) + Math.abs(cz - 2.5) < 1 + (bt.n % 3)) : R() < 0.4; tiles.setColorAt(i, _c.set(on ? TC[(cx + bt.n) % TC.length] : 0x101010)); }
+        tiles.instanceColor.needsUpdate = true;
+      }
+      tiles.material.opacity = 0.35 + 0.35 * bt.k;
+      vip.material.opacity = drop ? (((t * 5) % 1) < 0.5 ? 1 : 0.35) : 0.65 + 0.35 * bt.k;
+    } });
     // ober met dienblad (hupt een rondje door de zaal)
-    const PATH = [V3(0, 0, 34.6), V3(-0.55, 0, 36.5), V3(-0.6, 0, 40.3), V3(0.6, 0, 40.3), V3(0.55, 0, 36.5)];
+    const PATH = [V3(0, 0, 34.6), V3(-0.6, 0, 36.5), V3(-0.8, 0, 42.0), V3(1.6, 0, 42.4), V3(0.6, 0, 36.5)];
     const waiter = frog({ variant: 'guest', seed: 64, cloth: kids ? 0xffd84a : 0x111118, scale: 1.0 }, 'idle', 'wave');
     if (waiter) {
       const tray = new THREE.Mesh(mergeGeos([new THREE.CylinderGeometry(0.22, 0.22, 0.015, 16), ...[0, 2.1, 4.2].map(a => new THREE.CylinderGeometry(0.03, 0.02, 0.1, 8).translate(Math.cos(a) * 0.1, 0.06, Math.sin(a) * 0.1))]), new THREE.MeshStandardMaterial({ color: 0xe8e8f0, metalness: 0.7, roughness: 0.25, emissive: kids ? 0x402030 : 0x203020 }));
@@ -398,7 +428,7 @@ export function buildVip(h) {
     const strip = cvs(64, 64 * N, (x) => { for (let i = 0; i < N; i++) { x.fillStyle = i % 2 ? '#fff8ec' : '#fffdf6'; x.fillRect(0, i * 64, 64, 64); drawSym(x, i, 32, i * 64 + 32, 56); } });
     strip.wrapT = THREE.RepeatWrapping;
     // ---- de kasten (zuidmuur, rechts van de deur; voorkant kijkt naar binnen) ----
-    const MX = [2.6, 3.9, 5.2, 6.5], MZ = 33.75, BODY = kids ? [0x8a3ad8, 0xff6ad5, 0x3aa8d8, 0xffa030] : [0x7a1020, 0x0f4a26, 0x7a1020, 0x0f4a26];
+    const MX = [3.2, 4.9, 6.6, 8.3], MZ = 33.75, BODY = kids ? [0x8a3ad8, 0xff6ad5, 0x3aa8d8, 0xffa030] : [0x7a1020, 0x0f4a26, 0x7a1020, 0x0f4a26];
     const machines = MX.map((mx, i) => {
       cb.add(new THREE.BoxGeometry(1.0, 1.25, 0.7), BODY[i], M(mx, 0.625, MZ)); cb.add(new THREE.BoxGeometry(1.08, 0.06, 0.78), GOLD, M(mx, 1.26, MZ), 0.35);
       cb.add(new THREE.BoxGeometry(0.96, 0.5, 0.5), BODY[i], M(mx, 1.55, MZ - 0.08)); cb.add(new THREE.CylinderGeometry(0.48, 0.48, 0.5, 20, 1, false, 0, Math.PI), BODY[i], M(mx, 1.8, MZ - 0.08, Math.PI / 2, Math.PI / 2, 0, 1, 1, 0.6));
@@ -417,7 +447,7 @@ export function buildVip(h) {
       return { mx, reels, piv, pos: [R() * N, R() * N, R() * N], anim: null, pull: 0 };
     });
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(5.0, 0.75), new THREE.MeshBasicMaterial({ map: neonTex(kids ? '★ Fruitautomaten ★' : '♛ Kwak-Jackpot ♛', kids ? '#ff9ad8' : '#ffd84a', 1024, 160), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-    sign.position.set(4.55, 2.85, 33.36); G.add(sign); nCalls++;
+    sign.position.set((MX[0] + MX[3]) / 2, 2.85, 33.36); G.add(sign); nCalls++;
     const setReel = (m, r, p) => { m.pos[r] = p; m.reels[r].material.map.offset.y = (((N - p - 1.175) % N) + N) % N / N; };
     const ease = u => { const c1 = 1.25, c3 = c1 + 1; return 1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2); };
     // target zo dat het midden van het venster op symbool res[r] uitkomt (p = index → symbool in het midden)

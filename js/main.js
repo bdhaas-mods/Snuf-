@@ -245,11 +245,13 @@ function showSay(name, text, more) {
   // hoogte vastzetten op de volledige tekst, zodat de ballon niet groeit tijdens het typen
   $('sayT').style.minHeight = ''; $('sayT').textContent = text; $('sayT').style.minHeight = $('sayT').offsetHeight + 'px'; $('sayT').textContent = '';
   let i = 0;
+  // stem per personage: npc.voice = { pitch, formant, speed, grit } (bv. Meneer Kwak diep en grommerig, feetjes hoog)
+  const vo = game?.npcs?.find(n => n.name === name && n.voice)?.voice || null;
   const tick = () => {
     if (job !== sayJob) return;
     i += 2; $('sayT').textContent = text.slice(0, i);
-    if (i % 6 === 0) audio.sfx('talk', { pitch: name === 'Snuf' ? 0.85 : 1 + (name.length % 4) * 0.12 });
-    if (i < text.length) setTimeout(tick, 28); else sayTyping = false;
+    if (i % 6 === 0) audio.sfx('talk', vo ? { pitch: vo.pitch, formant: vo.formant, grit: vo.grit, dur: vo.speed } : { pitch: name === 'Snuf' ? 0.85 : 1 + (name.length % 4) * 0.12 });
+    if (i < text.length) setTimeout(tick, 28 * (vo?.speed || 1)); else sayTyping = false;
   };
   tick();
 }
@@ -3710,6 +3712,7 @@ function treehouseApi(g) {
     wallet: () => wallet(g), pay: n => { g.spent = (g.spent || 0) + n; updateHud(); },
     pause: on => { if (on) { state = 'shop'; endAllPointers(); clearHint(); } else if (state === 'shop') { state = 'play'; input.jump = input.talk = false; } },
     get state() { return state; },
+    audio,   // boomhuis: achtergrond-ambience uit zolang je in de boom bent
   };
 }
 // glaasje/mok voor het drink-scènetje (in de rechterwant)
