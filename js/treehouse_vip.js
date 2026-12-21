@@ -137,7 +137,7 @@ export function buildVip(h) {
         if (!w) return;
         const shake = c > 2.2 && c < 3.4 ? Math.sin(t * 34) * 0.22 * (1 - (c - 2.2) / 1.2) : 0;
         w.root.rotation.set(lean * 0.42, k.yaw + shake * 0.5, shake);
-        w.update(dt, t, { act: c < 2.2 ? 'playCard' : c < 3.4 ? 'croak' : c < 4.4 ? 'laugh' : (Math.sin(t * 0.5 + i) > 0.2 ? 'talk' : 'sit') });
+        w.update(dt, t, { act: c < 3.6 ? 'snort' : c < 4.4 ? 'laugh' : (Math.sin(t * 0.5 + i) > 0.2 ? 'talk' : 'sit') });
         // neusgloed na het snuiven (zoals bij Snuf)
         if (c > 2.0 && c < 4.6) { w.cr.getAnchor?.('mouth', _w); toLocal(_w); const g = Math.sin((c - 2.0) / 2.6 * Math.PI); fxSet(40 + i, _w.x, _w.y + 0.06, _w.z, 0.35 * g + 0.05, 0xff9ad0); }
         else fxSet(40 + i, 0, -50, 0);
@@ -195,9 +195,9 @@ export function buildVip(h) {
         const c = (t + ph) % 16;
         let a = face + Math.sin(t * 0.6 + i) * 0.4, r = 0.5, y = SH, tilt = 0, act = 'dance', yaw;
         if (c < 4) { a = face + Math.sin(c * 0.8) * 1.2; }                                                     // rondje paradeert
-        else if (c < 7) { const u = (c - 4) / 3; a = face + u * TAU * 2.2; r = 0.33; y = SH + 0.35 * Math.sin(u * Math.PI); tilt = 0.45 * Math.sin(u * Math.PI); act = 'cheer'; }   // draaien om de paal
-        else if (c < 10) { const u = (c - 7) / 3; a = face + TAU * 2.2 + u * TAU * 0.8; r = 0.3; y = SH + 1.5 * Math.sin(u * Math.PI); tilt = 0.3; act = 'cheer'; }            // omhoog klimmen en terug glijden
-        else if (c < 13) { a = face + 0.3; act = (c % 1.5) < 0.75 ? 'wave' : 'cheer'; }                         // poseren + "haar-flip"
+        else if (c < 7) { const u = (c - 4) / 3; a = face + u * TAU * 2.2; r = 0.33; y = SH + 0.35 * Math.sin(u * Math.PI); tilt = 0.45 * Math.sin(u * Math.PI); act = 'poleSpin'; }   // draaien om de paal
+        else if (c < 10) { const u = (c - 7) / 3; a = face + TAU * 2.2 + u * TAU * 0.8; r = 0.3; y = SH + 1.5 * Math.sin(u * Math.PI); tilt = 0.3; act = 'poleClimb'; }            // omhoog klimmen en terug glijden
+        else if (c < 13) { a = face + 0.3; act = 'polePose'; }                         // poseren + "haar-flip"
         const px = S.x + Math.sin(a) * r, pz = S.z + Math.cos(a) * r;
         yaw = c >= 4 && c < 10 ? Math.atan2(S.x - px, S.z - pz) + Math.PI / 2 : face;
         const flip = c >= 10 && c < 13 ? Math.max(0, Math.sin((c - 10) * Math.PI * 1.33)) : 0;
@@ -223,7 +223,7 @@ export function buildVip(h) {
       onHead(mag, topHat, 0, 0.42, 0.0);
       actors.push({ area: 'club', update: (dt, t) => {
         const c = t % 8, up = sst(3, 4.2, c) * (1 - sst(6.2, 7.4, c));
-        mag.update(dt, t, { act: c < 2 ? 'talk' : c < 3.6 ? 'wave' : c < 6 ? 'cheer' : 'idle' });
+        mag.update(dt, t, { act: c < 2 ? 'talk' : c < 6.2 ? 'magic' : 'idle' });
         bun.position.set(0, 0.55 + up * 0.32, 0); bun.visible = up > 0.02;
         if (c > 3 && c < 4.6) for (let k = 0; k < 10; k++) { const a = k * 0.63 + t * 3, rr = 0.2 + (c - 3) * 0.4; fxSet(24 + k, hatG.position.x + Math.cos(a) * rr, SH + 0.8 + Math.sin(a * 2) * 0.2 + (c - 3) * 0.3, hatG.position.z + Math.sin(a) * rr, 0.14, CONF[k % 5]); }
         else for (let k = 0; k < 10; k++) fxSet(24 + k, 0, -50, 0);
@@ -245,7 +245,7 @@ export function buildVip(h) {
   });
   actors.push({ area: 'club', update: (dt, t) => crowd.forEach(k => {
     if (!k.w) return; const c = (t + k.si * 2.4) % 5.5;
-    k.w.update(dt, t, { act: c < 2.5 ? 'clap' : c < 4 ? 'cheer' : 'wave' });
+    k.w.update(dt, t, { act: c < 2.5 ? 'clap' : c < 4 ? 'cheer' : 'throw' });
     if (c > 4.0 && c < 4.05 && !k.threw) { k.threw = true; const dx = k.S.x - k.x, dz = k.S.z - k.z; if (kids) emit(k.x, 1.5, k.z, dx * 0.6, 2.2, dz * 0.6, 6, 0.2); else emit(k.x + dx * 0.15, 1.3, k.z + dz * 0.15, dx * 0.9, 2.4, dz * 0.9, 4, 0.15); } else if (c < 3.5) k.threw = false;
   }) });
 
@@ -315,9 +315,9 @@ export function buildVip(h) {
         if (!p.w) return;
         let act = Math.sin(t * 0.7 + i * 2) > 0.5 ? 'talk' : 'sit';
         if (i === 0 && c < 1.2) act = 'shuffle';
-        else if (i === 0 && c < 3) act = 'playCard';
+        else if (i === 0 && c < 3) act = 'deal';
         else if (c > 3.2 + i * 1.2 && c < 4.2 + i * 1.2) act = 'playCard';
-        else if (c > 4 && c < 8.4 && (i + n) % 4 === 2) act = Math.sin(t * 2) > 0 ? 'think' : 'laugh';   // bluffen
+        else if (c > 4 && c < 8.4 && (i + n) % 4 === 2) act = c < 6 ? 'bet' : 'think';   // bluffen
         else if (c > 8.4 && c < 9.4 && i === winner) act = 'slam';
         else if (c > 9.4 && c < 12.5) act = i === winner ? 'cheer' : (i % 2 ? 'think' : 'croak');
         p.w.update(dt, t, { act });
@@ -395,7 +395,7 @@ export function buildVip(h) {
         const hop = pause > 0 ? 0 : Math.abs(Math.sin(t * 7)) * 0.07;
         waiter.root.position.set(lerp(A.x, B.x, u), hop, lerp(A.z, B.z, u));
         const want = Math.atan2(B.x - A.x, B.z - A.z); waiter.root.rotation.y += Math.atan2(Math.sin(want - waiter.root.rotation.y), Math.cos(want - waiter.root.rotation.y)) * Math.min(1, dt * 6);
-        waiter.update(dt, t, { act: pause > 0 ? 'wave' : 'idle' });
+        waiter.update(dt, t, { act: 'carry' });
       } });
     }
   }
@@ -471,7 +471,7 @@ export function buildVip(h) {
       const was = !!pm.anim; if (pm.anim && t >= pm.anim.t0) stepAnim(pm, t);
       if (was && !pm.anim && pm.res) { const win = payout(pm.res, 3); pm.cheer = win ? 2.5 : 0; if (win) { emit(pm.mx, 1.7, MZ + 0.6, 0, 1.2, 1.2, kids ? 8 : Math.min(10, 3 + win), 0.3); } pm.res = null; }
       pm.cheer = Math.max(0, (pm.cheer || 0) - dt);
-      player?.update(dt, t, { act: pm.pull > 0.3 ? 'playCard' : pm.cheer > 0 ? 'cheer' : (Math.sin(t * 0.6) > 0.7 ? 'think' : 'idle') });
+      player?.update(dt, t, { act: pm.pull > 0.3 ? 'pull' : pm.cheer > 0 ? 'cheer' : (Math.sin(t * 0.6) > 0.7 ? 'think' : 'idle') });
       // knipperende sirenes bij een jackpot (fx-punten 24–31, alleen 18+)
       if (!kids) for (let k = 0; k < 8; k++) { const on = jackT > 0 && ((t * 6 + k) | 0) % 2; fxSet(24 + k, on ? MX[k >> 1] + ((k & 1) ? 0.3 : -0.3) : 0, on ? 2.35 : -50, MZ, 0.6, k % 2 ? 0xff2a2a : 0xffd84a); }
       jackT = Math.max(0, jackT - dt);

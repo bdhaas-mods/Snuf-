@@ -31,6 +31,17 @@ const hit = (ph, k = 7) => Math.exp(-ph * k);          // klap-omhullende op de 
 const fr = (x) => x - Math.floor(x);
 function nz(t, s) { return Math.sin(t * 1.13 + s) * 0.6 + Math.sin(t * 2.71 + s * 1.7) * 0.3 + Math.sin(t * 0.37 + s * 3.1) * 0.4; }
 
+const h1 = (x) => fr(Math.sin(x * 12.9898 + 4.1) * 43758.5453);
+const env = (x, a = 0.25, b = 0.75) => sst(0, a, x) * (1 - sst(b, 1, x));
+
+// AANDACHT: wezens in de buurt kijken af en toe naar Snuf. Zonder setCreatureFocus() wordt het punt geschat uit de
+// hoofdcamera (≈ 3 m vóór de camera = waar Snuf loopt). setCreatureFocus(vec3) elke frame = exact; null = uit.
+const _focus = new THREE.Vector3(), _fx = new THREE.Vector3();
+let _focusOK = false, _fxT = -9, _ff = -1, _attn = true;
+export function setCreatureFocus(v) { if (v === null) { _fxT = -9; return; } _fx.copy(v); _fxT = U.uTime.value; }
+export function setCreatureAttention(on) { _attn = !!on; }
+const ATT = { lounge: 0.9, idle: 1, sit: 1, crossArms: 1, talk: 1, hover: 1, wave: 1, carry: 0.8, think: 0.4, dance: 0.3, clap: 0.6, cheer: 0.4, croak: 0.5, sip: 0.6 };
+
 // gedeelde tijd voor shaders (vleugels, vonkjes)
 const U = { uTime: { value: 0 } };
 
@@ -367,7 +378,7 @@ class Creature {
     this.L = layout;
     const nb = layout.names.length;
     this.nb = nb;
-    this.root = new THREE.Group(); this.root.name = 'creature:' + kind;
+    this.root = new THREE.Group(); this.root.name = 'creature:' + kind; this.root.userData.creature = this;
     const bones = [];
     for (let i = 0; i < nb; i++) { const bn = new THREE.Bone(); bn.name = layout.names[i]; bones.push(bn); }
     for (let i = 0; i < nb; i++) {
@@ -391,7 +402,10 @@ class Creature {
       const mesh = this.mesh;
       mesh.onBeforeRender = (r, sc, cam) => {
         if (!cam.isPerspectiveCamera) return;
-        const a = mesh.matrixWorld.elements, b = cam.matrixWorld.elements, x = a[12] - b[12], y = a[13] - b[13], z = a[14] - b[14], d = x * x + y * y + z * z;
+        const a = mesh.matrixWorld.elements, b = cam.matrixWorld.elements;
+        const fn = r.info.render.frame;
+        if (fn !== _ff) { _ff = fn; _focusOK = true; if (U.uTime.value - _fxT < 0.6) _focus.copy(_fx); else _focus.set(b[12] - b[8] * 3.1, b[13] - b[9] * 3.1 + 0.25, b[14] - b[10] * 3.1); }
+        const x = a[12] - b[12], y = a[13] - b[13], z = a[14] - b[14], d = x * x + y * y + z * z;
         this._d2 = d;
         const far = this._far ? d > CR_LOD_IN * CR_LOD_IN * CR_K * CR_K : d > CR_LOD_OUT * CR_LOD_OUT * CR_K * CR_K;
         if (far !== this._far) { this._far = far; mesh.geometry = far ? lodGeo(geo) : geo; }
@@ -413,8 +427,16 @@ class Creature {
     this.time = 0; this.u = 0; this.u2 = 0;
     this.action = opts.action || 'idle'; this.prev = null; this.blend = 1; this.aopts = {}; this.paopts = {};
     this.seated = false; this.ph = 0; this.bn = 0; this.bpm = 112; this.beatAge = 9;
-    this.blinkT = 1 + Math.random() * 3; this.blink = 0; this.lookX = 0; this.lookY = 0; this.lookT = 0; this.headYaw = 0; this.headPitch = 0;
+    this.blinkT = 1; this.blink = 0; this.lookX = 0; this.lookY = 0; this.lookT = 0; this.headYaw = 0; this.headPitch = 0;
     this.seed = opts.seed ?? Math.random() * 1000;
+    // per exemplaar: eigen tempo + startfase (niets loopt synchroon), fidgets, aandacht, beweging van de root
+    this.rate = 0.9 + 0.2 * h1(this.seed + 1.7); this.time = h1(this.seed + 9.1) * 40; this.blinkT = 0.5 + h1(this.seed + 3.3) * 4;
+    this.fid = -1; this.fidT = 2 + h1(this.seed + 5.5) * 6; this.fidU = 0; this.fidD = 2; this.fidDir = 1; this._dt = 0.016;
+    this.at = 0; this.atT = 0; this._near = false; this.attn = opts.attn ?? 1;
+    this._mi = false; this._px = 0; this._py = 0; this._pz = 0; this._pyaw = 0; this.mvF = 0; this.mvS = 0; this.mvY = 0; this.mvR = 0; this._sc = 1;
+    this.gait = h1(this.seed) * 6; this.gw = 0; this._fl = 1;
+    this.lz = 0; this.lx = 0; this.ly = 0; this.q = 0; this.qv = 0; this._qi = false;
+    this.lh = new Float32Array(6); this._lhi = false;
     this.sp = opts.spec; this.acts = opts.acts || {};
     this.layers = opts.layers || null;   // extra per-wezen laag (vleugels, antennes)
     this.events = null;
@@ -444,7 +466,9 @@ class Creature {
       dt = this._lodAcc; this._lodAcc = 0;
     } else this._lodAcc = 0;
     dt = Math.min(dt, 0.1);
-    this.time += dt; this.u += dt; this.u2 += dt;
+    this._dt = dt;
+    this.time += dt * this.rate; this.u += dt; this.u2 += dt;
+    this._track(dt);
     if (t == null) t = performance.now() / 1000;
     if (t > U.uTime.value || t < U.uTime.value - 5) U.uTime.value = t;
     if (opts) {
@@ -461,21 +485,34 @@ class Creature {
     }
     // knipperen + rondkijken
     this.blinkT -= dt;
-    if (this.blinkT < 0) { this.blinkT = 2 + fr(Math.sin(this.time * 12.9 + this.seed) * 43758) * 3.5; this.blink = 0.16; }
+    if (this.blinkT < 0) { const r = fr(Math.sin(this.time * 12.9 + this.seed) * 43758); this.blinkT = r < 0.18 ? 0.26 : 1.6 + r * 4.2; this.blink = 0.16; }   // soms een dubbele knipper
     this.blink = Math.max(0, this.blink - dt);
     this.lookT -= dt;
     if (this.lookT < 0) { this.lookT = 0.8 + fr(Math.sin(this.time * 7.7 + this.seed * 3) * 9631) * 2.2; this.tlx = (fr(Math.sin(this.time * 3.3 + this.seed) * 4371) - 0.5) * 0.5; this.tly = (fr(Math.sin(this.time * 5.1 + this.seed) * 1733) - 0.5) * 0.25; }
     this.lookX = damp(this.lookX, this.tlx || 0, 18, dt); this.lookY = damp(this.lookY, this.tly || 0, 18, dt);
     // hoofd naar doel
     let ty = 0, tp = 0;
-    if (opts && opts.lookAt) {
-      this.root.updateWorldMatrix(true, false);
-      _pa.copy(opts.lookAt); this.root.worldToLocal(_pa);
-      const hy = this.L.abs[B.head][1] + 0.1;
-      ty = clamp(Math.atan2(_pa.x, _pa.z), -1.0, 1.0); tp = clamp(-Math.atan2(_pa.y - hy, Math.hypot(_pa.x, _pa.z)) * 0.6, -0.4, 0.4);
-      if (Math.abs(Math.atan2(_pa.x, _pa.z)) > 2.2) ty = 0;
+    const la = opts && opts.lookAt, auto = !la && _attn && _focusOK && this.attn > 0;
+    if (la || auto) {
+      _pa.copy(la || _focus); this.root.worldToLocal(_pa);
+      const hy = this.L.abs[B.head][1] + 0.1, ang = Math.atan2(_pa.x, _pa.z), dh = Math.hypot(_pa.x, _pa.z);
+      let w = 1;
+      if (auto) {
+        // dichtbij en vóór het wezen: opmerken (knipper + blik), een paar tellen volgen, dan weer even wegkijken
+        const R = (this.variant === 'guard' ? 6.5 : 4.4) / this._sc, near = dh < R && dh > 0.25 / this._sc && Math.abs(ang) < 1.75 && Math.abs(_pa.y - hy) < 2.2 / this._sc;
+        this.atT -= dt;
+        if (near && !this._near) { this.at = 1; this.atT = 2.5 + h1(this.seed + this.time) * 3.5; if (this.blinkT > 0.3) this.blinkT = 0.12 + h1(this.seed) * 0.25; }
+        else if (this.atT < 0) { this.at = this.at ? 0 : 1; this.atT = this.at ? 2.2 + h1(this.seed + this.time) * 4 : 1.6 + h1(this.seed - this.time) * 3.2; if (this.variant === 'guard' || this.action === 'talk') this.at = 1; }
+        this._near = near;
+        w = near ? this.at * (ATT[this.action] || 0) * this.attn : 0;
+      }
+      if (w > 0 && Math.abs(ang) < 2.2) {
+        ty = clamp(ang, -1.05, 1.05) * w; tp = clamp(-Math.atan2(_pa.y - hy, dh) * 0.6, -0.4, 0.4) * w;
+        // ogen gaan voor: ze springen naar het doel, het hoofd komt er rustig achteraan
+        this.tlx = clamp((ty - this.headYaw) * 0.55, -0.45, 0.45); this.tly = clamp((tp - this.headPitch) * 0.5, -0.25, 0.25); this.lookT = 0.35;
+      }
     }
-    this.headYaw = damp(this.headYaw, ty, 5, dt); this.headPitch = damp(this.headPitch, tp, 5, dt);
+    this.headYaw = damp(this.headYaw, ty, 4.2, dt); this.headPitch = damp(this.headPitch, tp, 4.2, dt);
     // poses
     this._pose(this.action, this.O, this.u, this.aopts);
     if (this.blend < 1 && this.prev) {
@@ -489,19 +526,93 @@ class Creature {
     if (this.layers) this.layers(this, dt, opts);
     return this;
   }
+  // beweging van de root in de wereld -> lokale snelheid (vooruit/opzij/omhoog, eenheden van het wezen) + draaisnelheid
+  _track(dt) {
+    const r = this.root; r.updateWorldMatrix(true, false);
+    const e = r.matrixWorld.elements, sc2 = e[0] * e[0] + e[1] * e[1] + e[2] * e[2] || 1, yaw = Math.atan2(e[8], e[10]);
+    this._sc = Math.sqrt(sc2);
+    if (this._mi && dt > 1e-4) {
+      let dx = e[12] - this._px, dy = e[13] - this._py, dz = e[14] - this._pz, dyaw = yaw - this._pyaw;
+      dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+      if (dx * dx + dy * dy + dz * dz > 2.2 * sc2) { dx = dy = dz = dyaw = 0; this._qi = false; }   // teleport
+      const i = 1 / (dt * sc2), a = 1 - Math.exp(-10 * dt);
+      this.mvF += ((dx * e[8] + dy * e[9] + dz * e[10]) * i - this.mvF) * a;
+      this.mvS += ((dx * e[0] + dy * e[1] + dz * e[2]) * i - this.mvS) * a;
+      this.mvY += ((dx * e[4] + dy * e[5] + dz * e[6]) * i - this.mvY) * a;
+      this.mvR += (dyaw / dt - this.mvR) * a;
+    }
+    this._mi = true; this._px = e[12]; this._py = e[13]; this._pz = e[14]; this._pyaw = yaw;
+  }
   _finish(dt) {
-    const O = this.O;
+    const O = this.O, s = this.sp, k = s.k, A = s.AL, kb = B.body * 9, kh = B.head * 9, fl = this._fl;
+    this._fl = 1;
+    // actiewissel: kort inveren (anticipatie) i.p.v. alleen een kruisvervaging
+    if (this.blend < 1) { const a = Math.sin(this.blend * PI); O[kb + 1] -= 0.018 * k * a; O[kb + 6] *= 1 + 0.035 * a; O[kb + 7] *= 1 - 0.045 * a; O[kb + 8] *= 1 + 0.035 * a; }
+    // ---- beweegt de root? dan lopen de voeten mee (geen glijden), vliegers hellen mee
+    const sp = Math.hypot(this.mvF, this.mvS);
+    if (s.fly) {
+      if (this.action !== 'fly') { O[kb + 3] += clamp(this.mvF * 0.45, -0.3, 0.75); O[kb + 5] += clamp(-this.mvS * 0.5 - this.mvR * 0.1, -0.5, 0.5); O[kh + 3] -= clamp(this.mvF * 0.3, -0.2, 0.5);
+        const tr = clamp(this.mvF * 0.035, -0.02, 0.05); O[B.footL * 9 + 2] -= tr; O[B.footR * 9 + 2] -= tr * 1.3; O[B.footL * 9 + 1] += Math.abs(tr) * 0.4; }
+    } else if (s.walk !== false) {
+      this.gw = damp(this.gw, this.seated || this.action === 'auto' ? 0 : sst(0.1 * k, 0.45 * k, sp), 8, dt);
+      const w = this.gw;
+      if (w > 0.01) {
+        this.gait += dt * TAU * clamp(sp / (0.52 * k), 1.3, 3.2);
+        const g = this.gait, dz = this.mvF / (sp + 1e-4), dx = this.mvS / (sp + 1e-4), st = 0.11 * k * clamp(sp / (0.7 * k), 0.5, 1.3) * w;
+        for (let i = 0; i < 2; i++) {
+          const f = (i ? B.footR : B.footL) * 9, hd = (i ? B.handL : B.handR) * 9, sn = Math.sin(g + i * PI), cs = Math.cos(g + i * PI);
+          O[f] += dx * sn * st; O[f + 2] += dz * sn * st; O[f + 1] += Math.max(0, cs) * 0.075 * k * w; O[f + 3] += (cs > 0 ? 0.5 * cs : 0.25 * cs) * w * dz;
+          O[hd + 2] += sn * 0.07 * k * w * dz * fl; O[hd + 1] += Math.abs(sn) * 0.012 * k * w;
+        }
+        const sn = Math.sin(g);
+        O[kb + 1] += (Math.abs(Math.cos(g)) * 0.024 - 0.012) * k * w; O[kb + 5] += sn * 0.05 * w; O[kb + 4] += sn * 0.07 * w * dz; O[kb + 3] += 0.1 * w * dz; O[kb] += sn * 0.012 * k * w;
+        O[kh + 5] -= sn * 0.035 * w;
+      }
+    }
+    // ---- omhoog/omlaag en draaien van de root (paal, sprongetjes, hupjes): rek, sleep en middelpuntvliedend
+    {
+      const vy = clamp(this.mvY / k, -3, 3), yr = clamp(this.mvR, -7, 7), st = vy * 0.035, ay = Math.abs(yr);
+      O[kb + 7] *= 1 + st; O[kb + 6] *= 1 - st * 0.5; O[kb + 8] *= 1 - st * 0.5;
+      O[B.handL * 9 + 1] -= vy * 0.02 * k * fl; O[B.handR * 9 + 1] -= vy * 0.02 * k * fl;
+      O[B.footL * 9 + 1] -= clamp(vy, -1, 2) * 0.012 * k; O[B.footR * 9 + 1] -= clamp(vy, -1, 2) * 0.012 * k;
+      O[B.handL * 9] -= ay * 0.012 * k * fl; O[B.handR * 9] += ay * 0.012 * k * fl;
+      O[kh + 4] -= yr * 0.045; O[kh + 5] += yr * 0.02;
+    }
+    // ---- doorwerking: hoofd en handen slepen een fractie na op het lijf (overlap), handen draaien met hun baan mee
+    {
+      const brz = O[kb + 5], brx = O[kb + 3], by = O[kb + 1], lh = this.lh, a = 1 - Math.exp(-9 * dt), ah = 1 - Math.exp(-16 * dt);
+      if (!this._lhi) { this.lz = brz; this.lx = brx; this.ly = by; for (let i = 0; i < 2; i++) { const h = (i ? B.handR : B.handL) * 9; lh[i * 3] = O[h]; lh[i * 3 + 1] = O[h + 1]; lh[i * 3 + 2] = O[h + 2]; } this._lhi = true; }
+      this.lz += (brz - this.lz) * a; this.lx += (brx - this.lx) * a; this.ly += (by - this.ly) * a;
+      O[kh + 5] += clamp((this.lz - brz) * 0.75, -0.3, 0.3); O[kh + 3] += clamp((this.lx - brx) * 0.6 + (by - this.ly) / k * -2.2, -0.3, 0.3);
+      for (let i = 0; i < 2; i++) {
+        const h = (i ? B.handR : B.handL) * 9, j = i * 3;
+        lh[j] += (O[h] - lh[j]) * ah; lh[j + 1] += (O[h + 1] - lh[j + 1]) * ah; lh[j + 2] += (O[h + 2] - lh[j + 2]) * ah;
+        const dx = lh[j] - O[h], dy = lh[j + 1] - O[h + 1], dz = lh[j + 2] - O[h + 2], g = fl / A;
+        O[h + 5] += clamp(-dx * g * 1.6, -0.6, 0.6); O[h + 3] += clamp((dy - dz) * g * 1.3, -0.6, 0.6);
+        O[h] += dx * 0.22 * fl; O[h + 1] += dy * 0.22 * fl; O[h + 2] += dz * 0.22 * fl;
+      }
+    }
+    // ---- buik-veer: het lijf deint na op stuiters, landingen en stappen
+    {
+      const drive = O[kb + 1] + O[1] + this._py / this._sc;
+      if (!this._qi) { this.q = drive; this.qv = 0; this._qi = true; }
+      const n = dt > 0.022 ? (dt > 0.045 ? 4 : 2) : 1, h = dt / n;
+      for (let i = 0; i < n; i++) { this.qv += ((drive - this.q) * 260 - this.qv * 15) * h; this.q += this.qv * h; }
+      const j = clamp((this.q - drive) / k, -0.09, 0.09) * (s.jig ?? 1);
+      O[kb + 7] *= 1 + j * 1.1; O[kb + 6] *= 1 - j * 0.7; O[kb + 8] *= 1 - j * 0.7;
+      if (s.sacI != null) { const q = s.sacI * 9, a = Math.abs(j) * 2.5; O[q + 6] *= 1 + a; O[q + 7] *= 1 + a; O[q + 8] *= 1 + a; }
+    }
     // gemeenschappelijke laag: knipperen, oogbeweging, hoofd-doel
     const bl = this.blink > 0 ? Math.sin((this.blink / 0.16) * PI) : 0;
-    for (let ei = 4; ei <= 5; ei++) { const e = ei;
-      const k = e * 9;
-      O[k + 7] *= Math.max(0.08, 1 - bl * 0.92) * (this._eyeOpen ?? 1);
-      O[k + 4] += this.lookX * (this.sp.eyeRot ?? 1); O[k + 3] += this.lookY * (this.sp.eyeRot ?? 1);
+    for (let ei = 4; ei <= 5; ei++) {
+      const q = ei * 9;
+      O[q + 7] *= Math.max(0.08, 1 - bl * 0.92) * (this._eyeOpen ?? 1);
+      O[q + 4] += this.lookX * (s.eyeRot ?? 1); O[q + 3] += this.lookY * (s.eyeRot ?? 1);
     }
     this._eyeOpen = 1;
-    O[B.head * 9 + 4] += this.headYaw; O[B.head * 9 + 3] += this.headPitch;
+    O[kh + 4] += this.headYaw * 0.82; O[kh + 3] += this.headPitch; O[kb + 4] += this.headYaw * 0.18;
     // benen volgen de lijf-verschuiving (rubber: heup-bovenkant blijft in het lijf)
-    const by = O[B.body * 9 + 1] - this.rest[B.body * 9 + 1], bx = O[B.body * 9] - this.rest[B.body * 9], bz = O[B.body * 9 + 2] - this.rest[B.body * 9 + 2];
+    const by = O[kb + 1] - this.rest[kb + 1], bx = O[kb] - this.rest[kb], bz = O[kb + 2] - this.rest[kb + 2];
     for (let l = B.legL; l <= B.legR; l += 2) { O[l * 9] += bx; O[l * 9 + 1] += by * 0.8; O[l * 9 + 2] += bz; }
   }
   _apply() {
@@ -553,7 +664,7 @@ function F(o, c, side, x, y, z) { const i = side < 0 ? B.footL : B.footR, k = i 
 function Hroot(o, c, side, x, y, z) { const kb = B.body * 9; const i = side < 0 ? B.handL : B.handR, k = i * 9; o[k] = x - o[kb] - o[0]; o[k + 1] = y - o[kb + 1] - o[1]; o[k + 2] = z - o[kb + 2] - o[2]; }
 function mouth(o, c, a) {   // a = 0..1
   const k = B.jaw * 9;
-  if (c.sp.mouth === 'jaw') o[k + 3] += a * (c.sp.jawMax ?? 0.45);
+  if (c.sp.mouth === 'jaw') { o[k + 3] += a * (c.sp.jawMax ?? 0.45); o[k + 1] -= a * 0.012; if (c.sp.sacI != null) { const q = c.sp.sacI * 9, e = 1 + a * 0.45; o[q + 6] *= e; o[q + 7] *= e; o[q + 8] *= e; } }
   else { o[k + 7] *= 1 + a * (c.sp.mouthOpen ?? 2.2); o[k + 6] *= 1 - a * 0.15; }
 }
 function talkMouth(t, s) { return clamp(0.5 + 0.5 * Math.sin(t * 13 + s) * Math.sin(t * 3.7 + s * 2) + 0.15 * Math.sin(t * 23), 0, 1); }
@@ -582,6 +693,72 @@ function breathe(o, c, t, amt = 1) {
   P(o, B.head, 0, b * c.sp.k * 0.25, 0);
 }
 
+// zachte overgang naar een hand-doel (gewicht w) — voor fidgets en lagen bovenop een basis-pose
+function lH(o, c, side, x, y, z, w) { const k = (side < 0 ? B.handL : B.handR) * 9; o[k] += (side * x - o[k]) * w; o[k + 1] += (y - o[k + 1]) * w; o[k + 2] += (z - o[k + 2]) * w; }
+function lHR(o, c, side, rx, ry, rz, w) { const k = (side < 0 ? B.handL : B.handR) * 9; o[k + 3] += (rx - o[k + 3]) * w; o[k + 4] += (side * ry - o[k + 4]) * w; o[k + 5] += (side * rz - o[k + 5]) * w; }
+const headY = (c) => c.rest[B.head * 9 + 1];
+function seatedHands(o, c, t) {
+  const s = c.sp, A = s.AL;
+  for (const sd of SIDES) { H(o, c, sd, s.S[0] * 0.75, s.S[1] - A * 0.95 + 0.006 * s.k * Math.sin(t * 1.7 + sd + c.seed), s.S[2] + A * 0.65); HR(o, c, sd, -0.5, 0, 0.15); }
+  if (c.cards) { H(o, c, -1, s.S[0] * 0.5, s.S[1] - A * 0.4, s.S[2] + A * 0.75); HR(o, c, -1, -1.3, 0.4, 0.15); }
+}
+// gewichtsverplaatsing met rust-plateaus (van been naar been), -1..1
+function weight(c, o, t, amt = 1) {
+  if (c.seated) return 0;
+  const ws = Math.sin(t * 0.43 + c.seed * 1.3), sh = Math.sign(ws) * sst(0.25, 0.9, Math.abs(ws)) * amt, k = c.sp.k, a = Math.abs(sh);
+  P(o, B.body, sh * 0.02 * k, -a * 0.007 * k, 0); R(o, B.body, 0, 0, -sh * 0.04); R(o, B.head, 0, 0, sh * 0.035);
+  const f = sh > 0 ? B.footL : B.footR;   // onbelast been: hiel los, knie iets naar binnen
+  P(o, f, (sh > 0 ? 1 : -1) * 0.012 * k * a, 0.008 * k * a, 0.01 * k * a); R(o, f, 0.18 * a, 0, 0);
+  return sh;
+}
+// FIDGETS: om de paar tellen een klein eigen gebaar (per exemplaar ander moment, andere keuze)
+const FID_STAND = [0, 1, 2, 3, 5, 1, 4], FID_SIT = [0, 1, 2, 5, 1], FID_GUARD = [1, 6, 7, 8, 9, 1, 6], FID_SUIT = [10, 1, 10, 8], FID_DUR = [2.4, 2.6, 2.8, 2.6, 3.4, 2.2, 3.0, 2.0, 2.2, 3.0, 3.2];
+function fidget(c, o, t, list) {
+  const dt = c._dt;
+  if (c.fid < 0) {
+    c.fidT -= dt;
+    if (c.fidT <= 0) { const r = h1(c.seed + t * 3.7); c.fid = list[(r * list.length) | 0]; c.fidU = 0; c.fidD = FID_DUR[c.fid] * (0.85 + 0.3 * h1(r * 77)); c.fidDir = h1(r * 31) < 0.5 ? -1 : 1; }
+    return;
+  }
+  c.fidU += dt; const x = c.fidU / c.fidD;
+  if (x >= 1) { c.fid = -1; c.fidT = 2.5 + 6.5 * h1(c.seed + t); return; }
+  const w = env(x, 0.22, 0.8), s = c.sp, k = s.k, A = s.AL, hy = headY(c), d = c.fidDir, fu = c.fidU;
+  switch (c.fid) {
+    case 0: {   // buik krabben
+      lH(o, c, 1, s.S[0] * 0.3 + 0.012 * k * Math.sin(fu * 13), s.S[1] - A * 0.75 + 0.012 * k * Math.cos(fu * 13), s.fz + 0.03 * k, w); lHR(o, c, 1, -1.3, 0, -1.0, w);
+      R(o, B.head, 0.12 * w, 0.1 * w, 0); c.tly = 0.15; break; }
+    case 1: {   // over de schouder kijken (ogen eerst)
+      const e = env(x, 0.3, 0.7); R(o, B.head, 0, d * 0.8 * e, d * 0.05 * e); R(o, B.body, 0, d * 0.16 * e, 0); c.tlx = d * 0.4; c.lookT = 0.2; break; }
+    case 2: {   // uitrekken + gapen
+      for (const sd of SIDES) { lH(o, c, sd, s.S[0] + A * 0.65, s.S[1] + A * (0.85 + 0.1 * Math.sin(fu * 2 + sd)), s.S[2] - 0.03 * k, w); lHR(o, c, sd, 0, 0, PI * 0.9, w); }
+      R(o, B.body, -0.13 * w, 0, 0); S(o, B.body, 1 - 0.03 * w, 1 + 0.05 * w, 1 - 0.03 * w); R(o, B.head, -0.28 * w, 0, 0.06 * w);
+      mouth(o, c, 0.85 * env(x, 0.3, 0.65)); c._eyeOpen = 1 - 0.9 * w; break; }
+    case 3: {   // handen in de zij, voet tikt
+      for (const sd of SIDES) { lH(o, c, sd, s.S[0] * 0.98, s.S[1] - A * 0.62, s.S[2] + 0.03 * k, w); lHR(o, c, sd, -0.3, 0, -0.9, w); }
+      const tp = Math.max(0, Math.sin(fu * 11)) * w; R(o, d > 0 ? B.footR : B.footL, -0.4 * tp, 0, 0); P(o, d > 0 ? B.footR : B.footL, 0, 0.012 * k * tp, 0.02 * k * w);
+      R(o, B.head, 0.08 * w, -d * 0.3 * w, 0); break; }
+    case 4: {   // op de tenen wippen
+      const b = Math.max(0, Math.sin(fu * 5.5)) * w; P(o, B.body, 0, 0.03 * k * b, 0); R(o, B.footL, 0.3 * b, 0, 0); R(o, B.footR, 0.3 * b, 0, 0);
+      for (const sd of SIDES) { lH(o, c, sd, s.S[0] * 0.5, s.S[1] - A * 0.9, s.S[2] - A * 0.45, w); } R(o, B.body, -0.06 * w, 0, 0); break; }
+    case 5: {   // hoofd krabben
+      lH(o, c, -1, s.S[0] * 0.55 + 0.01 * k * Math.sin(fu * 15), hy + 0.27 * k, 0.04 * k + 0.01 * k * Math.cos(fu * 15), w); lHR(o, c, -1, -0.4, 0, PI * 0.8, w);
+      R(o, B.head, 0.06 * w, 0, -0.14 * w); c.tly = -0.15; c._eyeOpen = 1 - 0.3 * w; break; }
+    case 6: {   // (guard) vinger aan het oortje, mompelt iets
+      lH(o, c, -1, s.S[0] * 1.12, hy + 0.15 * k, 0.03 * k, w); lHR(o, c, -1, -0.2, 0, PI * 0.75, w);
+      R(o, B.head, 0.12 * w, -0.25 * w, -0.1 * w); mouth(o, c, talkMouth(t, c.seed) * 0.35 * env(x, 0.35, 0.75)); c.tlx = -0.3; c.lookT = 0.2; break; }
+    case 7: {   // (guard) zonnebril rechtzetten
+      lH(o, c, 1, s.S[0] * 0.75, hy + 0.27 * k, s.fz + 0.03 * k, w); lHR(o, c, 1, -0.6, 0.3, PI * 0.75, w);
+      R(o, B.head, 0.12 * env(x, 0.3, 0.5) - 0.1 * env(x, 0.55, 0.8), 0, 0); break; }
+    case 8: {   // nek losdraaien, schouders ophalen
+      R(o, B.head, 0.1 * w * Math.cos(x * TAU), 0, 0.38 * w * Math.sin(x * TAU)); P(o, B.armL, 0, 0.03 * k * env(x, 0.5, 0.8), 0); P(o, B.armR, 0, 0.03 * k * env(x, 0.5, 0.8), 0); break; }
+    case 9: {   // (guard) op de hakken wiegen
+      const r = Math.sin(fu * 2.6) * w; R(o, B.body, -0.05 * r, 0, 0); P(o, B.body, 0, 0.012 * k * Math.abs(r), 0.012 * k * r); R(o, B.footL, 0.14 * r, 0, 0); R(o, B.footR, 0.14 * r, 0, 0); break; }
+    case 10: {  // (Kwak) slokje uit het lelieglas
+      const e = env(x, 0.3, 0.72); lH(o, c, -1, s.S[0] * 0.3, hy + 0.1 * k, s.fz + 0.1 * k, e); lHR(o, c, -1, -1.3 - 0.5 * env(x, 0.42, 0.62), 0, 0.25, e);
+      R(o, B.head, -0.2 * env(x, 0.42, 0.62), 0, 0); c._eyeOpen = 1 - 0.6 * e; break; }
+  }
+}
+
 // ---------------------------------------------------------------------------
 // ALGEMENE ACTIES (alle tweevoeters)
 // ---------------------------------------------------------------------------
@@ -589,147 +766,325 @@ const ACTS = {
   idle(c, o, u, t) {
     const s = c.sp, k = s.k;
     lower(o, c); breathe(o, c, t);
-    R(o, B.body, 0, 0, Math.sin(t * 0.7 + c.seed) * 0.03);
-    R(o, B.head, nz(t * 0.5, c.seed) * 0.05, nz(t * 0.35, c.seed + 3) * 0.12, Math.sin(t * 0.6 + c.seed) * 0.05);
-    if (c.seated) { for (const sd of SIDES) H(o, c, sd, s.S[0] * 0.75, s.S[1] - s.AL * 0.95, s.S[2] + s.AL * 0.65); }
-    else { handRest(o, c, -1, 0.14 + 0.03 * Math.sin(t * 1.7 + c.seed), 0.08); handRest(o, c, 1, 0.14 + 0.03 * Math.sin(t * 1.7 + c.seed + 1), 0.08); }
-    P(o, B.handL, 0, Math.sin(t * 1.7 + c.seed) * 0.008 * k, 0); P(o, B.handR, 0, Math.sin(t * 1.7 + c.seed + 0.6) * 0.008 * k, 0);
+    const sh = weight(c, o, t);
+    R(o, B.head, nz(t * 0.5, c.seed) * 0.05, nz(t * 0.35, c.seed + 3) * 0.12, Math.sin(t * 0.6 + c.seed) * 0.04);
+    if (c.seated) seatedHands(o, c, t);
+    else for (const sd of SIDES) { handRest(o, c, sd, 0.14 + 0.03 * Math.sin(t * 1.7 + c.seed + sd), 0.08 - sh * sd * 0.1); P(o, sd < 0 ? B.handL : B.handR, 0, Math.sin(t * 1.7 + c.seed + sd * 0.4) * 0.008 * k, 0); }
+    if (c.variant !== 'suit') fidget(c, o, t, c.seated ? FID_SIT : FID_STAND);
   },
+  walk(c, o, u, t) { ACTS.idle(c, o, u, t); },
   talk(c, o, u, t) {
-    const s = c.sp, A = s.AL, k = s.k;
-    lower(o, c); breathe(o, c, t, 0.6);
-    mouth(o, c, talkMouth(t, c.seed) * 0.8);
-    R(o, B.head, Math.sin(t * 2.6) * 0.07 - 0.03, Math.sin(t * 0.9 + c.seed) * 0.16, Math.sin(t * 1.3) * 0.05);
-    R(o, B.body, 0.04, Math.sin(t * 0.9 + c.seed) * 0.08, 0);
-    const g = Math.sin(t * 2.3 + c.seed), g2 = Math.sin(t * 1.6 + c.seed + 2);
-    H(o, c, 1, s.S[0] + A * 0.15, s.S[1] - A * (0.45 - 0.12 * g), s.S[2] + A * 0.6);
-    HR(o, c, 1, -0.9 + 0.25 * g, 0.3, 0.35 + 0.2 * g);
-    if (c.seated) H(o, c, -1, s.S[0] * 0.75, s.S[1] - A * 0.95, s.S[2] + A * 0.65);
-    else { H(o, c, -1, s.S[0] + A * (0.2 + 0.1 * g2), s.S[1] - A * (0.7 - 0.15 * Math.max(0, g2)), s.S[2] + A * 0.35); HR(o, c, -1, -0.4 * Math.max(0, g2), 0, 0.3); }
-    P(o, B.body, 0, Math.abs(Math.sin(t * 2.3)) * 0.006 * k, 0);
+    // zinnen met pauzes; elk zinnetje een ander gebaar; hoofd knikt op de klemtoon
+    const s = c.sp, A = s.AL, k = s.k, PL = 2.7, pi = Math.floor(t / PL + c.seed), px = fr(t / PL + c.seed);
+    const sp = env(px, 0.08, 0.8), g = (pi + ((c.seed * 7) | 0)) % 3, em = Math.max(0, Math.sin(t * 6.3 + c.seed)) * sp, hy = headY(c);
+    lower(o, c); breathe(o, c, t, 0.6); weight(c, o, t, 0.5);
+    mouth(o, c, talkMouth(t, c.seed) * 0.8 * sp + 0.04);
+    R(o, B.head, 0.09 * em - 0.03 + 0.05 * (1 - sp), Math.sin(t * 0.9 + c.seed) * 0.12, ((pi & 1) ? 0.08 : -0.06) * sp);
+    R(o, B.body, 0.05 * sp, Math.sin(t * 0.9 + c.seed) * 0.06, 0); P(o, B.body, 0, 0.006 * k * em, 0);
+    if (c.seated) seatedHands(o, c, t); else { handRest(o, c, -1, 0.16, 0.1); handRest(o, c, 1, 0.16, 0.1); }
+    const w = env(px, 0.12, 0.86);
+    if (g === 0) {          // open hand, slaat de maat van de zin
+      lH(o, c, 1, s.S[0] + A * 0.2, s.S[1] - A * (0.4 - 0.16 * em), s.S[2] + A * 0.65, w); lHR(o, c, 1, -1.0 + 0.3 * em, 0.3, 0.5, w);
+    } else if (g === 1) {   // allebei de handen: "tja!"
+      for (const sd of SIDES) { lH(o, c, sd, s.S[0] + A * (0.45 + 0.1 * em), s.S[1] - A * 0.35, s.S[2] + A * 0.5, w); lHR(o, c, sd, -1.3, 0.2, 0.9, w); }
+      P(o, B.armL, 0, 0.02 * k * w, 0); P(o, B.armR, 0, 0.02 * k * w, 0);
+    } else {                // wijsvinger omhoog, tikt mee
+      lH(o, c, -1, s.S[0] + A * 0.1, Math.min(hy + 0.1 * k, s.S[1] + A * 0.5) + 0.02 * k * em, s.S[2] + A * 0.55, w); lHR(o, c, -1, -0.3, 0, PI * 0.9, w);
+      if (!c.seated) { lH(o, c, 1, s.S[0] * 0.95, s.S[1] - A * 0.62, s.S[2] + 0.03 * k, w); lHR(o, c, 1, -0.3, 0, -0.9, w); }
+    }
   },
   wave(c, o, u, t) {
-    const s = c.sp, A = s.AL, w = Math.sin(t * 9);
-    lower(o, c); breathe(o, c, t, 0.5);
-    const up = sst(0, 0.3, u);
-    H(o, c, 1, s.S[0] + A * (0.3 + 0.14 * w), s.S[1] + A * (0.95 * up - 0.4 * (1 - up)), s.S[2] + A * 0.15);
-    HR(o, c, 1, 0, 0, -(0.2 + 0.55 * w) * up - 3.0 * up * 0 );
-    o[B.handR * 9 + 5] += PI * up;   // handpalm naar voren, vingers omhoog
-    R(o, B.body, 0, 0.1, -0.07 * up); R(o, B.head, -0.05, 0.12, 0.13 * up);
-    mouth(o, c, 0.35 + 0.15 * Math.sin(t * 5));
+    // aanloop (hand zakt even), uithaal omhoog met doorschieten, pols zwaait na op de onderarm
+    const s = c.sp, A = s.AL, k = s.k, wv = Math.sin(t * 8.2), wl = Math.sin(t * 8.2 - 1.0);
+    lower(o, c); breathe(o, c, t, 0.5); weight(c, o, t, 0.4);
+    const ant = env(u / 0.22, 0.4, 0.6), up = sst(0.14, 0.42, u), over = Math.sin(sst(0.3, 0.75, u) * PI) * 0.12;
     if (c.seated) H(o, c, -1, s.S[0] * 0.75, s.S[1] - A * 0.95, s.S[2] + A * 0.65); else handRest(o, c, -1, 0.2, 0.1);
+    handRest(o, c, 1, 0.14, 0.08);
+    lH(o, c, 1, s.S[0] + A * (0.34 + 0.15 * wv * up), s.S[1] + A * (0.95 + over) - ant * A * 0.2 * (1 - up), s.S[2] + A * 0.15, Math.max(up, ant * 0.4));
+    lHR(o, c, 1, 0, 0, PI - 0.6 * wl, up);
+    R(o, B.body, 0, 0.1 * up, (-0.08 - 0.03 * wv) * up); R(o, B.head, -0.06 * up, 0.1 * up, (0.12 + 0.03 * wl) * up);
+    if (!c.seated) P(o, B.body, 0, (Math.abs(Math.sin(t * 4.1)) * 0.012 - 0.02 * ant) * k, 0);
+    mouth(o, c, (0.35 + 0.15 * Math.sin(t * 5)) * up); c._eyeOpen = 1 - 0.25 * up;
   },
   clap(c, o, u, t) {
     const s = c.sp, A = s.AL, k = s.k;
     lower(o, c); breathe(o, c, t, 0.4);
-    const ph = fr(t * 2.4), d = 0.035 * k + A * 0.42 * Math.pow(Math.sin(ph * PI), 0.8);
-    for (const sd of SIDES) { H(o, c, sd, d, s.S[1] - A * 0.28, s.S[2] + A * 0.75); HR(o, c, sd, -1.2, -0.3, -1.45); }
-    P(o, B.body, 0, -hit(ph, 8) * 0.01 * k, 0);
-    R(o, B.head, -0.08 + hit(ph) * 0.06, 0, Math.sin(t * 1.2) * 0.08);
+    const ph = fr(t * 2.5), open = Math.pow(Math.sin(ph * PI), 0.7), d = 0.03 * k + A * 0.46 * open, hitc = hit(ph, 9);
+    for (const sd of SIDES) { H(o, c, sd, d, s.S[1] - A * (0.28 - 0.06 * open * sd), s.S[2] + A * 0.75); HR(o, c, sd, -1.2, -0.3, -1.45 + 0.25 * open); S(o, sd < 0 ? B.handL : B.handR, 1 - 0.25 * hitc, 1 + 0.15 * hitc, 1 + 0.15 * hitc); }
+    P(o, B.body, 0, (-hitc * 0.014 + (c.seated ? 0 : Math.abs(Math.sin(ph * PI)) * 0.012)) * k, 0);
+    R(o, B.head, -0.08 + hitc * 0.08, 0, Math.sin(t * 1.25) * 0.09); R(o, B.body, 0, Math.sin(t * 1.25) * 0.08, 0);
     mouth(o, c, 0.55); c._eyeOpen = 0.55;
   },
   cheer(c, o, u, t) {
-    const s = c.sp, A = s.AL, k = s.k, ph = fr(t * 2);
+    // inveren -> sprong met rek -> landing met squash; armen komen na het lijf
+    const s = c.sp, A = s.AL, k = s.k, cy = fr(t * 1.15), cyA = fr(t * 1.15 - 0.09);
     lower(o, c);
-    const j = Math.abs(Math.sin(ph * PI));
-    if (!c.seated) P(o, B.root, 0, j * 0.06 * k, 0);
-    for (const sd of SIDES) { H(o, c, sd, s.S[0] + A * (0.4 + 0.1 * Math.sin(t * 7 + sd)), s.S[1] + A * (0.75 + 0.1 * j), s.S[2]); HR(o, c, sd, 0, 0, PI + 0.3 * Math.sin(t * 7 + sd)); }
-    R(o, B.head, -0.2, 0, Math.sin(t * 4) * 0.1); mouth(o, c, 0.9); c._eyeOpen = 0.3;
+    const cr = env(cy / 0.3, 0.3, 0.75), air = cy > 0.26 && cy < 0.74 ? Math.sin((cy - 0.26) / 0.48 * PI) : 0, land = cy >= 0.74 ? hit((cy - 0.74) / 0.26, 5) : 0;
+    const airA = cyA > 0.26 && cyA < 0.74 ? Math.sin((cyA - 0.26) / 0.48 * PI) : 0;
+    const sq = cr * 0.1 + land * 0.12 - air * 0.07;
+    if (!c.seated) { P(o, B.root, 0, air * 0.13 * k, 0); for (const sd of SIDES) { P(o, sd < 0 ? B.footL : B.footR, sd * 0.015 * k * air, air * 0.035 * k, 0); R(o, sd < 0 ? B.footL : B.footR, 0.5 * air, 0, 0); } }
+    P(o, B.body, 0, -sq * 0.3 * k * (c.seated ? 0.4 : 1), 0); S(o, B.body, 1 + sq * 0.6, 1 - sq, 1 + sq * 0.6);
+    const upA = 0.35 + 0.65 * Math.max(airA, 1 - cr);
+    for (const sd of SIDES) { H(o, c, sd, s.S[0] + A * (0.42 + 0.1 * Math.sin(t * 7 + sd)), s.S[1] + A * (0.95 * upA - 0.25), s.S[2] + A * 0.05); HR(o, c, sd, 0, 0, PI * (0.55 + 0.4 * upA) + 0.3 * Math.sin(t * 9 + sd)); }
+    R(o, B.head, -0.22 + cr * 0.25, 0, Math.sin(t * 4) * 0.08); mouth(o, c, 0.6 + 0.35 * air); c._eyeOpen = 0.3 + 0.5 * cr;
+  },
+  // biljetten/confetti gooien: uithalen achter het hoofd, werpen, doorzwaaien (event 'throw' op het loslaat-moment)
+  throw(c, o, u, t) {
+    const s = c.sp, A = s.AL, k = s.k, cy = fr(u / 1.5), hy = headY(c);
+    lower(o, c); breathe(o, c, t, 0.4); weight(c, o, t, 0.3);
+    const wind = env(cy / 0.42, 0.5, 0.85), rel = sst(0.36, 0.5, cy) * (1 - sst(0.72, 1, cy));
+    if (c.seated) H(o, c, -1, s.S[0] * 0.75, s.S[1] - A * 0.95, s.S[2] + A * 0.65); else handRest(o, c, -1, 0.25, 0.2);
+    handRest(o, c, 1, 0.14, 0.1);
+    lH(o, c, 1, s.S[0] + A * 0.3, hy + 0.2 * k, -A * 0.5, wind); lHR(o, c, 1, 0.8, 0, PI * 0.7, wind);
+    lH(o, c, 1, s.S[0] * 0.5, s.S[1] + A * 0.15, s.S[2] + A * 1.35, rel); lHR(o, c, 1, -1.5, 0, 0.3, rel);
+    R(o, B.body, -0.14 * wind + 0.2 * rel, -0.25 * wind + 0.2 * rel, 0); R(o, B.head, -0.1 * wind + 0.05 * rel, 0.15 * wind, 0);
+    P(o, B.body, 0, -0.012 * k * wind, 0.03 * k * rel); mouth(o, c, 0.3 + 0.5 * rel); c._eyeOpen = 0.7;
+    const n = (u / 1.5) | 0; if (cy > 0.42 && c.fired !== n + 1) { c.fired = n + 1; c.fire('throw', c._ao); }
   },
   dance(c, o, u, t) {
-    const s = c.sp, A = s.AL, k = s.k, ph = c.ph, bn = c.bn, side = (bn & 1) ? 1 : -1;
-    const move = (bn >> 3) % 3;
-    const h = hit(ph, 6), sw = Math.sin((bn + ph) * PI);
+    const s = c.sp, A = s.AL, k = s.k, ph = c.ph, bn = c.bn, side = (bn & 1) ? 1 : -1, si = (c.seed * 3.7) | 0;
+    const move = ((bn >> 3) + si) % 5, x = bn + ph, xl = x - 0.14;   // xl: armen lopen een fractie achter (overlap)
+    const h = hit(ph, 6), h2 = hit(fr(ph + 0.5), 7) * 0.45, sw = Math.sin(x * PI), swl = Math.sin(xl * PI), sw2 = Math.sin(x * PI * 0.5 + si);
     lower(o, c);
-    P(o, B.body, 0, -h * 0.03 * k + 0.012 * k, 0);
-    S(o, B.body, 1 + h * 0.04, 1 - h * 0.05, 1 + h * 0.04);
-    R(o, B.body, 0, sw * 0.18, sw * 0.14);
-    R(o, B.head, 0.14 * h - 0.04, -sw * 0.1, -sw * 0.12);
-    mouth(o, c, 0.45 + 0.2 * h);
+    P(o, B.body, sw * 0.022 * k, (-(h + h2) * 0.03 + 0.016) * k, Math.cos(x * PI) * 0.012 * k);
+    S(o, B.body, 1 + (h + h2) * 0.04, 1 - (h + h2) * 0.05, 1 + (h + h2) * 0.04);
+    R(o, B.body, 0.03, sw * 0.16 + sw2 * 0.12, sw * 0.13);
+    R(o, B.head, 0.15 * h - 0.04, -sw * 0.08, -swl * 0.14);
+    mouth(o, c, 0.4 + 0.2 * h);
     if (!c.seated) {
-      // stapjes: om de tel een voet optillen
-      const lift = Math.sin(ph * PI) * 0.05 * k;
-      F(o, c, side, s.hip[0] * 1.15, s.footY + lift, s.hip[2] + 0.02 * k);
-      F(o, c, -side, s.hip[0] * 1.15 + 0.02 * k, s.footY, s.hip[2]);
-      R(o, side < 0 ? B.footL : B.footR, -0.4 * Math.sin(ph * PI), 0, 0);
+      const lift = Math.sin(ph * PI) * 0.055 * k;   // om de tel een voet: optillen, tik opzij, terug
+      F(o, c, side, s.hip[0] * (1.15 + 0.35 * Math.sin(ph * PI)), s.footY + lift, s.hip[2] + 0.02 * k);
+      F(o, c, -side, s.hip[0] * 1.15, s.footY, s.hip[2]);
+      R(o, side < 0 ? B.footL : B.footR, -0.45 * Math.sin(ph * PI), 0, 0);
     }
+    const hl = hit(fr(ph - 0.1), 5);
     if (move === 0) {            // pompen
       for (const sd of SIDES) {
-        const up = sd === side ? 1 - h * 0.5 : 0.3 + 0.2 * h;
-        H(o, c, sd, s.S[0] + A * 0.35, s.S[1] + A * (up * 0.75 - 0.25), s.S[2] + A * 0.25);
-        HR(o, c, sd, 0, 0, PI * up);
+        const up = sd === side ? 1 - hl * 0.5 : 0.3 + 0.2 * hl;
+        H(o, c, sd, s.S[0] + A * 0.35, s.S[1] + A * (up * 0.75 - 0.25), s.S[2] + A * 0.25); HR(o, c, sd, 0, 0, PI * up);
       }
     } else if (move === 1) {     // disco: wijzen omhoog / omlaag
-      const p = (bn & 2) ? 1 : -1;
-      H(o, c, side, s.S[0] + A * 0.7, s.S[1] + A * 0.85 * (side * p > 0 ? 1 : -0.2), s.S[2] + A * 0.2);
-      HR(o, c, side, 0, 0, side * p > 0 ? PI * 0.85 : 0.6);
-      H(o, c, -side, s.S[0] * 0.5, s.S[1] - A * 0.65, s.S[2] + A * 0.45);
-      R(o, B.body, 0, 0, side * 0.12);
-    } else {                     // boven het hoofd klappen
-      const d = 0.03 * k + A * 0.35 * Math.pow(Math.abs(Math.sin(ph * PI)), 0.8);
+      const p = (bn & 2) ? 1 : -1, hi = side * p > 0;
+      H(o, c, side, s.S[0] + A * 0.7, s.S[1] + A * (hi ? 0.85 - 0.12 * hl : -0.25), s.S[2] + A * 0.2); HR(o, c, side, 0, 0, hi ? PI * 0.85 : 0.6);
+      H(o, c, -side, s.S[0] * 0.95, s.S[1] - A * 0.62, s.S[2] + 0.03 * k); HR(o, c, -side, -0.3, 0, -0.9);
+      R(o, B.body, 0, 0, side * 0.1); P(o, B.body, -side * 0.02 * k, 0, 0);
+    } else if (move === 2) {     // boven het hoofd klappen
+      const d = 0.03 * k + A * 0.4 * Math.pow(Math.abs(Math.sin(ph * PI)), 0.8);
       for (const sd of SIDES) { H(o, c, sd, d, s.S[1] + A * 0.95, s.S[2] + A * 0.15); HR(o, c, sd, 0, -0.2, PI - 0.4); }
+    } else if (move === 3) {     // twist: schouders tegen de heupen in, ellebogen zwaaien
+      R(o, B.body, 0, -sw * 0.45, 0); R(o, B.head, 0, sw * 0.3, 0);
+      for (const sd of SIDES) { H(o, c, sd, s.S[0] * 0.95 + A * 0.1, s.S[1] - A * 0.45, s.S[2] + A * (0.35 + 0.4 * swl * sd)); HR(o, c, sd, -1.2, 0, 0.3); }
+      if (!c.seated) { R(o, B.footL, 0, sw * 0.5, 0); R(o, B.footR, 0, sw * 0.5, 0); }
+    } else {                     // armen boven het hoofd heen en weer
+      for (const sd of SIDES) { H(o, c, sd, sd * (sd * s.S[0] * 0.8 + swl * A * 0.55), s.S[1] + A * (0.95 - 0.1 * Math.abs(swl)), s.S[2] + A * 0.05); HR(o, c, sd, 0, 0, PI + sd * swl * 0.4); }
+      R(o, B.body, 0, 0, sw * 0.08);
     }
-    c._eyeOpen = 0.7;
+    c._eyeOpen = 0.7; c._fl = 0.7;
   },
-  sit(c, o, u, t) { c.seated = true; ACTS.idle(c, o, u, t); },
+  sit(c, o, u, t) { c.seated = true; (c.acts.idle || ACTS.idle)(c, o, u, t); },
+  sleep(c, o, u, t) {
+    const s = c.sp, A = s.AL, br = Math.sin(t * 0.9 + c.seed);
+    lower(o, c); S(o, B.body, 1 + br * 0.02, 1 + br * 0.035, 1 + br * 0.03);
+    if (c.seated) seatedHands(o, c, 0); else { handRest(o, c, -1, 0.1, 0.05); handRest(o, c, 1, 0.1, 0.05); }
+    R(o, B.head, 0.32 + br * 0.03, 0, 0.16 * (h1(c.seed) < 0.5 ? -1 : 1) + br * 0.015); R(o, B.body, 0.06, 0, 0);
+    mouth(o, c, 0.1 + 0.1 * Math.max(0, -br)); c._eyeOpen = 0.04; c.blink = 0;
+  },
   crossArms(c, o, u, t) {
     const s = c.sp, A = s.AL, k = s.k;
-    lower(o, c); breathe(o, c, t, 0.8);
+    lower(o, c); breathe(o, c, t, 1.3); weight(c, o, t, 0.5);
     S(o, B.body, 1.03, 1, 1.03);
-    H(o, c, -1, -s.S[0] * 0.42, s.S[1] - A * 0.52, s.fz + 0.035 * k); HR(o, c, -1, -1.3, 0.2, -1.2);
-    H(o, c, 1, -s.S[0] * 0.38, s.S[1] - A * 0.42, s.fz + 0.06 * k); HR(o, c, 1, -1.3, 0.2, -1.2);
-    R(o, B.head, -0.06 + nz(t * 0.4, c.seed) * 0.03, Math.sin(t * 0.33 + c.seed) * 0.35, 0);
-    R(o, B.body, 0, Math.sin(t * 0.33 + c.seed) * 0.06, 0);
+    const br = Math.sin(t * 1.7 + c.seed) * 0.006 * k;
+    H(o, c, -1, -s.S[0] * 0.42, s.S[1] - A * 0.52 + br, s.fz + 0.035 * k); HR(o, c, -1, -1.3, 0.2, -1.2);
+    H(o, c, 1, -s.S[0] * 0.38, s.S[1] - A * 0.42 + br, s.fz + 0.06 * k); HR(o, c, 1, -1.3, 0.2, -1.2);
+    // de zaal afspeuren: links vasthouden, rechts vasthouden (geen pendule)
+    const sc = Math.sin(t * 0.31 + c.seed), look = Math.sign(sc) * sst(0.15, 0.6, Math.abs(sc));
+    R(o, B.head, -0.06 + nz(t * 0.4, c.seed) * 0.03, look * 0.38, 0); R(o, B.body, 0, look * 0.07, 0);
+    fidget(c, o, t, c.variant === 'guard' ? FID_GUARD : FID_STAND);
   },
   laugh(c, o, u, t) {
-    const s = c.sp, A = s.AL, k = s.k, sh = Math.sin(t * 22);
+    // inademen -> losbarsten; de schok ebt weg en komt in golven terug
+    const s = c.sp, A = s.AL, k = s.k, burst = fr(u / 1.25), amp = (0.35 + 0.65 * hit(burst, 2.2)) * sst(0.12, 0.3, u), sh = Math.sin(t * 21) * amp;
+    const inh = env(u / 0.28, 0.4, 0.7);
     lower(o, c);
-    R(o, B.head, -0.28 + sh * 0.04, 0, Math.sin(t * 3) * 0.08); R(o, B.body, -0.1 + sh * 0.025, 0, 0);
-    P(o, B.body, 0, Math.abs(sh) * 0.008 * k, 0);
-    mouth(o, c, 0.7 + 0.3 * Math.abs(Math.sin(t * 11))); c._eyeOpen = 0.12;
-    for (const sd of SIDES) { H(o, c, sd, s.S[0] * 0.55, s.S[1] - A * 0.8 + Math.abs(sh) * 0.01 * k, s.fz + 0.02 * k); HR(o, c, sd, -1.2, 0, -0.9); }
+    R(o, B.head, -0.3 * sst(0.15, 0.35, u) + 0.15 * inh + sh * 0.05, 0, Math.sin(t * 2.6) * 0.09); R(o, B.body, -0.12 * sst(0.15, 0.35, u) + 0.08 * inh + sh * 0.03, 0, Math.sin(t * 2.6) * 0.04);
+    P(o, B.body, 0, Math.abs(sh) * 0.012 * k, 0); S(o, B.body, 1 + Math.abs(sh) * 0.03, 1 - Math.abs(sh) * 0.03, 1 + Math.abs(sh) * 0.03);
+    mouth(o, c, (0.65 + 0.35 * Math.abs(Math.sin(t * 10.5))) * sst(0.15, 0.3, u)); c._eyeOpen = 0.12 + 0.6 * inh;
+    for (const sd of SIDES) { H(o, c, sd, s.S[0] * 0.55, s.S[1] - A * 0.8 + Math.abs(sh) * 0.014 * k, s.fz + 0.02 * k); HR(o, c, sd, -1.2, 0, -0.9); }
+    if (c.seated) { const sl = Math.max(0, Math.sin(u * 5.2)); lH(o, c, 1, s.S[0] * 0.8, s.S[1] - A * (0.95 - 0.5 * sl), s.S[2] + A * 0.6, 1); }   // op de knie slaan
+    c._fl = 0.5;
   },
   think(c, o, u, t) {
-    const s = c.sp, A = s.AL;
-    lower(o, c); breathe(o, c, t, 0.5);
-    H(o, c, 1, s.S[0] * 0.15, c.rest[B.head * 9 + 1] + 0.03 * s.k, s.fz + 0.05 * s.k); HR(o, c, 1, -2.0, 0, -0.6);
+    const s = c.sp, A = s.AL, k = s.k, tap = Math.max(0, Math.sin(t * 5.2)) * (Math.sin(t * 0.9) > 0 ? 1 : 0);
+    lower(o, c); breathe(o, c, t, 0.5); weight(c, o, t, 0.6);
+    H(o, c, 1, s.S[0] * 0.15, headY(c) + 0.03 * k + tap * 0.012 * k, s.fz + 0.05 * k); HR(o, c, 1, -2.0, 0, -0.6);
     H(o, c, -1, s.S[0] * 0.2, s.S[1] - A * 0.62, s.fz + A * 0.1); HR(o, c, -1, -1.3, 0, -1.2);
-    R(o, B.head, 0.12, 0.25 + Math.sin(t * 0.5) * 0.08, 0.15); c.tlx = 0.3; c.tly = -0.12;
+    const sdn = Math.sin(t * 0.37 + c.seed) > 0 ? 1 : -1;
+    R(o, B.head, 0.1 - 0.12 * sst(0.3, 0.8, Math.sin(t * 0.5)), 0.25 * sdn + Math.sin(t * 0.5) * 0.06, 0.15 * sdn); c.tlx = 0.3 * sdn; c.tly = -0.14; c.lookT = 0.3;
+    if (!c.seated) R(o, B.footR, -0.3 * tap, 0, 0);
+  },
+  sip(c, o, u, t) {
+    const s = c.sp, A = s.AL, k = s.k, cy = fr(u / 3.4), e = env(cy, 0.25, 0.7), tip = env(cy, 0.4, 0.6);
+    lower(o, c); breathe(o, c, t, 0.6);
+    if (c.seated) seatedHands(o, c, t); else { handRest(o, c, -1, 0.14, 0.08); handRest(o, c, 1, 0.14, 0.08); }
+    H(o, c, 1, s.S[0] * 0.8, s.S[1] - A * 0.45, s.S[2] + A * 0.7); HR(o, c, 1, -1.3, 0, 0.2);
+    lH(o, c, 1, s.S[0] * 0.3, headY(c) + 0.1 * k, s.fz + 0.1 * k, e); lHR(o, c, 1, -1.3 - 0.5 * tip, 0, 0.25, e);
+    R(o, B.head, -0.2 * tip, 0, 0); c._eyeOpen = 1 - 0.6 * e;
+  },
+  // loungen (club): ontspannen op één been, hand in de zij, knikt mee op de maat, kletst en nipt af en toe
+  lounge(c, o, u, t) {
+    const s = c.sp, A = s.AL, k = s.k, h = hit(c.ph, 5), d = h1(c.seed + 4) < 0.5 ? -1 : 1;
+    const cy = fr(t / (9 + 4 * h1(c.seed)) + h1(c.seed + 6)), tk = env((cy - 0.1) / 0.4, 0.15, 0.85), sp = env((cy - 0.6) / 0.3, 0.25, 0.75);
+    lower(o, c); breathe(o, c, t, 0.8);
+    if (!c.seated) { P(o, B.body, d * 0.03 * k, -0.01 * k - 0.008 * k * h, 0); R(o, B.body, -0.05, d * 0.12, -d * 0.07); const f = d > 0 ? B.footL : B.footR; P(o, f, -d * 0.03 * k, 0.006 * k, 0.05 * k); R(o, f, 0.2 - 0.25 * h, -d * 0.3, 0); }
+    else P(o, B.body, 0, -0.006 * k * h, 0), R(o, B.body, -0.12, 0, 0);
+    R(o, B.head, 0.1 * h - 0.02 + 0.06 * tk * Math.max(0, Math.sin(t * 6.3)), nz(t * 0.3, c.seed) * 0.2, d * 0.05);
+    H(o, c, d, s.S[0] * 0.98, s.S[1] - A * 0.62, s.S[2] + 0.03 * k); HR(o, c, d, -0.3, 0, -0.9);                                  // hand in de zij
+    H(o, c, -d, s.S[0] * 0.85, s.S[1] - A * 0.5 + 0.004 * k * Math.sin(t * 2), s.S[2] + A * 0.6); HR(o, c, -d, -1.3, 0, 0.2);     // glas-hand
+    lH(o, c, -d, s.S[0] * 0.3, headY(c) + 0.1 * k, s.fz + 0.1 * k, sp); lHR(o, c, -d, -1.3 - 0.5 * env((cy - 0.6) / 0.3, 0.4, 0.6), 0, 0.25, sp);
+    lH(o, c, d, s.S[0] + A * 0.3, s.S[1] - A * (0.4 - 0.12 * Math.max(0, Math.sin(t * 6.3))), s.S[2] + A * 0.6, tk); lHR(o, c, d, -1.0, 0.3, 0.5, tk);
+    mouth(o, c, talkMouth(t, c.seed) * 0.7 * tk + 0.04); c._eyeOpen = 0.8 - 0.4 * sp;
+  },
+  // dienblad dragen (rechterhand hoog naast het hoofd, in root-ruimte: aopts.tray = [x,y,z], standaard [0.32,0.82,0.12])
+  carry(c, o, u, t) {
+    const s = c.sp, A = s.AL, k = s.k, tr = c._ao && c._ao.tray;
+    lower(o, c); breathe(o, c, t, 0.6); weight(c, o, t, 0.6);
+    R(o, B.head, nz(t * 0.5, c.seed) * 0.05, nz(t * 0.35, c.seed + 3) * 0.2, 0);
+    handRest(o, c, -1, 0.2, 0.1);
+    Hroot(o, c, 1, tr ? tr[0] : 0.32 * k, (tr ? tr[1] : 0.82 * k) - 0.03 * k, tr ? tr[2] : 0.12 * k); HR(o, c, 1, -0.2, 0, PI * 0.5);
+    c._fl = 0.15;
   },
   // ---- kaarttafel (zittend) ----
-  playCard(c, o, u, t, ev = true) {
+  playCard(c, o, u, t) {
+    // kaart even optillen (aanloop), flitsend neerleggen met polsknik, hand blijft kort liggen, terug met een boogje
     const s = c.sp, A = s.AL, k = s.k;
     lower(o, c); breathe(o, c, t, 0.4);
-    const reach = sst(0.1, 0.55, u) * (1 - sst(0.85, 1.35, u));
-    H(o, c, 1, mix(s.S[0] * 0.7, s.S[0] * 0.3, reach), s.S[1] - A * mix(0.6, 0.62, reach), s.S[2] + A * mix(0.55, 1.45, reach));
-    HR(o, c, 1, -1.2 - reach * 0.4, 0, -0.4);
+    const ant = env(u / 0.3, 0.4, 0.8), reach = sst(0.26, 0.46, u) * (1 - sst(0.95, 1.5, u)), snap = hit(clamp((u - 0.44) / 0.5, 0, 1), 6) * (u > 0.44 ? 1 : 0);
+    H(o, c, 1, mix(s.S[0] * 0.7, s.S[0] * 0.3, reach), s.S[1] - A * mix(0.6, 0.62, reach) + ant * A * 0.3 * (1 - reach) + Math.sin(reach * PI) * A * 0.18, s.S[2] + A * mix(0.55, 1.45, reach) - ant * A * 0.2 * (1 - reach));
+    HR(o, c, 1, -1.2 - reach * 0.4 + ant * 0.5 - snap * 0.4, 0, -0.4);
     H(o, c, -1, s.S[0] * 0.55, s.S[1] - A * 0.42, s.S[2] + A * 0.8); HR(o, c, -1, -1.4, 0.5, 0.2);
-    R(o, B.head, 0.2 * reach + 0.05, 0, 0); R(o, B.body, 0.12 * reach, 0, 0);
-    if (u > 0.55 && c.fired < 1) { c.fired = 1; c.fire('card', c._ao); }
-    if (u > 1.4) mouth(o, c, 0.3);
+    R(o, B.head, 0.2 * reach + 0.05 - 0.08 * ant, -0.1 * reach, 0); R(o, B.body, 0.13 * reach - 0.05 * ant, -0.12 * reach, 0);
+    c.tly = 0.2 * reach;
+    if (u > 0.46 && c.fired < 1) { c.fired = 1; c.fire('card', c._ao); }
+    if (u > 1.4) { mouth(o, c, 0.3); const g = Math.sin(c.seed) > 0 ? 1 : -1; c.tlx = 0.4 * g; c.lookT = 0.2; R(o, B.head, 0, 0.25 * g * sst(1.4, 1.8, u), 0); }
+  },
+  deal(c, o, u, t) {   // delen: kaarten één voor één wegflitsen, telkens een andere kant op
+    const s = c.sp, A = s.AL, k = s.k, n = Math.floor(u / 0.42), x = fr(u / 0.42), dir = ((n % 3) - 1) * 0.9;
+    lower(o, c); breathe(o, c, t, 0.4);
+    const fl = sst(0.15, 0.45, x) * (1 - sst(0.6, 1, x));
+    H(o, c, -1, s.S[0] * 0.35, s.S[1] - A * 0.45, s.S[2] + A * 0.85); HR(o, c, -1, -1.4, 0.4, 0.2);
+    H(o, c, 1, mix(s.S[0] * 0.2, s.S[0] * 0.5 + Math.sin(dir) * A * 0.9, fl), s.S[1] - A * 0.5 + Math.sin(fl * PI) * A * 0.12, s.S[2] + A * mix(0.85, 0.85 + Math.cos(dir) * 0.6, fl)); HR(o, c, 1, -1.4, dir * fl * 0.8, -0.3 - 0.6 * fl);
+    R(o, B.head, 0.18, dir * 0.25 * fl, 0); R(o, B.body, 0.06, dir * 0.12 * fl, 0); c.tly = 0.2; c.tlx = dir * 0.3; c.lookT = 0.2;
+    if (x > 0.4 && c.fired !== n + 1) { c.fired = n + 1; c.fire('deal', c._ao); }
+    c._fl = 0.6;
+  },
+  bet(c, o, u, t) {    // inzetten: fiches met twee handen naar voren schuiven, zelfverzekerd achterover
+    const s = c.sp, A = s.AL, k = s.k, push = sst(0.2, 0.7, u) * (1 - sst(1.3, 1.9, u)), ant = env(u / 0.3, 0.4, 0.8);
+    lower(o, c); breathe(o, c, t, 0.5);
+    for (const sd of SIDES) { H(o, c, sd, s.S[0] * mix(0.55, 0.35, push), s.S[1] - A * 0.58, s.S[2] + A * mix(0.75, 1.4, push) - ant * A * 0.12); HR(o, c, sd, -1.5, 0, -0.5); }
+    R(o, B.body, 0.14 * push - 0.05 * ant - 0.1 * sst(1.4, 2.0, u), 0, 0); R(o, B.head, 0.12 * push - 0.12 * sst(1.4, 2.0, u), 0, 0.06 * sst(1.4, 2.0, u));
+    if (u > 0.6 && c.fired < 1) { c.fired = 1; c.fire('bet', c._ao); }
+    if (u > 1.5) { c._eyeOpen = 0.6; mouth(o, c, 0.12); }
   },
   slam(c, o, u, t) {
     const s = c.sp, A = s.AL, k = s.k;
     lower(o, c);
-    const up = sst(0.0, 0.4, u), down = sst(0.42, 0.52, u);
-    const y = mix(s.S[1] - A * 0.6, s.S[1] + A * 0.55, up * (1 - down)) - down * A * 0.0;
-    const yy = down > 0 ? mix(s.S[1] + A * 0.55, s.S[1] - A * 0.62, down) : y;
-    H(o, c, 1, s.S[0] * 0.45, yy, s.S[2] + A * mix(0.6, 1.25, Math.max(up * 0.6, down)));
-    HR(o, c, 1, -1.6, 0, -0.2);
+    const up = sst(0.0, 0.4, u), down = sst(0.44, 0.52, u), rb = u > 0.52 ? Math.exp(-(u - 0.52) * 7) * Math.sin((u - 0.52) * 38) : 0;
+    const yy = down > 0 ? mix(s.S[1] + A * 0.6, s.S[1] - A * 0.62, down) : mix(s.S[1] - A * 0.6, s.S[1] + A * 0.6, up);
+    H(o, c, 1, s.S[0] * 0.45, yy + Math.abs(rb) * 0.03 * k, s.S[2] + A * mix(0.6, 1.25, Math.max(up * 0.55, down)));
+    HR(o, c, 1, -1.6 + 0.5 * up * (1 - down), 0, -0.2);
     H(o, c, -1, s.S[0] * 0.6, s.S[1] - A * 0.5, s.S[2] + A * 0.8);
-    R(o, B.body, -0.1 * up * (1 - down) + 0.18 * down, 0, 0); R(o, B.head, -0.15 * up * (1 - down) + 0.1 * down, 0, 0);
-    if (u > 0.5 && u < 0.62) S(o, B.handR, 1.25, 0.75, 1.25);
-    mouth(o, c, 0.3 + 0.6 * down);
+    R(o, B.body, -0.12 * up * (1 - down) + 0.2 * down + rb * 0.05, 0, 0); R(o, B.head, -0.18 * up * (1 - down) + 0.12 * down + rb * 0.08, 0, 0);
+    P(o, B.body, 0, rb * 0.012 * k, 0); S(o, B.body, 1 - rb * 0.03, 1 + rb * 0.04, 1 - rb * 0.03);
+    if (u > 0.5 && u < 0.64) S(o, B.handR, 1.3, 0.7, 1.3);
+    mouth(o, c, 0.3 + 0.6 * down); c._eyeOpen = 1 - 0.4 * up * (1 - down);
     if (u > 0.5 && c.fired < 1) { c.fired = 1; c.fire('slam', c._ao); }
     if (u > 0.9) { c._eyeOpen = 0.2; R(o, B.head, -0.15, 0, Math.sin(t * 18) * 0.05); mouth(o, c, 0.6 + 0.3 * Math.abs(Math.sin(t * 12))); }
+    c._fl = 0.3;
   },
   shuffle(c, o, u, t) {
     const s = c.sp, A = s.AL, k = s.k;
     lower(o, c); breathe(o, c, t, 0.4);
-    const f = Math.sin(t * 17);
-    H(o, c, -1, 0.045 * k, s.S[1] - A * 0.45 + f * 0.018 * k, s.S[2] + A * 0.95); HR(o, c, -1, -1.4, 0, -1.2);
-    H(o, c, 1, 0.045 * k, s.S[1] - A * 0.45 - f * 0.018 * k, s.S[2] + A * 0.95); HR(o, c, 1, -1.4, 0, -1.2);
-    R(o, B.head, 0.25, Math.sin(t * 0.8) * 0.06, 0); c.tly = 0.25;
+    const cy = fr(u / 1.8), rif = cy < 0.6 ? 1 : 0, f = Math.sin(t * 17) * rif, br = env((cy - 0.6) / 0.4, 0.3, 0.7);   // riffelen, dan de "brug"
+    H(o, c, -1, (0.045 + 0.03 * br) * k, s.S[1] - A * (0.45 - 0.14 * br) + f * 0.018 * k, s.S[2] + A * 0.95); HR(o, c, -1, -1.4, 0, -1.2 + 0.5 * br);
+    H(o, c, 1, (0.045 + 0.03 * br) * k, s.S[1] - A * (0.45 - 0.14 * br) - f * 0.018 * k, s.S[2] + A * 0.95); HR(o, c, 1, -1.4, 0, -1.2 + 0.5 * br);
+    const gl = sst(0.75, 0.95, Math.sin(t * 0.7 + c.seed));   // af en toe opkijken naar de anderen
+    R(o, B.head, 0.25 - 0.22 * gl, Math.sin(t * 0.8) * 0.06 + 0.3 * gl * Math.sin(c.seed), 0); c.tly = 0.25 * (1 - gl); c._fl = 0.4;
+  },
+  // hendel van de gokkast (rechts-voor, in root-ruimte: aopts.lever = [x,y,z]); kijkt daarna gespannen naar de rollen
+  pull(c, o, u, t) {
+    const s = c.sp, A = s.AL, k = s.k, lv = c._ao && c._ao.lever;
+    lower(o, c); breathe(o, c, t, 0.5);
+    const reach = sst(0.0, 0.3, u), pl = sst(0.38, 0.52, u), rel = sst(0.7, 1.0, u), sus = sst(0.9, 1.2, u);
+    handRest(o, c, -1, 0.14, 0.08); handRest(o, c, 1, 0.14, 0.08);
+    const lx = lv ? lv[0] : 0.34 * k, ly = lv ? lv[1] : 0.95 * k, lz = lv ? lv[2] : 0.32 * k;
+    const kb = B.body * 9, w = reach * (1 - rel);
+    lH(o, c, 1, lx - o[kb] - o[0], ly - pl * 0.32 * k - o[kb + 1] - o[1], lz + pl * 0.08 * k - o[kb + 2] - o[2], w); lHR(o, c, 1, -1.0, 0, 0.6, w);
+    R(o, B.body, 0.1 * pl * (1 - rel), -0.2 * w, -0.08 * w); P(o, B.body, 0, -0.03 * k * pl * (1 - rel), 0);
+    R(o, B.head, 0.05 - 0.08 * sus, 0.15 * w, 0); c.tly = -0.1 * sus;
+    if (sus > 0) { for (const sd of SIDES) { lH(o, c, sd, s.S[0] * 0.5, s.S[1] - A * 0.25, s.S[2] + A * 0.6, sus); lHR(o, c, sd, -1.2, 0, -1.0, sus); } P(o, B.body, 0, Math.abs(Math.sin(t * 9)) * 0.008 * k * sus, 0); c._eyeOpen = 1.12; mouth(o, c, 0.25 * sus); }
+    if (u > 0.5 && c.fired < 1) { c.fired = 1; c.fire('pull', c._ao); }
+  },
+  // (18+ club) lijntje: voorover naar de tafel, snuivend langs het lijntje, dan achterover schieten en het hoofd schudden
+  snort(c, o, u, t) {
+    const s = c.sp, A = s.AL, k = s.k;
+    lower(o, c);
+    const dn = sst(0.1, 0.5, u) * (1 - sst(2.0, 2.25, u)), sl = sst(0.6, 2.0, u), back = sst(2.0, 2.3, u) * (1 - sst(3.4, 4.0, u)), shake = back * Math.exp(-(Math.max(0, u - 2.25)) * 1.6) * Math.sin((u - 2.25) * 24);
+    R(o, B.body, 0.5 * dn - 0.2 * back, 0.25 * (sl - 0.5) * dn, 0); R(o, B.head, 0.45 * dn - 0.3 * back, 0.3 * (sl - 0.5) * dn + shake * 0.35, shake * 0.12);
+    P(o, B.body, (sl - 0.5) * 0.06 * k * dn, -0.03 * k * dn, 0.06 * k * dn);
+    for (const sd of SIDES) { H(o, c, sd, s.S[0] * 0.9, s.S[1] - A * 0.55, s.S[2] + A * 1.0); HR(o, c, sd, -1.5, 0, -0.4); }
+    lH(o, c, 1, s.S[0] * 0.12, headY(c) + 0.2 * k, s.fz + 0.14 * k, sst(2.5, 2.8, u) * (1 - sst(3.3, 3.8, u)));   // neus wrijven
+    S(o, B.body, 1 + 0.04 * back, 1 + 0.03 * Math.sin(u * 30) * dn * 0.3, 1 + 0.04 * back);
+    c._eyeOpen = dn > 0.3 ? 0.5 : 1 + 0.2 * back; mouth(o, c, 0.5 * back); c.tly = 0.3 * dn;
+    if (u > 2.05 && c.fired < 1) { c.fired = 1; c.fire('snort', c._ao); }
+    c._fl = 0.5;
+  },
+  // goochelaar: stok heffen, cirkel draaien, "tadaa!" met beide armen wijd (event 'magic' op het tadaa-moment)
+  magic(c, o, u, t) {
+    const s = c.sp, A = s.AL, k = s.k, cy = fr(u / 4.2), up = sst(0.05, 0.2, cy), circ = sst(0.2, 0.55, cy), ta = sst(0.58, 0.64, cy) * (1 - sst(0.88, 1, cy)), ant = env((cy - 0.5) / 0.1, 0.4, 0.7);
+    lower(o, c); breathe(o, c, t, 0.5); weight(c, o, t, 0.3);
+    handRest(o, c, -1, 0.2, 0.1); handRest(o, c, 1, 0.14, 0.08);
+    const a = circ * TAU * 2;
+    lH(o, c, 1, s.S[0] + A * (0.3 + 0.25 * Math.cos(a)), s.S[1] + A * (0.75 + 0.25 * Math.sin(a)), s.S[2] + A * 0.5, up * (1 - ta)); lHR(o, c, 1, -0.6, 0, PI * 0.8, up * (1 - ta));
+    for (const sd of SIDES) { lH(o, c, sd, s.S[0] + A * 0.85, s.S[1] + A * 0.55, s.S[2] + A * 0.2, ta); lHR(o, c, sd, -0.5, 0, PI * 0.7, ta); }
+    P(o, B.body, 0, (-0.03 * ant + 0.02 * ta) * k, 0); S(o, B.body, 1 + 0.05 * ant, 1 - 0.06 * ant + 0.03 * ta, 1 + 0.05 * ant);
+    R(o, B.head, -0.05 * up - 0.15 * ta + 0.1 * ant, 0.15 * Math.cos(a) * up * (1 - ta), 0); R(o, B.body, -0.08 * ta, 0, 0);
+    mouth(o, c, 0.2 * up + 0.6 * ta); c._eyeOpen = 1 - 0.3 * ant + 0.15 * ta;
+    const n = (u / 4.2) | 0; if (cy > 0.6 && c.fired !== n + 1) { c.fired = n + 1; c.fire('magic', c._ao); }
+  },
+  // roeren/kloppen (bakken): rechterhand maakt rondjes boven de kom (aopts.bowl = [x,y,z] in root-ruimte)
+  stir(c, o, u, t) {
+    const s = c.sp, A = s.AL, k = s.k, bw = c._ao && c._ao.bowl, a = t * 9, taste = env(fr(t / 7 + c.seed), 0.82, 0.95);
+    (c.acts.hover || ACTS.idle)(c, o, u, t);
+    const kb = B.body * 9, bx = bw ? bw[0] - o[kb] - o[0] : 0.02 * k, by = bw ? bw[1] - o[kb + 1] - o[1] : s.S[1] - A * 0.35, bz = bw ? bw[2] - o[kb + 2] - o[2] : s.S[2] + A * 1.0;
+    lH(o, c, 1, bx + Math.cos(a) * 0.05 * k, by + 0.1 * k, bz + Math.sin(a) * 0.05 * k, 1); lHR(o, c, 1, -1.5, 0, 0.2, 1);
+    lH(o, c, -1, -bx + 0.1 * k, by, bz, 1); lHR(o, c, -1, -1.2, 0.4, 0.2, 1);
+    R(o, B.head, 0.22, Math.sin(a * 0.5) * 0.05, 0.04 * Math.sin(a)); R(o, B.body, 0.08, 0, 0.03 * Math.sin(a)); c.tly = 0.25; c._fl = 0.3;
+  },
+  // paaldans (cartoon): de paal staat links naast het wezen op aopts.r (standaard 0.3) — root draait zelf om de paal
+  poleSpin(c, o, u, t) {
+    const s = c.sp, A = s.AL, k = s.k, r = (c._ao && c._ao.r) || 0.3 * k, w = Math.sin(t * 2.1);
+    Hroot(o, c, -1, -r, 0.86 * k, 0.02 * k); HR(o, c, -1, 0, 0, PI * 0.5);
+    H(o, c, 1, s.S[0] + A * 0.95, s.S[1] + A * (0.25 + 0.15 * w), s.S[2] - A * 0.2); HR(o, c, 1, 0, 0, PI * 0.55);
+    R(o, B.body, -0.12, 0.15, -0.22); R(o, B.head, -0.25, 0.3, -0.15);
+    F(o, c, -1, s.hip[0] * 0.4 + r * 0.6, s.footY + 0.16 * k, s.hip[2] + 0.1 * k); R(o, B.footL, -0.5, 0, 0);   // binnenbeen haakt om de paal
+    F(o, c, 1, s.hip[0] * 1.6, s.footY + 0.08 * k + 0.03 * k * w, s.hip[2] - 0.22 * k); R(o, B.footR, 0.9, 0, 0);   // buitenbeen gestrekt naar achter
+    mouth(o, c, 0.35); c._eyeOpen = 0.6; c._fl = 0.2;
+  },
+  poleClimb(c, o, u, t) {
+    const s = c.sp, A = s.AL, k = s.k, r = (c._ao && c._ao.r) || 0.3 * k, st = Math.sin(t * 5), a = sst(-0.4, 0.4, st);
+    Hroot(o, c, -1, -r, (0.78 + 0.14 * a) * k, 0.03 * k); HR(o, c, -1, 0, 0, PI * 0.5);
+    Hroot(o, c, 1, -r + 0.04 * k, (0.92 - 0.14 * a) * k, -0.02 * k); HR(o, c, 1, 0, 0.6, PI * 0.6);
+    R(o, B.body, 0, 0.5, -0.12 + 0.05 * st); R(o, B.head, -0.3, 0.2, 0);
+    F(o, c, -1, s.hip[0] * 0.3 + r * 0.7, s.footY + (0.1 + 0.06 * a) * k, s.hip[2] + 0.06 * k); F(o, c, 1, -(r * 0.6), s.footY + (0.16 - 0.06 * a) * k, s.hip[2] - 0.06 * k);
+    P(o, B.body, 0, 0.012 * k * Math.abs(st), 0); c._eyeOpen = 0.8; c._fl = 0.1;
+  },
+  polePose(c, o, u, t) {   // poseren: heup uit, hand in de lucht, haar-flip op de maat
+    const s = c.sp, A = s.AL, k = s.k, ph = c.ph, bn = c.bn, d = (bn >> 2) & 1 ? 1 : -1, h = hit(ph, 5);
+    P(o, B.body, d * 0.04 * k, -0.012 * k * h, 0); R(o, B.body, 0, -d * 0.2, d * 0.16); R(o, B.head, -0.2 + 0.1 * h, d * 0.3, -d * 0.1);
+    H(o, c, d, s.S[0] + A * 0.3, s.S[1] + A * (1.0 - 0.08 * h), s.S[2]); HR(o, c, d, 0, 0, PI * 0.95);
+    H(o, c, -d, s.S[0] * 0.98, s.S[1] - A * 0.6, s.S[2] + 0.03 * k); HR(o, c, -d, -0.3, 0, -0.9);
+    F(o, c, d, s.hip[0] * 1.5, s.footY, s.hip[2] + 0.04 * k); F(o, c, -d, s.hip[0] * 0.9, s.footY + 0.01 * k, s.hip[2] - 0.02 * k); R(o, d < 0 ? B.footL : B.footR, 0, 0.5, 0);
+    mouth(o, c, 0.3); c._eyeOpen = 0.6;
   },
 };
 
@@ -849,7 +1204,7 @@ export function makeFairy(opts = {}) {
     return { geo: b.build(), wing: w.build() };
   });
   const c = new Creature('fairy', L, e.geo, { wingGeo: e.wing, spec: {
-    k: 0.4, S: [0.038, 0.052, 0], AL: 0.09, hip: [0.018, 0.13, 0], LL: 0.095, footY: 0.035, fz: 0.03, butt: 0.11, mouth: 'scale', mouthOpen: 2.4, eyeRot: 0.6,
+    k: 0.4, S: [0.038, 0.052, 0], AL: 0.09, hip: [0.018, 0.13, 0], LL: 0.095, footY: 0.035, fz: 0.03, butt: 0.11, mouth: 'scale', mouthOpen: 2.4, eyeRot: 0.6, fly: true, jig: 0.5,
   }, acts: FAIRY_ACTS, layers: fairyLayer, action: opts.action || 'hover' });
   c._disposables = [releaser(key)];
   c.color = new THREE.Color(color);
@@ -865,67 +1220,76 @@ export function makeFairy(opts = {}) {
 }
 const FAIRY_ACTS = {
   hover(c, o, u, t) {
-    const s = c.sp, A = s.AL, k = s.k;
-    P(o, B.root, 0, 0.03 * Math.sin(t * 2.2 + c.seed) + 0.01 * Math.sin(t * 5.1), 0);
-    R(o, B.body, 0.12 + 0.05 * Math.sin(t * 2.2 + c.seed + 1), 0, 0.06 * Math.sin(t * 1.3 + c.seed));
-    R(o, B.head, -0.08 + nz(t * 0.6, c.seed) * 0.06, nz(t * 0.4, c.seed) * 0.25, Math.sin(t * 1.1) * 0.1);
+    // watertrappelen in de lucht: lijf deint, benen trappelen om de beurt, armen stromen na; af en toe een pirouette
+    const s = c.sp, A = s.AL, k = s.k, b = Math.sin(t * 2.2 + c.seed), bl = Math.sin(t * 2.2 + c.seed - 0.7);
+    P(o, B.root, 0.012 * Math.sin(t * 1.1 + c.seed), 0.03 * b + 0.01 * Math.sin(t * 5.1), 0.008 * Math.sin(t * 0.7 + c.seed * 2));
+    const tw = fr(t / (9 + 5 * h1(c.seed)) + h1(c.seed + 2)), spin = tw < 0.09 ? ease(tw / 0.09) : 0;
+    R(o, B.root, 0, spin * TAU, 0); P(o, B.root, 0, Math.sin(spin * PI) * 0.03, 0);
+    R(o, B.body, 0.12 + 0.06 * Math.cos(t * 2.2 + c.seed), 0, 0.07 * Math.sin(t * 1.3 + c.seed));
+    R(o, B.head, -0.08 + nz(t * 0.6, c.seed) * 0.06 - 0.05 * bl, nz(t * 0.4, c.seed) * 0.25, Math.sin(t * 1.1 + c.seed) * 0.1);
     for (const sd of SIDES) {
-      const sw = Math.sin(t * 2.2 + c.seed + sd);
-      H(o, c, sd, s.S[0] + A * 0.45, s.S[1] - A * (0.75 - 0.1 * sw), s.S[2] + A * 0.15); HR(o, c, sd, 0.2, 0, 0.4 + 0.15 * sw);
-      F(o, c, sd, s.hip[0] * (sd < 0 ? 0.8 : 1.3), s.footY + 0.012 + 0.008 * Math.sin(t * 2.2 + c.seed + sd * 1.5), s.hip[2] - 0.012 - (sd > 0 ? 0.015 : 0));
+      const sw = Math.sin(t * 2.2 + c.seed + sd - 0.9), kick = Math.sin(t * 4.4 + c.seed + sd * 1.57);
+      H(o, c, sd, s.S[0] + A * (0.5 + 0.12 * sw + 0.25 * Math.sin(spin * PI)), s.S[1] - A * (0.72 - 0.16 * sw), s.S[2] + A * 0.15); HR(o, c, sd, 0.2, 0, 0.45 + 0.25 * sw);
+      F(o, c, sd, s.hip[0] * (sd < 0 ? 0.8 : 1.3), s.footY + 0.014 + 0.012 * kick, s.hip[2] - 0.012 - (sd > 0 ? 0.015 : 0) + 0.012 * Math.cos(t * 4.4 + c.seed + sd * 1.57));
+      R(o, sd < 0 ? B.footL : B.footR, 0.45 + 0.3 * kick, 0, 0);
     }
-    R(o, B.footR, 0.6, 0, 0); R(o, B.footL, 0.3, 0, 0);
-    c.wingRate = 15; c.wingAmp = 0.5;
+    c.wingRate = 15 + 3 * Math.max(0, Math.cos(t * 2.2 + c.seed)); c.wingAmp = 0.5; c.wingFold = 0;
   },
   fly(c, o, u, t) {
     const s = c.sp, A = s.AL, k = s.k;
     P(o, B.root, 0, 0.015 * Math.sin(t * 4 + c.seed), 0);
-    R(o, B.body, 0.95, 0, 0.12 * Math.sin(t * 1.6)); R(o, B.head, -0.7, 0, 0);
+    R(o, B.body, 0.95, 0, 0.12 * Math.sin(t * 1.6)); R(o, B.head, -0.7, 0.1 * Math.sin(t * 0.8 + c.seed), 0);
     for (const sd of SIDES) {
-      H(o, c, sd, s.S[0] + A * 0.3, s.S[1] - A * 0.6, s.S[2] - A * 0.55); HR(o, c, sd, 0.9, 0, 0.3);
-      F(o, c, sd, s.hip[0], s.footY + 0.045, s.hip[2] - 0.075 + 0.012 * Math.sin(t * 6 + sd * 1.7));
+      H(o, c, sd, s.S[0] + A * (0.3 + 0.1 * Math.sin(t * 3 + sd)), s.S[1] - A * 0.6, s.S[2] - A * 0.55); HR(o, c, sd, 0.9, 0, 0.3);
+      F(o, c, sd, s.hip[0], s.footY + 0.045, s.hip[2] - 0.075 + 0.014 * Math.sin(t * 7 + sd * 1.7));
     }
     R(o, B.footL, 1.2, 0, 0); R(o, B.footR, 1.2, 0, 0);
-    c.wingRate = 19; c.wingAmp = 0.7;
+    c.wingRate = 19; c.wingAmp = 0.7; c.wingFold = 0;
   },
   sit(c, o, u, t) {
-    const s = c.sp, A = s.AL;
+    // op de rand: handjes naast de heupen, benen bungelen om de beurt, vleugels gaan langzaam open en dicht.
+    // 'sleep' (treehouse) gebruikt deze pose: dan liggen de vleugels stil en zakt het hoofdje opzij.
+    const s = c.sp, A = s.AL, sl = c.action === 'sleep' ? 1 : 0, br = Math.sin(t * (sl ? 0.9 : 1.7) + c.seed);
     c.seated = true;
-    P(o, B.root, 0, -s.butt, 0); R(o, B.body, -0.05, 0, 0);
-    breathe(o, c, t, 0.7);
+    P(o, B.root, 0, -s.butt, 0); R(o, B.body, -0.08 + 0.02 * br, 0, sl ? 0 : 0.03 * Math.sin(t * 0.6 + c.seed));
+    S(o, B.body, 1 + br * 0.015, 1 + br * (sl ? 0.04 : 0.02), 1 + br * 0.02);
     for (const sd of SIDES) {
-      F(o, c, sd, s.hip[0] * 1.2, s.hip[1] - 0.06, s.hip[2] + 0.055 + 0.012 * Math.sin(t * 2 + sd * 1.3 + c.seed));
-      R(o, sd < 0 ? B.footL : B.footR, -0.4, 0, 0);
-      H(o, c, sd, s.S[0] + A * 0.2, s.S[1] - A * 1.05, s.S[2] + A * 0.25); HR(o, c, sd, -0.6, 0, 0.3);
+      const kk = sl ? 0 : Math.sin(t * 2.3 + sd * 1.57 + c.seed);
+      F(o, c, sd, s.hip[0] * 1.2, s.hip[1] - 0.06 + 0.008 * kk, s.hip[2] + 0.055 + 0.016 * kk);
+      R(o, sd < 0 ? B.footL : B.footR, -0.4 - 0.3 * kk, 0, 0);
+      H(o, c, sd, s.S[0] + A * 0.35, s.S[1] - A * 1.0, s.S[2] - A * 0.1); HR(o, c, sd, -0.3, 0, 0.5);
     }
-    R(o, B.head, nz(t * 0.5, c.seed) * 0.08, nz(t * 0.3, c.seed + 2) * 0.3, 0.12 * Math.sin(t * 0.7));
-    c.wingRate = 2.2; c.wingAmp = 0.22;
+    if (sl) { R(o, B.head, 0.3 + 0.03 * br, 0, 0.22 * (h1(c.seed) < 0.5 ? -1 : 1)); mouth(o, c, 0.25 + 0.2 * Math.max(0, -br)); c.blink = 0; c.wingRate = 0.25; c.wingAmp = 0.04; c.wingFold = 0.75; return; }
+    R(o, B.head, nz(t * 0.5, c.seed) * 0.08, nz(t * 0.3, c.seed + 2) * 0.3, 0.12 * Math.sin(t * 0.7 + c.seed));
+    const hm = env(fr(t / 8 + h1(c.seed)), 0.7, 0.95);   // af en toe neuriën: hoofdje wiegt
+    R(o, B.head, 0, 0, 0.15 * hm * Math.sin(t * 3.2)); mouth(o, c, 0.3 * hm);
+    c.wingRate = 1.6; c.wingAmp = 0.3; c.wingFold = 0.25;
   },
   dance(c, o, u, t) {
-    const s = c.sp, A = s.AL, ph = c.ph, bn = c.bn;
-    const spin = ((bn >> 2) & 1) ? (bn % 4 + ph) / 4 * TAU : 0;
-    P(o, B.root, 0, 0.04 + 0.03 * Math.abs(Math.sin((bn + ph) * PI)), 0);
+    const s = c.sp, A = s.AL, ph = c.ph, bn = c.bn, x = bn + ph, xl = x - 0.15;
+    const spin = ((bn >> 2) & 1) ? ease((bn % 4 + ph) / 4) * TAU : 0;
+    P(o, B.root, 0, 0.04 + 0.035 * Math.abs(Math.sin(x * PI)) - 0.012 * hit(ph, 6), 0);
     R(o, B.root, 0, spin, 0);
-    R(o, B.body, 0.05, 0, 0.2 * Math.sin((bn + ph) * PI));
-    R(o, B.head, -0.15, 0, -0.15 * Math.sin((bn + ph) * PI));
+    R(o, B.body, 0.05, 0, 0.2 * Math.sin(x * PI));
+    R(o, B.head, -0.15, 0, -0.17 * Math.sin(xl * PI));
     for (const sd of SIDES) {
-      const up = 0.5 + 0.5 * Math.sin((bn + ph) * PI + (sd > 0 ? 0 : PI));
-      H(o, c, sd, s.S[0] + A * 0.55, s.S[1] + A * (0.9 * up - 0.1), s.S[2] + A * 0.1); HR(o, c, sd, 0, 0, PI * 0.8 * up);
-      F(o, c, sd, s.hip[0] * 1.4, s.footY + 0.02 + (sd > 0 ? 0.025 * up : 0), s.hip[2] + (sd > 0 ? -0.03 : 0.01));
+      const up = 0.5 + 0.5 * Math.sin(xl * PI + (sd > 0 ? 0 : PI));
+      H(o, c, sd, s.S[0] + A * (0.55 + 0.3 * (spin ? 1 : 0)), s.S[1] + A * (0.9 * up - 0.1), s.S[2] + A * 0.1); HR(o, c, sd, 0, 0, PI * 0.8 * up);
+      F(o, c, sd, s.hip[0] * 1.4, s.footY + 0.02 + (sd > 0 ? 0.025 * up : 0.012 * (1 - up)), s.hip[2] + (sd > 0 ? -0.03 : 0.01));
     }
-    R(o, B.footR, 0.9, 0, 0);
+    R(o, B.footR, 0.9, 0, 0); R(o, B.footL, 0.4, 0, 0);
     mouth(o, c, 0.5); c._eyeOpen = 0.4;
-    c.wingRate = 17; c.wingAmp = 0.6;
+    c.wingRate = 17; c.wingAmp = 0.6; c.wingFold = 0;
   },
-  talk(c, o, u, t) { FAIRY_ACTS.hover(c, o, u, t); const k0 = B.handL * 9; ACTS_TALK_UPPER(c, o, t); },
-  wave(c, o, u, t) { FAIRY_ACTS.hover(c, o, u, t); const s = c.sp, A = s.AL, w = Math.sin(t * 10);
-    H(o, c, 1, s.S[0] + A * (0.5 + 0.15 * w), s.S[1] + A * 0.55, s.S[2] + A * 0.15); HR(o, c, 1, 0, 0, PI - 0.4 * w);
-    R(o, B.head, 0, 0.1, 0.15); mouth(o, c, 0.5); },
+  talk(c, o, u, t) { FAIRY_ACTS.hover(c, o, u, t); ACTS_TALK_UPPER(c, o, t); },
+  wave(c, o, u, t) { FAIRY_ACTS.hover(c, o, u, t); const s = c.sp, A = s.AL, w = Math.sin(t * 10), wl = Math.sin(t * 10 - 1), up = sst(0.05, 0.3, u);
+    lH(o, c, 1, s.S[0] + A * (0.5 + 0.18 * w), s.S[1] + A * 0.6, s.S[2] + A * 0.15, up); lHR(o, c, 1, 0, 0, PI - 0.5 * wl, up);
+    R(o, B.head, 0, 0.1, 0.15 * up); R(o, B.body, 0, 0, -0.1 * up); mouth(o, c, 0.5 * up); },
   idle(c, o, u, t) { FAIRY_ACTS.hover(c, o, u, t); },
 };
 function ACTS_TALK_UPPER(c, o, t) {
-  const s = c.sp, A = s.AL, g = Math.sin(t * 2.3 + c.seed);
-  mouth(o, c, talkMouth(t, c.seed) * 0.9);
+  const s = c.sp, A = s.AL, px = fr(t / 2.4 + c.seed), sp = env(px, 0.08, 0.8), g = Math.sin(t * 2.3 + c.seed) * sp;
+  mouth(o, c, talkMouth(t, c.seed) * 0.9 * sp + 0.05);
   H(o, c, 1, s.S[0] + A * 0.35, s.S[1] - A * (0.35 - 0.15 * g), s.S[2] + A * 0.55); HR(o, c, 1, -1.0, 0.3, 0.6 + 0.3 * g);
   H(o, c, -1, s.S[0] + A * 0.45, s.S[1] - A * (0.55 + 0.1 * g), s.S[2] + A * 0.35); HR(o, c, -1, -0.6, 0, 0.6);
   R(o, B.head, Math.sin(t * 2.6) * 0.08, Math.sin(t * 0.9 + c.seed) * 0.15, 0.1 * Math.sin(t * 1.3));
@@ -936,11 +1300,12 @@ function fairyLayer(c, dt, opts) {
   const t = c.time, idx = c.L.idx;
   c.wr = damp(c.wr ?? c.wingRate, c.wingRate, 4, dt); c.wa = damp(c.wa ?? c.wingAmp, c.wingAmp, 4, dt);
   c.wph = (c.wph || 0) + dt * c.wr * TAU;
-  const f = Math.sin(c.wph), f2 = Math.sin(c.wph - 0.7);
-  c.bones[idx.wUL].rotation.set(0, -0.35 - c.wa * f, 0);
-  c.bones[idx.wUR].rotation.set(0, 0.35 + c.wa * f, 0);
-  c.bones[idx.wLL].rotation.set(0, -0.45 - c.wa * 0.8 * f2, 0);
-  c.bones[idx.wLR].rotation.set(0, 0.45 + c.wa * 0.8 * f2, 0);
+  c.wf = damp(c.wf ?? 0, c.wingFold || 0, 3, dt);
+  const f = Math.sin(c.wph), f2 = Math.sin(c.wph - 0.7), bank = clamp(c.mvR * 0.06 + c.mvS * 0.3, -0.25, 0.25), fo = c.wf * 0.9;
+  c.bones[idx.wUL].rotation.set(0, -0.35 - fo - c.wa * f * (1 + bank), -fo * 0.3);
+  c.bones[idx.wUR].rotation.set(0, 0.35 + fo + c.wa * f * (1 - bank), fo * 0.3);
+  c.bones[idx.wLL].rotation.set(0, -0.45 - fo - c.wa * 0.8 * f2 * (1 + bank), -fo * 0.2);
+  c.bones[idx.wLR].rotation.set(0, 0.45 + fo + c.wa * 0.8 * f2 * (1 - bank), fo * 0.2);
   // halo pulseert zacht
   const hs = 0.28 + 0.03 * Math.sin(t * 3 + c.seed);
   c.halo.scale.setScalar(hs);
@@ -950,7 +1315,7 @@ function fairyLayer(c, dt, opts) {
   let top = c.root; while (top.parent) top = top.parent;
   if (!top.isScene) return;
   if (!c._spark || c._spark.scene !== top) { if (c._spark) c._spark.users--; c._spark = sparkSystem(top); c._spark.users++; }
-  const moving = c.action === 'fly' ? 3 : c.action === 'dance' ? 2 : c.action === 'sit' ? 0.25 : 1;
+  const moving = c.action === 'sleep' ? 0 : c.action === 'sit' ? 0.25 : clamp(1 + Math.hypot(c.mvF, c.mvS, c.mvY) * 1.2, 1, 3.5);
   c.emitAcc += dt * 14 * moving;
   if (c.emitAcc >= 1) {
     c.bones[B.body].updateWorldMatrix(true, false);
@@ -996,10 +1361,10 @@ export function makeFrog(opts = {}) {
   const key = 'frog:' + v + ':' + skin + ':' + cloth + ':' + (opts.cards ? 1 : 0);
   const e = cached(key, () => ({ geo: frogGeo(v, L, skin, skinD, cloth, W, seed, opts) }));
   const c = new Creature('frog', L, e.geo, { spec: {
-    k: 1, S: [0.235 * W, 0.11, 0.02], AL: 0.21, hip: [0.12 * W, 0.2, 0], LL: 0.155, footY: 0.045, fz: 0.22, butt: 0.11, mouth: 'jaw', jawMax: 0.5, eyeRot: 0.7,
+    k: 1, S: [0.235 * W, 0.11, 0.02], AL: 0.21, hip: [0.12 * W, 0.2, 0], LL: 0.155, footY: 0.045, fz: 0.22, butt: 0.11, mouth: 'jaw', jawMax: 0.4, eyeRot: 0.7, sacI: L.idx.sac,
   }, acts: FROG_ACTS, seed, action: opts.action || (v === 'guard' ? 'crossArms' : v === 'drummer' ? 'drum' : 'idle') });
   c._disposables = [releaser(key)];
-  c.variant = v;
+  c.variant = v; c.cards = !!opts.cards;
   if (v === 'drummer') c.seated = true;
   if (opts.scale) c.root.scale.setScalar(opts.scale);
   else if (v === 'guard') c.root.scale.setScalar(1.18);
@@ -1023,8 +1388,13 @@ function frogGeo(v, L, skin, skinD, cloth, W, seed, opts) {
   const jawG = new THREE.SphereGeometry(1, 30, 10, 0, TAU, PI * 0.5, PI * 0.5);
   b.raw(jawG, belly, { b: B.jaw, p: [0, 0.652, 0.025], s: [0.275, 0.125, 0.235], ...sk, ao: 0.25, gl: 0.12 });
   jawG.dispose();
-  b.ell(B.head, 0x3a0d2c, [0, 0.647, 0.02], [0.262, 0.03, 0.222], { ro: 0.7, ao: 0 });      // mondholte
-  b.ell(B.jaw, 0xff6f9a, [0, 0.645, 0.08], [0.12, 0.022, 0.12], { ro: 0.35, gl: 0.08 });    // tong
+  b.ell(B.head, 0x3a0d2c, [0, 0.647, 0.02], [0.262, 0.03, 0.222], { ro: 0.7, ao: 0 });      // gehemelte
+  b.ell(B.head, 0x2a0820, [0, 0.6, -0.07], [0.235, 0.1, 0.15], { ro: 0.8, ao: 0 });         // keel: dichte donkere achterwand (geen doorkijk)
+  b.ell(B.jaw, 0x7a1a3c, [0, 0.643, 0.022], [0.262, 0.016, 0.224], { ro: 0.6, ao: 0 });     // mondbodem sluit de kaak af (geen holle kom)
+  { const lp = []; for (let i = 0; i <= 26; i++) { const a = -1.1 + (i / 26) * 2.2, q = Math.abs(a) / 1.1; lp.push([Math.sin(a) * 0.272, 0.645 + 0.03 * Math.pow(q, 4), 0.025 + Math.cos(a) * 0.232]); }
+    b.sweep(B.jaw, belly, lp, 0.012, { rs: 5, ro: slick, gl: 0.1, ao: 0.2 }); }                 // onderlip
+  b.ell(B.jaw, 0xff6f9a, [0, 0.656, 0.075], [0.13, 0.024, 0.135], { ro: 0.35, gl: 0.1 });   // tong
+  b.ell(B.jaw, 0xe0507f, [0, 0.672, 0.07], [0.008, 0.008, 0.1], { ro: 0.4, seg: [6, 4] });
   // lip-lijn: grijns
   // glimlach: buisje langs de voorkant van de kop, mondhoeken krullen omhoog
   const smile = [];
@@ -1236,97 +1606,109 @@ function suitLayer(c, dt) { }
 
 const FROG_ACTS = {
   croak(c, o, u, t) {
+    // inademen (lijf zakt in, kop omlaag) -> keelzak bolt op en trilt -> loslaten met een knikje
     const s = c.sp, k = s.k;
-    ACTS.idle(c, o, u, t);
-    const cyc = fr(u / 1.1), inflate = Math.sin(clamp(cyc / 0.7, 0, 1) * PI);
-    const sac = c.L.idx.sac;
-    S(o, sac, 1 + inflate * 1.6, 1 + inflate * 1.4, 1 + inflate * 1.4);
+    (c.seated ? ACTS.idle : ACTS.idle)(c, o, u, t);
+    const cyc = fr(u / 1.25), inh = env(cyc / 0.22, 0.4, 0.8), inflate = Math.sin(clamp((cyc - 0.15) / 0.6, 0, 1) * PI), rel = hit(clamp((cyc - 0.75) / 0.25, 0, 1), 5) * (cyc > 0.75 ? 1 : 0);
+    const sac = c.L.idx.sac, wob = 1 + 0.05 * Math.sin(u * 46) * inflate;
+    S(o, sac, (1 + inflate * 1.7) * wob, (1 + inflate * 1.45) * wob, (1 + inflate * 1.45) * wob);
     P(o, sac, 0, -inflate * 0.05, inflate * 0.09);
-    S(o, B.body, 1 + inflate * 0.04, 1 - inflate * 0.02, 1 + inflate * 0.04);
-    R(o, B.head, -0.18 * inflate, 0, 0); c._eyeOpen = 1 - inflate * 0.6;
-    if (cyc > 0.3 && c.fired !== ((u / 1.1) | 0) + 1) { c.fired = ((u / 1.1) | 0) + 1; c.fire('croak', c._ao); }
+    S(o, B.body, 1 + inflate * 0.05 - inh * 0.03, 1 - inflate * 0.02 + inh * 0.04, 1 + inflate * 0.05 - inh * 0.03);
+    R(o, B.head, 0.1 * inh - 0.2 * inflate + 0.12 * rel, 0, 0); P(o, B.body, 0, -0.01 * k * rel, 0); c._eyeOpen = 1 - inflate * 0.6;
+    const n = (u / 1.25) | 0; if (cyc > 0.3 && c.fired !== n + 1) { c.fired = n + 1; c.fire('croak', c._ao); }
   },
   idle(c, o, u, t) {
     ACTS.idle(c, o, u, t);
-    // af en toe een klein kwaakje
-    const sac = c.L.idx.sac, ph = fr(t / 6.3 + c.seed * 0.13);
-    const inflate = ph < 0.12 ? Math.sin(ph / 0.12 * PI) * 0.8 : 0;
-    S(o, sac, 1 + inflate * 1.0, 1 + inflate * 0.9, 1 + inflate * 0.9); P(o, sac, 0, -inflate * 0.035, inflate * 0.07);
-    S(o, c.L.idx.propR, c.variant === 'guard' ? 0 : 1, c.variant === 'guard' ? 0 : 1, c.variant === 'guard' ? 0 : 1);
+    // af en toe een klein kwaakje (eigen moment per kikker); keel klopt zacht mee met de adem
+    const sac = c.L.idx.sac, ph = fr(t / (5.2 + 3 * h1(c.seed)) + c.seed * 0.13);
+    const inflate = ph < 0.12 ? Math.sin(ph / 0.12 * PI) * 0.8 : 0, pu = 1 + 0.12 * Math.max(0, Math.sin(t * 3.4 + c.seed));
+    S(o, sac, (1 + inflate * 1.0) * pu, (1 + inflate * 0.9) * pu, (1 + inflate * 0.9) * pu); P(o, sac, 0, -inflate * 0.035, inflate * 0.07);
     if (c.variant === 'suit') suitIdle(c, o, u, t);
     else if (c.variant === 'guard') S(o, c.L.idx.propR, 0, 0, 0);
   },
-  crossArms(c, o, u, t) { ACTS.crossArms(c, o, u, t); S(o, c.L.idx.propR, 0, 0, 0); },
+  crossArms(c, o, u, t) { ACTS.crossArms(c, o, u, t); S(o, c.L.idx.propR, 0, 0, 0); const sac = c.L.idx.sac, pu = 1 + 0.12 * Math.max(0, Math.sin(t * 3.4 + c.seed)); S(o, sac, pu, pu, pu); },
   talk(c, o, u, t) {
     ACTS.talk(c, o, u, t);
     if (c.variant === 'guard') S(o, c.L.idx.propR, 0, 0, 0);
-    if (c.variant === 'suit') {   // gladde maffia-kikker: glas rustig in de linkerhand
+    if (c.variant === 'suit') {   // gladde maffia-kikker: glas rustig in de linkerhand, walst het drankje
       const s = c.sp, A = s.AL;
-      H(o, c, -1, s.S[0] + A * 0.05, s.S[1] - A * 0.45, s.S[2] + A * 0.55); HR(o, c, -1, -1.3, 0, 0.2);
+      H(o, c, -1, s.S[0] + A * 0.05 + 0.01 * Math.cos(t * 3), s.S[1] - A * 0.45, s.S[2] + A * 0.55 + 0.01 * Math.sin(t * 3)); HR(o, c, -1, -1.3, 0, 0.2);
       c._eyeOpen = 0.7;
     }
   },
   scan(c, o, u, t) {
-    // kaartlezer pakken, naar voren houden, piep + groen lampje
-    const s = c.sp, A = s.AL, k = s.k;
-    ACTS.idle(c, o, u, t);
-    const up = sst(0.15, 0.6, u), sweep = sst(0.7, 1.3, u);
-    H(o, c, 1, mix(s.S[0] + A * 0.1, s.S[0] * 0.3, up), s.S[1] - A * mix(0.95, -0.35, up), s.S[2] + A * mix(0.1, 1.35, up));
-    HR(o, c, 1, -1.55 * up, 0.0, 0);
-    P(o, B.handR, -0.02 * Math.sin(sweep * PI * 2) * k, 0.03 * Math.sin(sweep * PI) * k, 0);
+    // 1) greep naar de heup (aanloop)  2) lezer naar voren met doorschieten  3) aandachtig lezen, kleine veeg
+    // 4) PIEP: groen lampje, knikje terug  5) goedkeurend knikken + linkerhand wijst "loop maar door"
+    const s = c.sp, A = s.AL, k = s.k, idx = c.L.idx;
+    lower(o, c); breathe(o, c, t, 0.8);
+    const grab = env(u / 0.42, 0.45, 0.8), up = sst(0.3, 0.7, u), over = Math.sin(sst(0.5, 0.95, u) * PI) * 0.1, sweep = sst(0.8, 1.3, u), ok = sst(1.5, 1.8, u);
+    const beep = u > 1.35, rc = beep ? hit(clamp((u - 1.35) / 0.4, 0, 1), 5) : 0, nod = ok * Math.max(0, Math.sin((u - 1.6) * 7)) * (u < 2.9 ? 1 : 0);
+    handRest(o, c, 1, 0.1, 0.05);
+    lH(o, c, 1, s.S[0] * 0.9, s.S[1] - A * 0.85, s.S[2] - A * 0.35, grab * (1 - up));
+    lH(o, c, 1, s.S[0] * 0.3 - 0.02 * Math.sin(sweep * TAU) * k, s.S[1] + A * (0.35 + over) + 0.03 * Math.sin(sweep * PI) * k - rc * 0.02 * k, s.S[2] + A * (1.35 + over), up); lHR(o, c, 1, -1.55, 0, 0, up);
     H(o, c, -1, s.S[0] * 0.5, s.S[1] - A * 0.55, s.fz + 0.04); HR(o, c, -1, -1.2, 0, -1);
-    R(o, B.head, 0.25 * up, 0, 0); R(o, B.body, 0.08 * up, 0, 0);
-    const idx = c.L.idx;
-    const show = sst(0.05, 0.2, u);
+    lH(o, c, -1, s.S[0] + A * 0.75, s.S[1] - A * 0.15, s.S[2] + A * 0.35, ok * env(clamp((u - 1.5) / 2.2, 0, 1), 0.15, 0.8)); lHR(o, c, -1, -1.3, 0, 1.2, ok);
+    R(o, B.head, 0.28 * up * (1 - ok) - 0.08 * grab * (1 - up) - 0.1 * rc + 0.16 * nod, -0.2 * grab * (1 - up), 0); R(o, B.body, 0.09 * up - 0.04 * rc, -0.1 * grab * (1 - up), 0);
+    P(o, B.body, 0, -0.012 * k * grab * (1 - up), 0.02 * k * up);
+    const show = sst(0.3, 0.42, u);
     S(o, idx.propR, show, show, show);
-    const beep = u > 1.35;
     const led = beep ? 1 + 0.3 * Math.sin(t * 20) : 0;
     S(o, idx.led, led, led, led);
+    c.tly = 0.2 * up * (1 - ok);
     if (beep && c.fired < 1) { c.fired = 1; c.fire('beep', c._ao); }
-    if (u > 1.6) { mouth(o, c, 0.3 + 0.2 * Math.sin(t * 9)); R(o, B.head, -0.1, 0, 0); }
+    if (u > 1.6) mouth(o, c, (0.3 + 0.2 * Math.sin(t * 9)) * env(clamp((u - 1.6) / 1.4, 0, 1), 0.1, 0.8));
   },
   drum(c, o, u, t) {
     const s = c.sp, A = s.AL, k = s.k, ph = c.ph, bn = c.bn, I = c.L.idx;
     c.seated = true;
     legsSit(o, c);
     P(o, B.root, 0, 0.11 + 0.16, -0.02);   // op de kruk (kruk-top ≈ 0.26)
-    P(o, B.body, 0, -hit(ph) * 0.015, 0);
-    R(o, B.head, 0.16 * hit(ph, 5) - 0.05, 0, Math.sin((bn + ph) * PI) * 0.08);
-    mouth(o, c, 0.25 + 0.3 * hit(ph)); c._eyeOpen = 0.65;
     // 8ste-noten hi-hat (rechts), snare op 2 en 4 (links), crash elke 8 tellen
     const e8 = fr(ph * 2), hatHit = hit(e8, 9);
-    const crashBeat = (bn % 8) === 0;
+    const crashBeat = (bn % 8) === 0, preCrash = (bn % 8) === 7 ? sst(0.4, 1, ph) : 0;
     const snareBeat = (bn & 1) === 1;
-    const sH = 0.5 + 0.5 * Math.cos(e8 * TAU);   // hoogte-curve per 8ste
+    const sH = Math.pow(Math.sin(e8 * PI), 0.6);   // stok veert op tussen de tikken, valt snel op de tel
+    const cr = crashBeat ? hit(ph, 2.2) : 0;
+    P(o, B.body, 0, -hit(ph) * 0.018 - 0.006 * hit(fr(ph + 0.5), 8), 0);
+    R(o, B.body, 0.05 * hit(ph, 5), -0.3 * Math.max(cr, preCrash) + 0.06 * Math.sin((bn + ph) * PI), 0.05 * Math.sin((bn + ph) * PI));
+    R(o, B.head, 0.2 * hit(ph, 5) - 0.06, 0.15 * Math.sin((bn + ph) * PI * 0.5) - 0.2 * Math.max(cr, preCrash), Math.sin((bn + ph) * PI) * 0.1);
+    mouth(o, c, 0.25 + 0.3 * hit(ph)); c._eyeOpen = 0.65 - 0.3 * cr;
     // stokken steken 0.34 m naar voren uit de hand; rx > 0 = punt omlaag (slag)
-    if (crashBeat) { const hh = hit(ph, 5); Hroot(o, c, 1, -0.27, 0.93 + 0.05 * (1 - hh), 0.1); HR(o, c, 1, 0.25 * hh - 0.35 * (1 - hh), 0.45, 0); }
-    else { Hroot(o, c, 1, 0.24, 0.66 + 0.04 * sH, 0.0); HR(o, c, 1, 0.22 * hatHit - 0.45 * (1 - hatHit), -0.1, 0); }
-    const sh = snareBeat ? hit(ph, 8) : 0, wind = snareBeat ? 0 : sst(0.45, 1, ph);
-    Hroot(o, c, -1, -0.12, 0.56 + 0.04 * (1 - sh) + 0.03 * wind, 0.03); HR(o, c, -1, 0.16 * sh - 0.35 * (1 - sh) - 0.35 * wind, 0.1, 0);
-    // basdrum puls (op 1 en 3), crash wiebelt, hi-hat tikt
+    Hroot(o, c, 1, 0.24, 0.66 + 0.05 * sH, 0.0); HR(o, c, 1, 0.22 * hatHit - 0.5 * sH, -0.1, 0);
+    { const w = Math.max(crashBeat ? 1 - sst(0.55, 0.95, ph) : 0, preCrash), hh = crashBeat ? hit(ph, 5) : 0; const kb = B.body * 9;
+      lH(o, c, 1, -0.27 - o[kb] - o[0], 0.93 + 0.07 * (1 - hh) - o[kb + 1] - o[1], 0.1 - o[kb + 2] - o[2], w); lHR(o, c, 1, 0.25 * hh - 0.5 * (1 - hh), 0.45, 0, w); }
+    const sh = snareBeat ? hit(ph, 8) : 0, wind = snareBeat ? 0 : sst(0.4, 1, ph);
+    Hroot(o, c, -1, -0.12, 0.56 + 0.03 * (1 - sh) + 0.07 * wind, 0.03); HR(o, c, -1, 0.16 * sh - 0.3 * (1 - sh) - 0.5 * wind, 0.1, 0);
+    // basdrum puls (op 1 en 3), crash wiebelt na, hi-hat tikt
     const kick = (bn & 1) === 0 ? hit(ph, 9) : 0;
     S(o, I.kick, 1 + kick * 0.04, 1 + kick * 0.04, 1);
-    R(o, I.crash, Math.sin(t * 13) * 0.18 * (crashBeat ? hit(ph, 2.5) : 0) + 0.15 * hit(fr((bn % 8 + ph) / 8), 1.2) * Math.sin(t * 13), 0, 0);
-    P(o, I.hat, 0, -0.01 * hatHit, 0);
-    P(o, I.snare, 0, -0.006 * (snareBeat ? hit(ph, 8) : 0), 0);
+    const cw = hit(fr((bn % 8 + ph) / 8), 1.6);
+    R(o, I.crash, Math.sin(t * 13) * 0.3 * cw, 0, Math.cos(t * 11) * 0.15 * cw);
+    P(o, I.hat, 0, -0.012 * hatHit, 0);
+    P(o, I.snare, 0, -0.008 * sh, 0);
     // voet trapt de basdrum
-    P(o, B.footR, 0, 0.02 * (1 - kick), 0); R(o, B.footR, -0.6 + 0.4 * kick, 0, 0);
+    P(o, B.footR, 0, 0.025 * (1 - kick) * sst(0.3, 1, ph + ((bn & 1) ? 0 : 1)), 0); R(o, B.footR, -0.6 + 0.45 * kick, 0, 0);
+    R(o, B.footL, -0.5 + 0.2 * hatHit, 0, 0);   // hi-hat-voet tikt de 8sten mee
     S(o, I.propR, 1, 1, 1); S(o, I.propL, 1, 1, 1);
     if (hatHit > 0.95 && !c._hf) { c._hf = 1; c.fire('hit', c._ao); } else if (hatHit < 0.5) c._hf = 0;
+    c._fl = 0.25;
   },
-  // munt-knippen (suit idle)
 };
 function suitIdle(c, o, u, t) {
   const s = c.sp, A = s.AL, k = s.k, I = c.L.idx;
-  // rechterhand voor de buik, munt omhoog knippen elke 3 s; links het glas
-  const cyc = fr(t / 3.2 + 0.3), fl = clamp(cyc / 0.38, 0, 1), up = Math.sin(fl * PI);
-  H(o, c, 1, s.S[0] * 0.75, s.S[1] - A * 0.62 + up * 0.02 + (cyc < 0.42 && cyc > 0.36 ? -0.01 : 0), s.fz + 0.02);
-  HR(o, c, 1, -1.1, 0, -0.3);
-  P(o, I.coin, 0, up * 0.22, 0); R(o, I.coin, fl * TAU * 3, 0, 0);
-  H(o, c, -1, s.S[0] + A * 0.05, s.S[1] - A * 0.45, s.S[2] + A * 0.55); HR(o, c, -1, -1.3, 0, 0.2);
-  R(o, B.head, -0.05 + up * 0.15, 0, 0.06); c.tly = -0.12 * up - 0.02; c._eyeOpen = 0.72;
-  mouth(o, c, 0.06);
+  // munt knippen: duim zakt (aanloop) -> tik omhoog -> ogen volgen de munt -> vangen met een veertje -> tevreden knikje.
+  // Tussendoor rolt de hand de munt; het glas in de linkerhand walst (en soms een slokje: fidget 10).
+  const cyc = fr(t / 3.4 + 0.3), ant = env(cyc / 0.07, 0.4, 0.8), fl = clamp((cyc - 0.06) / 0.34, 0, 1), up = Math.sin(fl * PI) * (cyc > 0.06 ? 1 : 0);
+  const cat = cyc > 0.4 ? hit(clamp((cyc - 0.4) / 0.12, 0, 1), 4) : 0, flick = cyc > 0.06 && cyc < 0.11 ? 1 : 0;
+  H(o, c, 1, s.S[0] * 0.75, s.S[1] - A * 0.62 - ant * 0.015 + flick * 0.025 - cat * 0.02 + 0.004 * Math.sin(t * 5), s.fz + 0.02);
+  HR(o, c, 1, -1.1 - 0.25 * flick + 0.2 * cat, 0, -0.3);
+  if (cat > 0.3) S(o, B.handR, 1.12, 0.85, 1.12);
+  P(o, I.coin, 0, up * 0.3, 0); R(o, I.coin, fl * TAU * 4, 0, cyc > 0.4 ? Math.sin(t * 5) * 0.4 : 0);
+  H(o, c, -1, s.S[0] + A * 0.05 + 0.008 * Math.cos(t * 2.4), s.S[1] - A * 0.45, s.S[2] + A * 0.55 + 0.008 * Math.sin(t * 2.4)); HR(o, c, -1, -1.3 + 0.05 * Math.sin(t * 2.4), 0, 0.2 + 0.05 * Math.cos(t * 2.4));
+  R(o, B.head, -0.05 - up * 0.2 + cat * 0.1, 0.06 * up, 0.06); c.tly = -0.22 * up + 0.05; if (up > 0.1) { c.tlx = 0.12; c.lookT = 0.2; } c._eyeOpen = 0.72 + 0.2 * up;
+  mouth(o, c, 0.06 + 0.1 * cat);
   R(o, B.body, -0.05, 0, 0);
+  fidget(c, o, t, FID_SUIT);
 }
 
 // ===========================================================================
@@ -1600,37 +1982,45 @@ const BAND_ACTS = {
 function playLute(c, o, u, t) {
   const s = c.sp, A = s.AL, k = s.k, ph = c.ph, bn = c.bn, I = c.L.idx;
   lower(o, c); breathe(o, c, t, 0.5);
-  const sw = Math.sin((bn + ph) * PI);
-  // luit schuin: hals naar linksboven
-  P(o, I.lute, 0.02, -0.07, 0.0); R(o, I.lute, -0.25, 0.15, 0.95 + 0.04 * sw);
-  R(o, B.body, 0.04, 0.12 + sw * 0.05, -sw * 0.06);
-  R(o, B.head, 0.14 * hit(ph, 5) + 0.06, 0.15 + sw * 0.08, sw * 0.12 - 0.1);
-  c._eyeOpen = 0.85; mouth(o, c, 0.35 + 0.2 * hit(ph));
-  // tokkelhand: 8sten, omlaag op de tel
-  const e8 = fr(ph * 2), strum = Math.cos(e8 * PI) * (e8 < 0.5 ? 1 : 1);
-  H(o, c, 1, 0.07, -0.04 + 0.045 * strum, 0.24); HR(o, c, 1, -1.2, 0, -0.5 - 0.35 * strum);
-  // greephand: wisselt van akkoord om de 2 tellen (langs de hals)
-  const ch = ((bn >> 1) % 4), pos = [0.0, 0.04, 0.02, 0.06][ch];
-  H(o, c, -1, 0.17 + pos * 0.8, 0.12 + pos * 0.55 + 0.004 * Math.sin(t * 30) * (ph < 0.2 ? 1 : 0), 0.22); HR(o, c, -1, -0.6, 0.5, 0.9);
+  const x = bn + ph, sw = Math.sin(x * PI), sw2 = Math.sin(x * PI * 0.25 + c.seed), h = hit(ph, 6);
+  const flo = (bn % 16) === 15 ? Math.sin(ph * PI) : 0;   // elke 16 tellen: hals omhoog, uithaal
+  // luit schuin: hals naar linksboven; lijf wiegt in twee maten, knie veert op de tel
+  P(o, I.lute, 0.02, -0.07 + 0.02 * flo, 0.0); R(o, I.lute, -0.25, 0.15, 0.95 + 0.04 * sw + 0.22 * flo);
+  P(o, B.body, sw2 * 0.015 * k, -h * 0.014 * k, 0);
+  R(o, B.body, 0.04 - 0.08 * flo, 0.12 + sw * 0.05 + sw2 * 0.08, -sw * 0.06);
+  R(o, B.head, 0.16 * h + 0.06 - 0.2 * flo, 0.15 + sw * 0.08, sw * 0.12 - 0.1);
+  c._eyeOpen = 0.85 - 0.5 * flo; mouth(o, c, 0.35 + 0.2 * h + 0.4 * flo);
+  if (!c.seated) { R(o, B.footR, -0.35 * (1 - h) * sst(0.5, 1, ph), 0, 0); P(o, B.footR, 0, 0.012 * k * (1 - h) * sst(0.5, 1, ph), 0.015 * k); }   // voet tikt de maat
+  // tokkelhand: 8sten — snelle slag omlaag op de tel, lichtere opslag ertussen; pols knikt mee
+  const e8 = fr(ph * 2), dn = (ph < 0.5), a = dn ? 1 - 2 * ease(clamp(e8 / 0.35, 0, 1)) : -1 + 2 * ease(clamp(e8 / 0.5, 0, 1));
+  H(o, c, 1, 0.07 + 0.012 * (1 - a * a), -0.04 + 0.05 * a * (dn ? 1 : 0.7), 0.24 + 0.012 * (1 - a * a)); HR(o, c, 1, -1.2, 0, -0.5 - 0.4 * a);
+  // greephand: glijdt bij de akkoordwissel (om de 2 tellen) met een boogje, vibrato na de aanslag
+  const ci = (bn >> 1), POS = [0.0, 0.04, 0.02, 0.06], sl = (bn & 1) === 0 ? ease(clamp(ph / 0.22, 0, 1)) : 1, pos = mix(POS[(ci + 3) % 4], POS[ci % 4], sl);
+  H(o, c, -1, 0.17 + pos * 0.8 + flo * 0.05, 0.12 + pos * 0.55 + 0.004 * Math.sin(t * 30) * hit(ph, 3) + flo * 0.06, 0.22 - 0.02 * Math.sin(sl * PI)); HR(o, c, -1, -0.6, 0.5, 0.9);
+  c._fl = 0.3;
 }
 function playFlute(c, o, u, t) {
   const s = c.sp, A = s.AL, k = s.k, ph = c.ph, bn = c.bn, I = c.L.idx;
-  lower(o, c); breathe(o, c, t, 0.9);
-  const sw = Math.sin((bn + ph) * PI * 0.5);
-  // fluit horizontaal naar rechts, mondstuk bij de mond
-  R(o, B.body, 0.05 * Math.sin(t * 1.4), 0.1, sw * 0.06);
-  R(o, B.head, 0.06 + 0.04 * Math.sin(t * 1.4), -0.25, sw * 0.06 - 0.05);
-  P(o, I.flute, -0.035, 0.043, -0.03); R(o, I.flute, 0.05 * Math.sin(t * 1.4), -0.25, -0.18 + sw * 0.05);
+  lower(o, c);
+  // frases van 8 tellen: korte hap lucht (ogen even open, borst omhoog), dan lang uitblazen met wiegen
+  const px = ((bn % 8) + ph) / 8, inh = env(px / 0.07, 0.3, 0.75), blow = 1 - inh, sw = Math.sin((bn + ph) * PI * 0.5), b = Math.sin(t * 1.4);
+  S(o, B.body, 1 + 0.03 * inh - 0.012 * px, 1 + 0.05 * inh - 0.02 * px, 1 + 0.04 * inh - 0.012 * px);
+  P(o, B.body, sw * 0.012 * k, 0.012 * k * inh + 0.006 * k * hit(ph, 5), 0);
+  // fluit horizontaal naar rechts, mondstuk bij de mond; fluit, hoofd en handen bewegen als één geheel met het lijf
+  R(o, B.body, 0.05 * b, 0.1, sw * 0.07);
+  R(o, B.head, 0.06 + 0.04 * b - 0.1 * inh, -0.25, sw * 0.06 - 0.05);
+  P(o, I.flute, -0.035, 0.043 - 0.012 * inh, -0.03); R(o, I.flute, 0.05 * b, -0.25, -0.18 + sw * 0.05);
   S(o, I.flute, 1, 1, 1);
-  c._eyeOpen = 0.12 + 0.88 * (fr(t / 5) > 0.8 ? 1 : 0);
-  mouth(o, c, 0.15);
-  // vingers: kleine afwisselende tikjes per 8ste
-  const e8 = fr(ph * 2), f1 = hit(e8, 10), f2 = hit(fr(ph * 2 + 0.5), 10);
-  // posities langs de fluit (lijf-ruimte, fluit gedraaid -0.25 rond y)
+  c._eyeOpen = 0.1 + 0.9 * inh;
+  mouth(o, c, 0.12 + 0.5 * inh);
+  // vingers: per 8ste een andere vinger (hash), niet elke noot — klinkt als een melodie
+  const n8 = bn * 2 + (ph >= 0.5 ? 1 : 0), e8 = fr(ph * 2), r = h1(n8 * 1.37 + 3), f1 = r < 0.55 ? hit(e8, 9) : 0, f2 = r > 0.35 ? hit(e8, 9) : 0;
   const fl = (d, dy) => [Math.cos(0.25) * d - 0.035, 0.24 + 0.043 - d * 0.18 + dy, 0.2 - 0.03 + Math.sin(0.25) * d];
-  let p = fl(0.12, 0); H(o, c, -1, -p[0], p[1] - 0.012 + f1 * 0.008, p[2] + 0.025); HR(o, c, -1, -1.2, 0, -1.4 + f1 * 0.2);
-  p = fl(0.23, 0); H(o, c, 1, p[0], p[1] - 0.012 + f2 * 0.008, p[2] + 0.02); HR(o, c, 1, -1.2, 0, 1.4 - f2 * 0.2);
-  mothWings(c, o, t, 0.25);
+  let p = fl(0.12, 0); H(o, c, -1, -p[0], p[1] - 0.012 + f1 * 0.01, p[2] + 0.025); HR(o, c, -1, -1.2 - f1 * 0.3, 0, -1.4 + f1 * 0.25);
+  p = fl(0.23, 0); H(o, c, 1, p[0], p[1] - 0.012 + f2 * 0.01, p[2] + 0.02); HR(o, c, 1, -1.2 - f2 * 0.3, 0, 1.4 - f2 * 0.25);
+  if (!c.seated) { R(o, B.footL, -0.3 * sst(0.5, 1, ph), 0, 0); }
+  mothWings(c, o, t, 0.18 + 0.25 * inh + 0.1 * hit(ph, 4));
+  c._fl = 0.15;
 }
 function mothWings(c, o, t, amp) {
   const I = c.L.idx, f = Math.sin(t * 2.4 + c.seed);
@@ -1649,8 +2039,8 @@ function playDJ(c, o, u, t) {
   // rechts: scratchen op even maten-helften, anders pompen
   const scratch = ((bn >> 1) & 1) === 0;
   const sc = Math.sin(t * 15) * (scratch ? 1 : 0);
-  const spin = (c._spin = (c._spin || 0) + (1 / 60) * (scratch ? 0 : 6.9));
-  R(o, I.platR, 0, scratch ? sc * 0.8 : spin, 0); R(o, I.platL, 0, t * 6.9, 0);
+  const spin = (c._spin = (c._spin || 0) + c._dt * (scratch ? 0 : 3.5));
+  R(o, I.platR, 0, scratch ? sc * 0.8 : spin, 0); R(o, I.platL, 0, t * 3.5, 0); c._fl = 0.3;
   const bodyY = o[B.body * 9 + 1];
   if (scratch || (bn & 3) !== 3) {
     Hroot(o, c, 1, 0.15 + sc * 0.02, 0.385, 0.28 + sc * 0.035); HR(o, c, 1, -1.2, 0, 0.3);
@@ -1658,7 +2048,8 @@ function playDJ(c, o, u, t) {
   // links: fader heen en weer of de andere plaat bijsturen
   const fd = Math.sin(t * 7) * (scratch ? 0.03 : 0.008);
   P(o, I.fader, fd, 0, 0);
-  if ((bn >> 2) & 1) { Hroot(o, c, -1, -0.13, 0.385, 0.3 + 0.01 * Math.sin(t * 3)); HR(o, c, -1, -1.2, 0, -0.3); }
+  if ((bn >> 3) % 3 === 2) { lH(o, c, -1, 0.16, headY(c) + 0.1, 0.01, 1); lHR(o, c, -1, -0.2, 0, PI * 0.8, 1); R(o, B.head, 0, 0, -0.16); }   // één oor aan de koptelefoon
+  else if ((bn >> 2) & 1) { Hroot(o, c, -1, -0.13, 0.385, 0.3 + 0.01 * Math.sin(t * 3)); HR(o, c, -1, -1.2, 0, -0.3); }
   else { Hroot(o, c, -1, fd, 0.38, 0.36); HR(o, c, -1, -1.2, 0, -0.2); }
 }
 function antennaLayer(c, dt) {
@@ -1796,7 +2187,7 @@ function makeSnail(opts) {
     return { geo: b.build() };
   });
   const c = new Creature('snail', L, e.geo, { spec: {
-    k: 0.5, S: [0.08, -0.07, 0.2], AL: 0.1, hip: [0, 0, 0], LL: 0.01, footY: -0.01, fz: 0.25, butt: 0.0, mouth: 'scale', mouthOpen: 2.4, eyeRot: 0.5,
+    k: 0.5, S: [0.08, -0.07, 0.2], AL: 0.1, hip: [0, 0, 0], LL: 0.01, footY: -0.01, fz: 0.25, butt: 0.0, mouth: 'scale', mouthOpen: 2.4, eyeRot: 0.5, walk: false,
   }, acts: SNAIL_ACTS, action: opts.action || 'dance', seed: opts.seed });
   c._disposables = [releaser(key)];
   if (opts.scale) c.root.scale.setScalar(opts.scale);
