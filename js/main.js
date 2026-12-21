@@ -1001,7 +1001,7 @@ function updatePlayer(dt) {
   if (p.flip >= 0) { p.flip += dt / 0.55; if (p.flip >= 1) p.flip = -1; if (Math.random() < 0.6) g.sparkles?.trail?.(tmpV.set(p.pos.x, p.pos.y + 0.6, p.pos.z)); }
 
   // meebewegen met bewegend platform
-  if (p.grounded && p.groundRef?.vel) { p.pos.x += p.groundRef.vel.x * dt; p.pos.z += p.groundRef.vel.z * dt; p.pos.y += Math.max(0, p.groundRef.vel.y * dt); }
+  if (p.grounded && p.groundRef?.vel) { const cd = dt * (g.carryK ?? 1); p.pos.x += p.groundRef.vel.x * cd; p.pos.z += p.groundRef.vel.z * cd; p.pos.y += Math.max(0, p.groundRef.vel.y * cd); }
 
   if (L.playerHook) try { L.playerHook(p, dt, hookApi); } catch (e) { console.warn('playerHook', e); }
   // zwaartekracht (sneller vallen voelt strakker)
@@ -3982,6 +3982,7 @@ function tick(dt) {
       if (state === 'play') g.stats.t += dt;
       // twee substappen voor stabiele botsingen
       const hs0 = Math.hypot(g.player.vel.x, g.player.vel.z), n = Math.min(8, Math.max(pdt > 1 / 45 ? 2 : 1, Math.ceil(hs0 * pdt / 0.15)));
+      g.carryK = pdt > 0 ? wdt / pdt : 1;   // bewegende platforms lopen op wereldtijd: meenemen met dezelfde verplaatsing (slow-mo!)
       for (let i = 0; i < n; i++) updatePlayer(pdt / n);
       updateMonsters(wdt, tW);
       updatePickups(wdt, tW);
