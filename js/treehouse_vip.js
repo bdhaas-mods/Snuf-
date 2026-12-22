@@ -167,7 +167,7 @@ export function buildVip(h) {
     for (let i = 0; i < 4; i++) { cg.add(cyl(0.08, 0.07, 0.24, 12), [0xffe040, 0xff8ad0, 0x9aff6a, 0x5fd8ff][i], M(-8.95, PL.y + 1.17, 44.95 + i * 0.6)); ct.push({ x: -8.95, y: PL.y + 1.2, z: 44.95 + i * 0.6, c: [0xffe040, 0xff8ad0, 0x9aff6a, 0x5fd8ff][i], s: 0.4, tw: 0.3 }); }
     colBox(-9.00, 45.95, 0.65, 2.7, PL.y + 1.05);
     const bar = place(frog({ variant: 'guest', seed: 64, cloth: 0xff8ad0, scale: 1.0 }, 'idle', 'wave'), -9.5, PL.y, 45.95, Math.PI / 2);
-    if (bar) actors.push({ area: 'club', update: (dt, t) => bar.update(dt, t, { act: Math.sin(t * 0.5) > 0.7 ? 'wave' : 'idle' }) });
+    if (bar) actors.push({ area: 'club', update: (dt, t) => bar.update(dt, t, { act: Math.sin(t * 0.5) > 0.7 ? 'wave' : Math.sin(t * 0.23) > 0.2 ? 'sip' : 'idle' }) });
     const kid = place(frog({ variant: 'guest', seed: 101, scale: 0.85 }, 'sit', 'laugh'), -7.55, PL.y + 0.36, 48.25, Math.PI);
     if (kid) { kid.cr.seated = true; actors.push({ area: 'club', update: (dt, t) => kid.update(dt, t, { act: Math.sin(t * 0.7) > 0.5 ? 'laugh' : 'sit' }) }); }
   }
@@ -462,7 +462,8 @@ export function buildVip(h) {
     };
     machines.forEach(m => [0, 1, 2].forEach(r => setReel(m, r, Math.round(m.pos[r]))));
     // ---- kikkergast die zelf speelt op de laatste kast ----
-    const pm = machines[3], player = place(frog({ variant: kids ? 'guest' : 'player', seed: kids ? 101 : 311, scale: 1.0 }, 'idle', 'cheer'), pm.mx, 0, MZ + 1.05, Math.PI);
+    const pm = machines[3], player = place(frog({ variant: kids ? 'guest' : 'player', seed: kids ? 101 : 311, scale: 1.0 }, 'idle', 'cheer'), pm.mx + 0.5, 0, MZ + 0.62, Math.PI);   // onder de hendel: hij springt en gaat eraan hangen
+    const _lv = [0, 0, 0];
     let gT = 3;
     actors.push({ area: 'club', update: (dt, t, bt, gm) => {
       gT -= dt;
@@ -471,7 +472,8 @@ export function buildVip(h) {
       const was = !!pm.anim; if (pm.anim && t >= pm.anim.t0) stepAnim(pm, t);
       if (was && !pm.anim && pm.res) { const win = payout(pm.res, 3); pm.cheer = win ? 2.5 : 0; if (win) { emit(pm.mx, 1.7, MZ + 0.6, 0, 1.2, 1.2, kids ? 8 : Math.min(10, 3 + win), 0.3); } pm.res = null; }
       pm.cheer = Math.max(0, (pm.cheer || 0) - dt);
-      player?.update(dt, t, { act: pm.pull > 0.3 ? 'pull' : pm.cheer > 0 ? 'cheer' : (Math.sin(t * 0.6) > 0.7 ? 'think' : 'idle') });
+      if (player) { const an = pm.piv.rotation.x; _lv[0] = -0.05; _lv[1] = 0.95 + 0.52 * Math.cos(an); _lv[2] = 0.57 - 0.52 * Math.sin(an); player.cr.lever = _lv;
+        player.update(dt, t, { act: (gT < 0.4 && !pm.anim) || pm.pull > 0.04 ? 'pull' : pm.anim ? 'watch' : pm.cheer > 0 ? 'cheer' : (Math.sin(t * 0.6) > 0.7 ? 'think' : 'idle') }); }
       // knipperende sirenes bij een jackpot (fx-punten 24–31, alleen 18+)
       if (!kids) for (let k = 0; k < 8; k++) { const on = jackT > 0 && ((t * 6 + k) | 0) % 2; fxSet(24 + k, on ? MX[k >> 1] + ((k & 1) ? 0.3 : -0.3) : 0, on ? 2.35 : -50, MZ, 0.6, k % 2 ? 0xff2a2a : 0xffd84a); }
       jackT = Math.max(0, jackT - dt);

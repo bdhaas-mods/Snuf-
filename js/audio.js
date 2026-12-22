@@ -473,8 +473,8 @@ function chime(t, o = {}) {
 function bell(t, f, peak, bus, pan = 0, rev = 0.5, dur = 1.8) {
   const v = V();
   const a = osc(v, 'triangle', f);
-  const b = osc(v, 'sine', f * 2.76);
-  const c = osc(v, 'sine', f * 5.4);
+  const b = osc(v, 'sine', Math.min(f * 2.76, 20000));   // hoge belletjes (> ~4 kHz): boventoon niet boven de Nyquist-grens (console-waarschuwing)
+  const c = osc(v, 'sine', Math.min(f * 5.4, 20000));
   const ga = gain(v, 0), gb = gain(v, 0), gc = gain(v, 0);
   a.connect(ga); b.connect(gb); c.connect(gc);
   env(ga.gain, t, 0.004, peak, dur);

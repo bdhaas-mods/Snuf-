@@ -40,7 +40,7 @@ const _focus = new THREE.Vector3(), _fx = new THREE.Vector3();
 let _focusOK = false, _fxT = -9, _ff = -1, _attn = true;
 export function setCreatureFocus(v) { if (v === null) { _fxT = -9; return; } _fx.copy(v); _fxT = U.uTime.value; }
 export function setCreatureAttention(on) { _attn = !!on; }
-const ATT = { lounge: 0.9, idle: 1, sit: 1, crossArms: 1, talk: 1, hover: 1, wave: 1, carry: 0.8, think: 0.4, dance: 0.3, clap: 0.6, cheer: 0.4, croak: 0.5, sip: 0.6 };
+const ATT = { watch: 0, lounge: 0.9, idle: 1, sit: 1, crossArms: 1, talk: 1, hover: 1, wave: 1, carry: 0.8, think: 0.4, dance: 0.3, clap: 0.6, cheer: 0.4, croak: 0.5, sip: 0.6 };
 
 // gedeelde tijd voor shaders (vleugels, vonkjes)
 const U = { uTime: { value: 0 } };
@@ -946,7 +946,7 @@ const ACTS = {
   },
   // dienblad dragen (rechterhand hoog naast het hoofd, in root-ruimte: aopts.tray = [x,y,z], standaard [0.32,0.82,0.12])
   carry(c, o, u, t) {
-    const s = c.sp, A = s.AL, k = s.k, tr = c._ao && c._ao.tray;
+    const s = c.sp, A = s.AL, k = s.k, tr = (c._ao && c._ao.tray) || c.tray;
     lower(o, c); breathe(o, c, t, 0.6); weight(c, o, t, 0.6);
     R(o, B.head, nz(t * 0.5, c.seed) * 0.05, nz(t * 0.35, c.seed + 3) * 0.2, 0);
     handRest(o, c, -1, 0.2, 0.1);
@@ -1010,19 +1010,30 @@ const ACTS = {
     const gl = sst(0.75, 0.95, Math.sin(t * 0.7 + c.seed));   // af en toe opkijken naar de anderen
     R(o, B.head, 0.25 - 0.22 * gl, Math.sin(t * 0.8) * 0.06 + 0.3 * gl * Math.sin(c.seed), 0); c.tly = 0.25 * (1 - gl); c._fl = 0.4;
   },
-  // hendel van de gokkast (rechts-voor, in root-ruimte: aopts.lever = [x,y,z]); kijkt daarna gespannen naar de rollen
+  // hendel van de gokkast: c.lever = [x,y,z] (root-ruimte, mag elke frame bijgewerkt worden = hendel volgen).
+  // De kikker is te klein: hij springt, grijpt de knop en gaat eraan hangen terwijl de hendel omlaag komt.
   pull(c, o, u, t) {
-    const s = c.sp, A = s.AL, k = s.k, lv = c._ao && c._ao.lever;
+    const s = c.sp, A = s.AL, k = s.k, lv = (c._ao && c._ao.lever) || c.lever;
     lower(o, c); breathe(o, c, t, 0.5);
-    const reach = sst(0.0, 0.3, u), pl = sst(0.38, 0.52, u), rel = sst(0.7, 1.0, u), sus = sst(0.9, 1.2, u);
+    const cr = env(u / 0.28, 0.45, 0.9), w = sst(0.18, 0.34, u);
     handRest(o, c, -1, 0.14, 0.08); handRest(o, c, 1, 0.14, 0.08);
-    const lx = lv ? lv[0] : 0.34 * k, ly = lv ? lv[1] : 0.95 * k, lz = lv ? lv[2] : 0.32 * k;
-    const kb = B.body * 9, w = reach * (1 - rel);
-    lH(o, c, 1, lx - o[kb] - o[0], ly - pl * 0.32 * k - o[kb + 1] - o[1], lz + pl * 0.08 * k - o[kb + 2] - o[2], w); lHR(o, c, 1, -1.0, 0, 0.6, w);
-    R(o, B.body, 0.1 * pl * (1 - rel), -0.2 * w, -0.08 * w); P(o, B.body, 0, -0.03 * k * pl * (1 - rel), 0);
-    R(o, B.head, 0.05 - 0.08 * sus, 0.15 * w, 0); c.tly = -0.1 * sus;
-    if (sus > 0) { for (const sd of SIDES) { lH(o, c, sd, s.S[0] * 0.5, s.S[1] - A * 0.25, s.S[2] + A * 0.6, sus); lHR(o, c, sd, -1.2, 0, -1.0, sus); } P(o, B.body, 0, Math.abs(Math.sin(t * 9)) * 0.008 * k * sus, 0); c._eyeOpen = 1.12; mouth(o, c, 0.25 * sus); }
-    if (u > 0.5 && c.fired < 1) { c.fired = 1; c.fire('pull', c._ao); }
+    const lx = lv ? lv[0] : -0.05 * k, ly = lv ? lv[1] : 1.2 * k, lz = lv ? lv[2] : 0.4 * k;
+    const ry = Math.max(0, ly - (s.S[1] + c.rest[B.body * 9 + 1] + A * 1.25)) * w, rz = (lz - 0.2 * k) * w;
+    P(o, B.root, 0, ry, rz); P(o, B.body, 0, -0.04 * k * cr * (1 - w), 0); S(o, B.body, 1 + 0.06 * cr * (1 - w) - 0.04 * w, 1 - 0.08 * cr * (1 - w) + 0.07 * w, 1 + 0.06 * cr * (1 - w) - 0.04 * w);
+    const kb = B.body * 9;
+    lH(o, c, 1, lx - o[kb] - o[0], ly - o[kb + 1] - o[1], lz - o[kb + 2] - o[2], Math.max(w, cr * 0.5)); lHR(o, c, 1, -0.4, 0, PI * 0.9, w);
+    lH(o, c, -1, s.S[0] * 0.9, s.S[1] - A * 0.3, s.S[2] + A * 0.5, w);
+    for (const sd of SIDES) { const f = (sd < 0 ? B.footL : B.footR) * 9; o[f + 1] += (0.05 + 0.03 * Math.sin(t * 9 + sd)) * k * w; o[f + 2] += 0.03 * k * Math.sin(t * 9 + sd * 1.6) * w; o[f + 3] += 0.5 * w; }
+    R(o, B.body, -0.1 * w, 0, 0.06 * Math.sin(t * 5) * w); R(o, B.head, -0.25 * w + 0.1 * cr * (1 - w), 0, 0); c.tly = -0.2 * w; c._eyeOpen = 1 + 0.12 * w; mouth(o, c, 0.35 * w);
+    if (u > 0.34 && c.fired < 1) { c.fired = 1; c.fire('pull', c._ao); }
+    c._fl = 0.2;
+  },
+  // gespannen naar de rollen kijken: vuistjes voor de borst, wippen, grote ogen
+  watch(c, o, u, t) {
+    const s = c.sp, A = s.AL, k = s.k, b = Math.abs(Math.sin(t * 7));
+    lower(o, c); breathe(o, c, t, 0.5);
+    for (const sd of SIDES) { H(o, c, sd, s.S[0] * 0.5, s.S[1] - A * 0.25 + 0.01 * k * b, s.S[2] + A * 0.6); HR(o, c, sd, -1.2, 0, -1.0); }
+    P(o, B.body, 0, 0.012 * k * b, 0.01 * k); R(o, B.body, 0.08, 0, 0); R(o, B.head, -0.12, 0.05 * Math.sin(t * 3), 0); c.tly = -0.12; c._eyeOpen = 1.12; mouth(o, c, 0.2 + 0.1 * b);
   },
   // (18+ club) lijntje: voorover naar de tafel, snuivend langs het lijntje, dan achterover schieten en het hoofd schudden
   snort(c, o, u, t) {
@@ -1032,7 +1043,7 @@ const ACTS = {
     R(o, B.body, 0.5 * dn - 0.2 * back, 0.25 * (sl - 0.5) * dn, 0); R(o, B.head, 0.45 * dn - 0.3 * back, 0.3 * (sl - 0.5) * dn + shake * 0.35, shake * 0.12);
     P(o, B.body, (sl - 0.5) * 0.06 * k * dn, -0.03 * k * dn, 0.06 * k * dn);
     for (const sd of SIDES) { H(o, c, sd, s.S[0] * 0.9, s.S[1] - A * 0.55, s.S[2] + A * 1.0); HR(o, c, sd, -1.5, 0, -0.4); }
-    lH(o, c, 1, s.S[0] * 0.12, headY(c) + 0.2 * k, s.fz + 0.14 * k, sst(2.5, 2.8, u) * (1 - sst(3.3, 3.8, u)));   // neus wrijven
+    lH(o, c, 1, s.S[0] * 0.2, headY(c) + 0.06 * k, s.fz + 0.1 * k, 0.8 * sst(2.5, 2.8, u) * (1 - sst(3.3, 3.8, u)));   // neus wrijven
     S(o, B.body, 1 + 0.04 * back, 1 + 0.03 * Math.sin(u * 30) * dn * 0.3, 1 + 0.04 * back);
     c._eyeOpen = dn > 0.3 ? 0.5 : 1 + 0.2 * back; mouth(o, c, 0.5 * back); c.tly = 0.3 * dn;
     if (u > 2.05 && c.fired < 1) { c.fired = 1; c.fire('snort', c._ao); }
@@ -1053,30 +1064,33 @@ const ACTS = {
   },
   // roeren/kloppen (bakken): rechterhand maakt rondjes boven de kom (aopts.bowl = [x,y,z] in root-ruimte)
   stir(c, o, u, t) {
-    const s = c.sp, A = s.AL, k = s.k, bw = c._ao && c._ao.bowl, a = t * 9, taste = env(fr(t / 7 + c.seed), 0.82, 0.95);
+    const s = c.sp, A = s.AL, k = s.k, bw = (c._ao && c._ao.bowl) || c.bowl, a = t * 9, taste = env(fr(t / 7 + c.seed), 0.82, 0.95);
     (c.acts.hover || ACTS.idle)(c, o, u, t);
     const kb = B.body * 9, bx = bw ? bw[0] - o[kb] - o[0] : 0.02 * k, by = bw ? bw[1] - o[kb + 1] - o[1] : s.S[1] - A * 0.35, bz = bw ? bw[2] - o[kb + 2] - o[2] : s.S[2] + A * 1.0;
-    lH(o, c, 1, bx + Math.cos(a) * 0.05 * k, by + 0.1 * k, bz + Math.sin(a) * 0.05 * k, 1); lHR(o, c, 1, -1.5, 0, 0.2, 1);
+    lH(o, c, 1, bx + Math.cos(a) * 0.05 * k, by + 0.1 * k + 0.008 * k * Math.sin(a * 2), bz + Math.sin(a) * 0.05 * k, 1); lHR(o, c, 1, -0.35 + 0.2 * Math.sin(a), 0, 0.2 * Math.cos(a), 1);
+    if (taste > 0) { lH(o, c, 1, s.S[0] * 0.3, headY(c) + 0.02 * k, s.fz + 0.08 * k, taste); R(o, B.head, -0.2 * taste, 0, 0); mouth(o, c, 0.5 * taste); }
     lH(o, c, -1, -bx + 0.1 * k, by, bz, 1); lHR(o, c, -1, -1.2, 0.4, 0.2, 1);
     R(o, B.head, 0.22, Math.sin(a * 0.5) * 0.05, 0.04 * Math.sin(a)); R(o, B.body, 0.08, 0, 0.03 * Math.sin(a)); c.tly = 0.25; c._fl = 0.3;
   },
   // paaldans (cartoon): de paal staat links naast het wezen op aopts.r (standaard 0.3) — root draait zelf om de paal
   poleSpin(c, o, u, t) {
-    const s = c.sp, A = s.AL, k = s.k, r = (c._ao && c._ao.r) || 0.3 * k, w = Math.sin(t * 2.1);
-    Hroot(o, c, -1, -r, 0.86 * k, 0.02 * k); HR(o, c, -1, 0, 0, PI * 0.5);
-    H(o, c, 1, s.S[0] + A * 0.95, s.S[1] + A * (0.25 + 0.15 * w), s.S[2] - A * 0.2); HR(o, c, 1, 0, 0, PI * 0.55);
-    R(o, B.body, -0.12, 0.15, -0.22); R(o, B.head, -0.25, 0.3, -0.15);
-    F(o, c, -1, s.hip[0] * 0.4 + r * 0.6, s.footY + 0.16 * k, s.hip[2] + 0.1 * k); R(o, B.footL, -0.5, 0, 0);   // binnenbeen haakt om de paal
-    F(o, c, 1, s.hip[0] * 1.6, s.footY + 0.08 * k + 0.03 * k * w, s.hip[2] - 0.22 * k); R(o, B.footR, 0.9, 0, 0);   // buitenbeen gestrekt naar achter
+    // kikkerarmen zijn kort: greep op schouderhoogte, lijf hangt van de paal weg, buitenarm en -been zwieren uit
+    const s = c.sp, A = s.AL, k = s.k, r = (c._ao && c._ao.r) || c.poleR || 0.3 * k, w = Math.sin(t * 2.1);
+    Hroot(o, c, -1, -r, 0.6 * k, 0.03 * k); HR(o, c, -1, 0, 0, PI * 0.5);
+    H(o, c, 1, s.S[0] + A * 0.9, s.S[1] + A * (0.15 + 0.15 * w), s.S[2] - A * 0.3); HR(o, c, 1, 0, 0, PI * 0.55);
+    R(o, B.body, -0.1, 0.15, 0.1); R(o, B.head, -0.22, 0.3, 0.1);
+    F(o, c, -1, r * 0.75, s.footY + 0.1 * k, s.hip[2] + 0.08 * k); R(o, B.footL, -0.5, 0, 0);   // binnenbeen haakt om de paal
+    F(o, c, 1, s.hip[0] * 1.5, s.footY + 0.07 * k + 0.03 * k * w, s.hip[2] - 0.2 * k); R(o, B.footR, 0.9, 0, 0);   // buitenbeen gestrekt naar achter
     mouth(o, c, 0.35); c._eyeOpen = 0.6; c._fl = 0.2;
   },
   poleClimb(c, o, u, t) {
-    const s = c.sp, A = s.AL, k = s.k, r = (c._ao && c._ao.r) || 0.3 * k, st = Math.sin(t * 5), a = sst(-0.4, 0.4, st);
-    Hroot(o, c, -1, -r, (0.78 + 0.14 * a) * k, 0.03 * k); HR(o, c, -1, 0, 0, PI * 0.5);
-    Hroot(o, c, 1, -r + 0.04 * k, (0.92 - 0.14 * a) * k, -0.02 * k); HR(o, c, 1, 0, 0.6, PI * 0.6);
-    R(o, B.body, 0, 0.5, -0.12 + 0.05 * st); R(o, B.head, -0.3, 0.2, 0);
-    F(o, c, -1, s.hip[0] * 0.3 + r * 0.7, s.footY + (0.1 + 0.06 * a) * k, s.hip[2] + 0.06 * k); F(o, c, 1, -(r * 0.6), s.footY + (0.16 - 0.06 * a) * k, s.hip[2] - 0.06 * k);
-    P(o, B.body, 0, 0.012 * k * Math.abs(st), 0); c._eyeOpen = 0.8; c._fl = 0.1;
+    // draait zich naar de paal toe en klimt hand-over-hand, voeten klemmen om de paal
+    const s = c.sp, A = s.AL, k = s.k, r = (c._ao && c._ao.r) || c.poleR || 0.3 * k, st = Math.sin(t * 5), a = sst(-0.4, 0.4, st);
+    R(o, B.root, 0, -PI / 2, 0);
+    for (const sd of SIDES) { const up = sd < 0 ? a : 1 - a; H(o, c, sd, 0.04 * k, s.S[1] + A * (0.1 + 0.55 * up), r - 0.03 * k); HR(o, c, sd, -0.6, 0, -1.3);
+      F(o, c, sd, 0.05 * k, s.footY + (0.05 + 0.07 * (1 - up)) * k, r - 0.05 * k); R(o, sd < 0 ? B.footL : B.footR, -0.6, -sd * 0.5, 0); }
+    P(o, B.body, 0, 0.015 * k * Math.abs(st), 0.03 * k); R(o, B.body, 0.08, 0.06 * st, 0); R(o, B.head, -0.3, 0.5 * Math.sin(t * 0.9), 0);
+    c._eyeOpen = 0.8; c._fl = 0.1; mouth(o, c, 0.2);
   },
   polePose(c, o, u, t) {   // poseren: heup uit, hand in de lucht, haar-flip op de maat
     const s = c.sp, A = s.AL, k = s.k, ph = c.ph, bn = c.bn, d = (bn >> 2) & 1 ? 1 : -1, h = hit(ph, 5);
@@ -1280,6 +1294,15 @@ const FAIRY_ACTS = {
     R(o, B.footR, 0.9, 0, 0); R(o, B.footL, 0.4, 0, 0);
     mouth(o, c, 0.5); c._eyeOpen = 0.4;
     c.wingRate = 17; c.wingAmp = 0.6; c.wingFold = 0;
+  },
+  // slapen = liggen (root ligt op de rug gedraaid door de scène): benen gestrekt, handjes op de buik, hoofdje opzij
+  sleep(c, o, u, t) {
+    const s = c.sp, A = s.AL, br = Math.sin(t * 0.9 + c.seed), d = h1(c.seed) < 0.5 ? -1 : 1;
+    S(o, B.body, 1 + br * 0.02, 1, 1 + br * 0.07);
+    for (const sd of SIDES) { F(o, c, sd, s.hip[0] * (1.1 + 0.5 * (sd === d ? 1 : 0)), s.footY + (sd === d ? 0.02 : 0), s.hip[2] + 0.004); R(o, sd < 0 ? B.footL : B.footR, -0.2, sd * 0.4, 0);
+      H(o, c, sd, s.S[0] * 0.35, s.S[1] - A * 0.62, s.S[2] + 0.03 + 0.003 * br); HR(o, c, sd, -1.2, 0, -1.1); }
+    R(o, B.head, 0.05 + 0.02 * br, d * 0.45, d * 0.12); mouth(o, c, 0.2 + 0.25 * Math.max(0, -br)); c._eyeOpen = 0.04; c.blink = 0; c.tlx = 0; c.tly = 0;
+    c.wingRate = 0.25; c.wingAmp = 0.03; c.wingFold = 1.3; c._fl = 0;
   },
   talk(c, o, u, t) { FAIRY_ACTS.hover(c, o, u, t); ACTS_TALK_UPPER(c, o, t); },
   wave(c, o, u, t) { FAIRY_ACTS.hover(c, o, u, t); const s = c.sp, A = s.AL, w = Math.sin(t * 10), wl = Math.sin(t * 10 - 1), up = sst(0.05, 0.3, u);

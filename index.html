@@ -134,7 +134,7 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
   #say{width:min(520px,calc(100% - 300px));min-width:280px;bottom:calc(10px + env(safe-area-inset-bottom));padding:8px 14px 8px}
   #say p{font-size:16px}
   #hint{bottom:auto;top:calc(52px + env(safe-area-inset-top));font-size:15px}
-  #toast{top:16%}
+  #toast{top:27%}   /* onder de effect-chip (en de race-klok), anders staat de melding er dwars doorheen */
   .card{max-height:calc(100vh - 24px);overflow:auto;padding:14px 18px}
   .card h2{font-size:28px}.card p{margin-bottom:8px}
   .big{min-height:46px;font-size:18px;margin-top:8px}
@@ -166,6 +166,9 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 .pillB i{flex:none;width:26px;height:14px;border-radius:8px;box-shadow:0 0 10px currentColor;border:2px solid #1d1240}
 .pillB:disabled{opacity:.45}
 #shopMsg{font-style:italic}
+/* liggende telefoon: 6 drankjes + sluitknop pasten niet onder elkaar → twee kolommen; kaarten blijven met de vinger scrolbaar */
+.card{touch-action:pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+@media (max-height:500px){#shop .card{max-width:720px}#shopList{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}.pillB{font-size:14px;line-height:1.15;min-height:44px}#shop .card p{margin-bottom:4px}}
 </style>
 <div class="screen" id="shop" hidden><div class="card"><h2 id="shopH">Pillen-Pim</h2><p id="shopMsg"></p><p id="shopW" style="color:var(--gold);font-weight:800"></p><div id="shopList"></div><button class="big" id="shopClose">Laat maar</button></div></div>
 <style>
@@ -210,6 +213,8 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 @keyframes bagPop{40%{transform:scale(1.35) rotate(-8deg)}}
 #takeB{right:calc(218px + env(safe-area-inset-right));bottom:calc(40px + env(safe-area-inset-bottom));width:66px;height:66px;background:#ffd6f4;font-size:13px}
 #bag .card{max-width:480px}
+/* lange lijst (volle rugzak): de sluitknop blijft onderaan in beeld plakken, je hoeft er niet helemaal naartoe te scrollen */
+#bag #bagClose{position:sticky;bottom:0;z-index:2;box-shadow:0 5px 0 var(--ink),0 -10px 14px #1a1248}
 #bagList{display:grid;gap:8px;text-align:left;margin-bottom:4px}
 .bagRow{display:flex;align-items:center;gap:10px;background:#ffffff14;border-radius:16px;padding:6px 8px}
 .bagIc{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:20px;border:2px solid #ffffff60}
@@ -239,17 +244,20 @@ body.running #tripChip{top:calc(90px + env(safe-area-inset-top))}
 .runBig{font-size:30px;font-weight:800;color:var(--gold);margin:4px 0!important;font-variant-numeric:tabular-nums}
 #winRun input,#nameP input{width:100%;min-height:46px;border-radius:14px;border:3px solid var(--ink);font:inherit;font-size:18px;padding:0 12px;margin-top:6px;color:var(--ink);user-select:text;-webkit-user-select:text}
 #win .card{max-height:calc(100vh - 24px);overflow:auto}
+/* liggende telefoon: tijd/naam naast de cijfers, knoppen naast elkaar → 'Nog een keer!' en 'Parcours kiezen' staan niet meer onder de vouw */
+@media (max-height:500px){#win .card{max-width:700px;display:grid;grid-template-columns:1fr 1fr;column-gap:14px;align-items:center}#win .card h2,#win .card>p{grid-column:1/-1}#win .card h2{font-size:24px}#win .stats{margin-bottom:0}#win .card .big{margin-top:6px}#winAgainB[hidden]+#winMapB{grid-column:1/-1}.runBig{font-size:24px}}
 #confetti{position:fixed;inset:0;pointer-events:none;z-index:46;overflow:hidden}
 #confetti i{position:absolute;top:-20px;width:9px;height:14px;border-radius:2px;animation:conf 3s linear forwards}
 @keyframes conf{to{top:110%;margin-left:40px;rotate:540deg}}
 #boardP .card{max-width:460px}
+#boardP,#nameP{z-index:47}   /* boven het pauzemenu: 'Scorebord' en 'Naam wijzigen' worden van daaruit geopend */
 #boardList{display:grid;gap:4px;text-align:left;margin:6px 0 4px;font-variant-numeric:tabular-nums}
 .bRow{display:grid;grid-template-columns:34px 1fr auto;gap:6px;background:#ffffff14;border-radius:10px;padding:3px 10px;font-size:16px}
 .bRow.gold{background:#ffd84a33;color:var(--gold)}
 .bRow i{font-style:normal;font-weight:800}
 #boardMine{font-size:13px;opacity:.75}
-@media (max-height:500px){#runT{font-size:22px;top:calc(40px + env(safe-area-inset-top))}body.running #tripChip{top:calc(74px + env(safe-area-inset-top))}#boardB{width:66px;height:66px;right:calc(114px + env(safe-area-inset-right));bottom:calc(24px + env(safe-area-inset-bottom))}.bRow{font-size:14px;padding:1px 8px}}
-@media (max-height:340px){#runT{font-size:18px;top:calc(32px + env(safe-area-inset-top))}body.running #tripChip{top:calc(58px + env(safe-area-inset-top))}#boardB{width:56px;height:56px;font-size:10px;right:calc(94px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom))}}
+@media (max-height:500px){#runT{font-size:22px;top:calc(40px + env(safe-area-inset-top))}body.running #tripChip,body.running #hint{top:calc(74px + env(safe-area-inset-top))}#boardB{width:66px;height:66px;right:calc(114px + env(safe-area-inset-right));bottom:calc(24px + env(safe-area-inset-bottom))}.bRow{font-size:14px;padding:1px 8px}}
+@media (max-height:340px){#runT{font-size:18px;top:calc(32px + env(safe-area-inset-top))}body.running #tripChip,body.running #hint{top:calc(58px + env(safe-area-inset-top))}#boardB{width:56px;height:56px;font-size:10px;right:calc(94px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom))}}
 </style>
 <div id="runT">0:00.00</div>
 <div id="confetti" hidden></div>
@@ -291,7 +299,7 @@ body.running #tripChip{top:calc(90px + env(safe-area-inset-top))}
 })();
 </script>
 <script type="module" src="js/main.js" onerror="snufFail('Een onderdeel van het spel kon niet geladen worden. Controleer je internet.')"></script>
-<div id="appver" style="position:fixed;left:8px;bottom:4px;font-size:11px;opacity:.55;color:#fff;pointer-events:none;z-index:70">versie 38</div>
+<div id="appver" style="position:fixed;left:8px;bottom:4px;font-size:11px;opacity:.55;color:#fff;pointer-events:none;z-index:70">versie 39</div>
 <script>if("serviceWorker" in navigator){let r=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!r){r=true;location.reload();}});addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(g=>g.update()).catch(()=>{}));}</script>
 </body>
 </html>

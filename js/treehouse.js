@@ -1294,7 +1294,8 @@ function wrapC(c, base, talkAct = 'talk') {
   return w;
 }
 const _uo = { beatPhase: null, bpm: 112, lookAt: null };
-function sleepify(c) { const base = c.acts || {}; c.acts = { ...base, sleep: (cc, o, u, t) => { (base.sit || base.idle || (() => {}))(cc, o, u, t); cc._eyeOpen = 0.03; } }; }
+const _focusV = new THREE.Vector3();
+function sleepify(c) { const base = c.acts || {}; if (base.sleep) { c.attn = 0; return; } c.acts = { ...base, sleep: (cc, o, u, t) => { (base.sit || base.idle || (() => {}))(cc, o, u, t); cc._eyeOpen = 0.03; } }; }
 function mkFairy(o = {}) {
   try { if (CR?.makeFairy) { const c = CR.makeFairy({ color: o.color, hair: o.hair, scale: (o.scale || 1) * 1.35, trail: o.trail ?? !o.sleep }); if (o.sleep) { sleepify(c); c.halo && (c.halo.visible = false); } return wrapC(c, o.sleep ? 'sleep' : (o.act || 'hover'), o.talkAct || 'talk'); } } catch (e) { console.warn('makeFairy', e); }
   return phFairy(o);
@@ -1701,12 +1702,12 @@ function buildInside({ kids, shared, createCharacter, X, getApi }) {
       wb.add(new THREE.BoxGeometry(0.62, 0.06, 1.5), 0x5a3418, M(-8.45, y - 0.12, z));
       wb.add(sph(0.36, 12, 8, 0), 0x9a6a3a, M(-8.2, y, z, 0, 0, 0, 0.75, 0.32, 1.25));   // notendop
       wb.add(sph(0.3, 12, 8), [0xff9ab8, 0x9ad8ff, 0xffd27a, 0xb89aff, 0x9affc0, 0xffb08a][r * 3 + c], M(-8.2, y + 0.06, z + 0.1, 0, 0, 0, 0.65, 0.22, 0.85));   // dekentje
-      const f = mkFairy({ ...FCOL[(r * 3 + c) % FCOL.length], sleep: true, mats: shared }); f.root.position.set(-8.2, y + 0.08, z - 0.25); f.root.rotation.set(-Math.PI / 2 + 0.2, 0, 0); f.root.scale.multiplyScalar(f.isCR ? 1.0 : 0.85); G.wing.add(f.root);
+      const f = mkFairy({ ...FCOL[(r * 3 + c) % FCOL.length], sleep: true, mats: shared }); if (f.isCR) { f.root.position.set(-8.2, y + 0.07, z + 0.4); f.root.rotation.set(-Math.PI / 2 + 0.06, 0, 0); } else { f.root.position.set(-8.2, y + 0.08, z - 0.25); f.root.rotation.set(-Math.PI / 2 + 0.2, 0, 0); } f.root.scale.multiplyScalar(f.isCR ? 1.0 : 0.85); G.wing.add(f.root);
       sleepers.push({ f, y, z, ph: R() * 6 });
       wb.add(cyl(0.012, 0.016, 0.12, 5), 0xf0e6d0, M(-8.55, y - 0.03, z + 0.55)); wg.add(sph(0.05, 8, 5), [0xff9ad0, 0x9ae8ff, 0xffd890][(r + c) % 3], M(-8.55, y + 0.04, z + 0.55, 0, 0, 0, 1, 0.5, 1));
       wt.push({ x: -8.55, y: y + 0.05, z: z + 0.55, c: [0xff9ad0, 0x9ae8ff, 0xffd890][(r + c) % 3], s: 0.5, tw: 0.15 });
     }
-    actors.push({ area: 'wing', update: (dt, t) => { sleepers.forEach((s, i) => { s.f.update(dt, t, { sleep: true, noBob: true }); s.f.root.scale.y = s.f.root.scale.x * (1 + Math.sin(t * 1.4 + s.ph) * 0.04); const u = ((t * 0.35 + s.ph) % 1); zz[i * 3] = -8.0 + u * 0.4; zz[i * 3 + 1] = s.y + 0.35 + u * 0.7; zz[i * 3 + 2] = s.z - 0.25 + Math.sin(u * 6) * 0.1; }); zg.attributes.position.needsUpdate = true; zp.material.opacity = 0.85; } });
+    actors.push({ area: 'wing', update: (dt, t) => { sleepers.forEach((s, i) => { s.f.update(dt, t, { sleep: true, noBob: true }); if (!s.f.isCR) s.f.root.scale.y = s.f.root.scale.x * (1 + Math.sin(t * 1.4 + s.ph) * 0.04); const u = ((t * 0.35 + s.ph) % 1); zz[i * 3] = -8.0 + u * 0.4; zz[i * 3 + 1] = s.y + 0.35 + u * 0.7; zz[i * 3 + 2] = s.z - 0.25 + Math.sin(u * 6) * 0.1; }); zg.attributes.position.needsUpdate = true; zp.material.opacity = 0.85; } });
     colBox(-8.7, 27, 0.6, 5.5, 2.0);
     // gastenbed + quilt + maanlampje
     wb.add(new THREE.BoxGeometry(1.5, 0.45, 2.3), 0x8a5a30, M(-3.4, 0.225, 29.6)); wb.add(new THREE.BoxGeometry(1.55, 1.0, 0.12), 0x7a4a24, M(-3.4, 0.5, 30.8));
@@ -1734,12 +1735,23 @@ function buildInside({ kids, shared, createCharacter, X, getApi }) {
     wb.add(new THREE.BoxGeometry(0.3, 0.4, 0.2), 0xf0f0e8, M(kt.x + 0.65, 1.06, kt.z - 0.3)); wb.add(new THREE.BoxGeometry(0.32, 0.03, 0.22), 0xd84a4a, M(kt.x + 0.65, 1.12, kt.z - 0.3));
     const bf = fairyAt({ color: 0xffffff, hair: 0xff7a5a, wing: 0xffd0a0, act: 'fly' }, kt.x, 1.4, kt.z, 0, G.wing, 'wing');
     const hat = new THREE.Mesh(mergeGeometries([new THREE.CylinderGeometry(0.06, 0.05, 0.08, 10).translate(0, 0.45, -0.01), new THREE.SphereGeometry(0.075, 10, 6).scale(1, 0.6, 1).translate(0, 0.5, -0.01)]), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x404040 })); bf.body?.add(hat) ?? bf.root.add(hat);
-    const whisk = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.12, 6, 1, true), new THREE.MeshStandardMaterial({ color: 0xc0c0c8, metalness: 0.7, side: THREE.DoubleSide })); whisk.position.set(0.11, 0.17, 0.06); bf.body?.add(whisk) ?? bf.root.add(whisk);
+    const whisk = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.12, 6, 1, true), new THREE.MeshStandardMaterial({ color: 0xc0c0c8, metalness: 0.7, side: THREE.DoubleSide }));
+    if (bf.isCR) { whisk.scale.setScalar(0.7); whisk.position.set(0, -0.05, 0.005); bf.cr.bones[9].add(whisk); bf.cr.bowl = [0, 0.13, 0.25]; } else { whisk.position.set(0.11, 0.17, 0.06); bf.body?.add(whisk) ?? bf.root.add(whisk); }
+    // bakfeetje: staat op tafel achter de beslagkom te kloppen (proeft af en toe), vliegt naar de oven, kijkt, en komt terug
+    const BT = V3(kt.x + 0.2, 0.88, kt.z - 0.24), BO = V3(7.6, 1.3, 14.5); let byaw = 0;
     actors.push({ area: 'wing', update: (dt, t, bt, g) => {
-      const c = (t * 0.12) % 1, a = c < 0.5 ? sst(0, 0.5, c) : 1 - sst(0.5, 1, c);
-      bf.root.position.set(lerp(kt.x + 0.2, 7.6, a), 1.2 + Math.sin(t * 2.6) * 0.12 + Math.sin(a * Math.PI) * 0.6, lerp(kt.z, 14.5, a));
-      bf.root.rotation.y = c < 0.5 ? Math.atan2(7.6 - kt.x, 14.5 - kt.z) : Math.atan2(kt.x - 7.6, kt.z - 14.5);
-      whisk.rotation.z = Math.sin(t * 20) * 0.5; bf.update(dt, t, {}); glowFollow(bf);
+      const c = (t / 16) % 1, a = sst(0.5, 0.62, c) * (1 - sst(0.84, 0.96, c)), fly = a > 0.02 && a < 0.98;
+      if (bf.isCR) {
+        bf.root.position.set(lerp(BT.x, BO.x, a), lerp(BT.y, BO.y, a) + Math.sin(a * Math.PI) * 0.5, lerp(BT.z, BO.z, a));
+        const want = fly ? (c < 0.7 ? Math.atan2(BO.x - BT.x, BO.z - BT.z) : Math.atan2(BT.x - BO.x, BT.z - BO.z)) : a > 0.5 ? Math.atan2(BO.x - BT.x, BO.z - BT.z) : 0;
+        byaw += Math.atan2(Math.sin(want - byaw), Math.cos(want - byaw)) * Math.min(1, dt * 5); bf.root.rotation.y = byaw;
+        bf.update(dt, t, { act: a < 0.02 ? 'stir' : fly ? 'hover' : 'wave' }); glowFollow(bf);
+      } else {
+        const c2 = (t * 0.12) % 1, a2 = c2 < 0.5 ? sst(0, 0.5, c2) : 1 - sst(0.5, 1, c2);
+        bf.root.position.set(lerp(kt.x + 0.2, 7.6, a2), 1.2 + Math.sin(t * 2.6) * 0.12 + Math.sin(a2 * Math.PI) * 0.6, lerp(kt.z, 14.5, a2));
+        bf.root.rotation.y = c2 < 0.5 ? Math.atan2(7.6 - kt.x, 14.5 - kt.z) : Math.atan2(kt.x - 7.6, kt.z - 14.5);
+        whisk.rotation.z = Math.sin(t * 20) * 0.5; bf.update(dt, t, {}); glowFollow(bf);
+      }
       if (a < 0.05 && Math.random() < dt * 3) g?.sparkles?.burst?.(_w.set(kt.x + 0.2 + TX, F + 0.95, kt.z + TZ), 4, [0xffffff, 0xf8f0e0]);
     } });
     rugMesh(null, 4.6, 14.6, 0.8, G.wing);
@@ -1805,9 +1817,9 @@ function buildInside({ kids, shared, createCharacter, X, getApi }) {
       for (let i = 0; i < 3; i++) { const a = i * 2.1; cg.add(new THREE.ConeGeometry(0.06, 0.09, 8), [NEON, 0xffb030, NEON2][i], M(tx + Math.cos(a) * 0.3, 0.55, tz + Math.sin(a) * 0.3, Math.PI)); cb.add(cyl(0.006, 0.006, 0.08, 3), 0xdddddd, M(tx + Math.cos(a) * 0.3, 0.52, tz + Math.sin(a) * 0.3)); ct.push({ x: tx + Math.cos(a) * 0.3, y: 0.56, z: tz + Math.sin(a) * 0.3, c: [NEON, 0xffb030, NEON2][i], s: 0.25, tw: 0.2 }); }
       candle(cb, cg, ct, tx, 0.48, tz, 0.06);
     }
-    const guests = [[-8.6, 37.2, Math.PI / 2, 0x3f9a4a], [-8.6, 38.8, Math.PI / 2, 0x6ac85a], [-7.3, 35.3, 0, 0x2a8a6a], [8.6, 37.4, -Math.PI / 2, 0x8ad04a], [8.6, 38.8, -Math.PI / 2, 0x4ab07a]];
+    const guests = [[-8.86, 37.2, Math.PI / 2, 0x3f9a4a], [-8.86, 38.8, Math.PI / 2, 0x6ac85a], [-7.3, 35.04, 0, 0x2a8a6a], [8.86, 37.4, -Math.PI / 2, 0x8ad04a], [8.86, 38.8, -Math.PI / 2, 0x4ab07a]];   // op de zitkussens (top ≈ 0.5)
     guests.forEach(([x, z, ry, col], i) => {
-      const fr = mkFrog(i === 2 ? 'suit' : 'guest', { mats: shared, color: col, kids, seed: 11 + i * 13, act: 'sit', talkAct: i % 2 ? 'laugh' : 'talk' }); fr.root.position.set(x, fr.isCR ? 0.34 : 0.36, z); fr.root.rotation.y = ry; if (!fr.isCR) fr.root.scale.setScalar(0.8); G.club.add(fr.root);
+      const fr = mkFrog(i === 2 ? 'suit' : 'guest', { mats: shared, color: col, kids, seed: 11 + i * 13, act: 'sit', talkAct: i % 2 ? 'laugh' : 'talk' }); fr.root.position.set(x, fr.isCR ? 0.5 : 0.36, z); fr.root.rotation.y = ry; if (!fr.isCR) fr.root.scale.setScalar(0.8); else fr.cr.seated = true; G.club.add(fr.root);
       const ph = i * 1.7; actors.push({ area: 'club', update: (dt, t, bt) => { const sip = sst(0.7, 1, Math.sin(t * 0.4 + ph)); fr.update(dt, t, { talking: Math.sin(t * 0.55 + ph) > 0.5, beat: bt.k * 0.3, arms: !!fr.arms, act: 'lounge' }); if (fr.arms) { fr.arms[0].rotation.set(-0.15, 0, -0.3); fr.arms[1].rotation.set(-0.3 - sip * 1.6, 0, 0.3 + sip * 0.2); } } });
     });
     // kaarttafel met wezentjes (creatures.js) — kinderversie: kwartet; 18+ krijgt de pokertafel uit treehouse_vip.js
@@ -1872,6 +1884,7 @@ function buildInside({ kids, shared, createCharacter, X, getApi }) {
     if (st.beatAt != null && st.beatZone && st.t - st.beatAt < 2.5) { beat.bpm = st.beatBpm || want; const bp = (st.t - st.beatAt) * beat.bpm / 60; beat.ph = bp % 1; beat.n = st.beatN + Math.floor(bp); }
     else { beat.bpm = want; const bp = t * want / 60; beat.ph = bp % 1; beat.n = Math.floor(bp); }
     beat.odd = (beat.n & 1) === 1; beat.k = Math.pow(1 - beat.ph, 3);
+    if (CR?.setCreatureFocus && st.game?.player?.pos) { const pp = st.game.player.pos; CR.setCreatureFocus(_focusV.set(pp.x, pp.y + 0.75, pp.z)); }
     for (const a of actors) {
       const g = a.area === 'hall' ? G.hall : a.area === 'club' ? G.club : G.wing;
       if (!g.visible) continue;
