@@ -370,5 +370,5 @@ h1,h2,h3,p{margin:0}
 .kracht .pl:after{content:"";position:absolute;inset:.3rem .28rem .3rem .5rem;background:#fff;clip-path:polygon(0 50%,42% 0,42% 24%,100% 24%,100% 76%,42% 76%,42% 100%)}
 .kracht.nu .pl:after{background:#ffe14a}.kracht.nu .kb{box-shadow:0 0 0 .2rem #fff,0 0 1.6rem #ffe14a}
 .cf.raak small{opacity:0}
-
-
+.snel .sb{position:relative}.snel .sb u{position:absolute;top:0;bottom:0;width:.22rem;margin-left:-.11rem;background:#fff}
+.snel .nodig{position:absolute;right:0;bottom:100%;margin-bottom:.1rem;font-size:1.15rem;line-height:1.2;white-space:nowrap;color:#ff7a5a}.snel .nodig.goed{color:#7dff9a}

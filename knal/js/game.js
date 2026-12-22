@@ -271,7 +271,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
       case 'huid': hitT = 0.06; bump(1); dreun = -0.3; tril([30, 20, 40]); world.setHuid(e.i, e.y); play('poort', { p: 0.9 }); play('spat', { groot: true }); burst('klets', e.x, e.y, { color: HUID, power: 1.7 }); burst('klets', e.x + 1, e.y + 0.4, { color: VLEES, power: 1.3 }); burst('ring', e.x, e.y, { power: 1.8 }); break;
       case 'rolstuit': burst('klets', s.x, s.y + 0.1, { color: VLEES, n: 6, power: 0.7 }); play('spat', { vol: 0.5 }); dreun = -0.08; break;
       case 'hap': world.eet(e.i, e.kolom, e.bits); hapN += e.vers; hapGeld += e.schat ? 0 : e.coins; if (e.schat) { play('gulle'); burst('munten', s.x + 1.5, s.y + 1.2, { n: 9 }); geef(s.x + 1.5, s.y + 1.4, e.coins); } break;
-      case 'vast': meta.zetGang(e.i, G.sim.gates[e.i].gang); meta.save(); hitT = 0.05; bump(0.8); tril(50); world.shakeGate(e.i, 0.7); play(e.huid ? 'tok' : 'plak'); burst('klets', s.x + 1, s.y + 0.8, { color: e.huid ? HUID : VLEES, power: 0.9 }); if (e.huid) act('inslag'); ui.tik(null); break;
+      case 'vast': meta.zetGang(e.i, G.sim.gates[e.i].gang); meta.save(); hitT = 0.05; bump(0.8); tril(50); world.shakeGate(e.i, 0.7); play(e.huid ? 'tok' : 'plak'); burst('klets', s.x + 1, s.y + 0.8, { color: e.huid ? HUID : VLEES, power: 0.9 }); if (e.huid) { act('inslag'); pop('Te langzaam!', 'rood'); } ui.tik(null); break;
       case 'doorbraak': {
         const g = G.sim.gates[e.i]; ui.tik(null); ui.wand(null); meta.zetGang(e.i, g.gang); world.setHuid(e.i, s.y + 1, true); world.shakeGate(e.i, 1); hitT = e.eerste ? 0.16 : 0.08; bump(1.4); dreun = -0.4; tril(e.eerste ? [40, 40, 120] : [30, 30, 60]);
         play('poortdoor'); play('vuurwerk'); act('stuiter'); burst('knal', e.x + 1, s.y + 1, { power: 1.6 }); burst('klets', e.x + 1, s.y + 1, { color: HUID, power: 2.2, n: 14 }); burst('klets', e.x + 3, s.y + 1.4, { color: VLEES, power: 1.8, n: 12 }); burst('munten', e.x + 7, s.y + 2, { n: e.eerste ? 18 : 9 }); if (e.eerste) burst('confetti', e.x + 4, s.y + 2, { n: 30, power: 1.4 }); fx.screen('flits', 'goud');
@@ -428,7 +428,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
 
   function reasonText(r) {
     const g = G.sim.gates[G.sim.s.gate], s = G.sim.res;
-    if (r === 'wal') { const m = Math.max(1, Math.ceil(g.hp)); if (G.sim.s.inHuid) return 'Afgeketst op de taaie huid! Kom met meer vaart of bewaar een dash.'; return g.open ? 'Je zit vol! Deze gang was nog niet af, maar wat je at blijft open.' : `Je zit vol! Nog ${m} m Reuzenzwam (${Math.max(1, Math.ceil(m / g.max * 100))}%). Je gang blijft open.`; }
+    if (r === 'wal') { const m = Math.max(1, Math.ceil(g.hp)); if (G.sim.s.inHuid) return `Te langzaam! Je ging ${G.sim.s.traag} km/u, voor deze zwam heb je er ${g.nodig} nodig.`; return g.open ? 'Uitgerold! Deze gang was nog niet af, maar wat je at blijft open.' : `Uitgerold! Nog ${m} m Reuzenzwam (${Math.max(1, Math.ceil(m / g.max * 100))}%). Je gang blijft open.`; }
     if (r === 'plak') return 'Een Plakblub hield je tegen. Dash om hem los te slaan!';
     if (G.sim.s.lastHit === 'grond') return s.grond > s.blubs * 0.4 ? 'Te vaak op de kale grond. Mik op de zwammetjes!' : 'Op de grond geklapt: je vaart was op.';
     return 'Je vaart was op.';
@@ -480,7 +480,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
   }
   function pushHud() {
     const s = G.sim.s, r = G.sim.res; hud.speed = Math.max(0, s.vx); hud.max = G.sim.stats.maxSpeed; hud.duiken = s.dives; hud.maxDuiken = Math.max(s.maxDives, s.dives); hud.meter = s.meter; hud.afstand = Math.floor(r.afstand); hud.munten = r.munten; hud.combo = s.combo; hud.turbo = s.turboT > 0; hud.plak = s.stickT > 0; hud.gevaar = G.phase === 'vlucht' && s.mode === 'vlieg' && s.vx < 15; hud.hop = G.sim.stats.extraHop ? clamp(1 - s.hopCd / 5, 0, 1) : 0;
-    hud.poortAfstand = 0; hud.poortHp = 0; for (const g of G.sim.gates) if (s.x < g.x + g.dik) { hud.poortAfstand = Math.max(0, Math.ceil(g.x - s.x)); hud.poortHp = g.hp / g.max; hud.poortX = g.x; break; }
+    hud.poortAfstand = 0; hud.poortHp = 0; for (const g of G.sim.gates) if (s.x < g.x + g.dik) { hud.poortAfstand = Math.max(0, Math.ceil(g.x - s.x)); hud.poortHp = g.hp / g.max; hud.poortX = g.x; hud.nodig = g.nodig; break; }
     ui.hud(hud);
   }
   /** alles één keer tonen en laten tekenen zodat er tijdens de vlucht niets meer gebouwd of gecompileerd wordt */

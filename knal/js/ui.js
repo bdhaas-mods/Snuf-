@@ -93,7 +93,7 @@ const bouw = {
   hud: () => `<div class="flits"></div><div class="gevaar"></div>
     <div class="dash"><div class="dash-vakken"></div><div class="dash-knop"><div class="uit">${A.icoon('bliksem')}</div><div class="in">${A.icoon('bliksem')}</div></div></div>
     <div class="mini"><div class="mr"><span class="ic">${A.icoon('ster')}</span><b class="t mt eigen">0</b></div></div>
-    <div class="snel"><b class="t sp k">0</b><small class="k">km/u</small><div class="sb"><i></i></div></div>
+    <div class="snel"><b class="t sp k">0</b><small class="k">km/u</small><div class="sb"><i></i><u hidden></u></div><div class="nodig k" hidden></div></div>
     <div class="rb">${knop('pause', ic('pauze'), 'rond', 'aria-label="Pauze"')}</div>
     <div class="combo"><b class="x k"></b></div><div class="kreet k"></div>
     <div class="weg"><b class="t vast">0 m</b><div class="lijn"><i></i><s class="rm" hidden></s><s class="vl" hidden></s><u></u></div><span class="ic wal">${A.icoon('knoest')}</span></div>
@@ -313,6 +313,8 @@ function hud(o) {
     if (a !== H.a) { H.a = a; h.m.textContent = nl(a) + ' m'; } const sp = Math.round(v0 * 3.6); if (sp !== H.sv) { H.sv = sp; h.sp.textContent = sp; const f = clamp(sp / 400), b = $('.snel .sb i', s); if (b) { b.style.transform = `scaleX(${f})`; } const kl = sp > 260 ? 'vol' : sp > 150 ? 'vlot' : ''; if (kl !== H.kl) { H.kl = kl; $('.snel', s).className = 'snel ' + kl; } }
     if (g > 0) { const doel = a + g; if (Math.abs(doel - (H.doel || 0)) > 5) { H.doel = doel; H.van = B.GATES.reduce((v, q) => q.x < doel - 5 ? Math.max(v, q.x) : v, 0); H.ris = false; merk(s, H.van, doel); } const k = Math.round(clamp((a - H.van) / Math.max(1, doel - H.van)) * 200) / 200; if (k !== H.k) { H.k = k; sx(h.nb, k); h.pt.style.transform = `translateX(${k * 100}%)`; }
       const dicht = g < 120; if (dicht !== H.dicht) h.naar.classList.toggle('dicht', H.dicht = dicht); const over = g / Math.max(8, o.speed || 0); if (nu === 'hud' && !H.ris && over < 2 && o.speed > 12) { H.ris = true; sfx.riser(over); } }
+    // vlak voor een Reuzenzwam: hoe hard je minstens moet gaan om erdoor te knallen
+    const nd = g > 0 && g < 260 && o.nodig ? o.nodig : 0, ok = v0 * 3.6 >= nd; if (nd !== H.nd || (nd && ok !== H.ndOk)) { H.nd = nd; H.ndOk = ok; const e = $('.snel .nodig', s), u = $('.snel .sb u', s); e.hidden = u.hidden = !nd; if (nd) { e.textContent = 'Zwam: ' + nd + '+'; e.classList.toggle('goed', ok); u.style.left = clamp(nd / 400) * 100 + '%'; } }
     const nv = !(g > 0); if (nv !== H.nv) h.naar.classList.toggle('open', H.nv = nv);
     if (m !== H.mu) { h.mt.textContent = nl(m); if (m > H.mu && nuT - (H.mh || 0) > 180) { H.mh = nuT; speelAf(h.st, HOP, 180); } H.mu = m; }
   }
