@@ -26,17 +26,17 @@ export const UPGRADES = [
   { id: 'meewind', naam: 'Meewind', kort: 'De lucht remt je minder af.', max: 8, base: 520, op: 3400, groep: 'vlucht' },
   // geld
   { id: 'smulzak', naam: 'Smulzak', kort: 'Meer geld per poppetje.', max: 10, base: 220, op: 0, groep: 'geld' },
-  { id: 'magneet', naam: 'Sterrenmagneet', kort: 'Sterren vliegen naar je toe.', max: 8, base: 200, op: 300, groep: 'geld' },
-  { id: 'ster', naam: 'Dubbele Ster', kort: 'Sterren zijn meer waard.', max: 8, base: 260, op: 1000, groep: 'geld' },
+  { id: 'magneet', naam: 'Geldmagneet', kort: 'Geld in de lucht vliegt naar je toe.', max: 8, base: 200, op: 300, groep: 'geld' },
+  { id: 'ster', naam: 'Dikke Bundels', kort: 'Geld in de lucht is meer waard.', max: 8, base: 260, op: 1000, groep: 'geld' },
   { id: 'reis', naam: 'Kilometerteller', kort: 'Meer geld voor je afstand.', max: 8, base: 300, op: 1400, groep: 'geld' },
   { id: 'kas', naam: 'Combokas', kort: 'Een hoge combo geeft meer geld.', max: 8, base: 380, op: 2000, groep: 'geld' },
   { id: 'goud', naam: 'Goudkoorts', kort: 'Vaker een Gouden Zwam op de weg.', max: 6, base: 480, op: 2700, groep: 'geld' },
   { id: 'bonus', naam: 'Bonusbord', kort: 'Meer bonus op het uitslagbord.', max: 6, base: 560, op: 3200, groep: 'geld' },
-  { id: 'schat', naam: 'Schatgraver', kort: 'Meer geld voor een doorbraak.', max: 6, base: 640, op: 4000, groep: 'geld' },
+  { id: 'schat', naam: 'Schatgraver', kort: 'Meer geld uit de Reuzenzwam.', max: 6, base: 640, op: 4000, groep: 'geld' },
   // geluk
   { id: 'klaver', naam: 'Geluksklaver', kort: 'Hulpjes komen vaker langs.', max: 10, base: 200, op: 200, groep: 'geluk' },
-  { id: 'wortel', naam: 'Wortelbreker', kort: 'Boort dieper in de Knoestwal.', max: 10, base: 220, op: 1100, groep: 'geluk' },
-  { id: 'oog', naam: 'Kattenoog', kort: 'Groen duurt langer bij een ring.', max: 8, base: 300, op: 1300, groep: 'geluk' },
+  { id: 'wortel', naam: 'Vreetkaken', kort: 'Je vreet je dieper door de Reuzenzwam.', max: 10, base: 220, op: 1100, groep: 'geluk' },
+  { id: 'oog', naam: 'Lange Teugel', kort: 'Hulpjes nemen je verder mee.', max: 8, base: 300, op: 1300, groep: 'geluk' },
   { id: 'kussen', naam: 'Stuitkussen', kort: 'Je eerste klap op de grond is gratis.', max: 4, base: 420, op: 1700, groei: 2.1, groep: 'geluk' },
   { id: 'band', naam: 'Hulpjesvriend', kort: 'Hulpjes helpen je harder.', max: 8, base: 440, op: 2400, groep: 'geluk' },
   { id: 'zolen', naam: 'Stalen Zolen', kort: 'Helmen remmen je minder.', max: 5, base: 460, op: 2900, groei: 1.8, groep: 'geluk' },
@@ -58,15 +58,15 @@ export const HELPERS = [
   { id: 'boembes',   naam: 'Bommer',      kort: 'Land op hem: BOEM, ver omhoog!',         start: 1, prijzen: [0, 320, 1040, 3000] },
   { id: 'gulle',     naam: 'Gouden Zwam', kort: 'Zit propvol geld.',                      start: 1, prijzen: [0, 300, 960, 2800] },
   // op = zo ver moet je ooit gekomen zijn voordat dit figuur in de winkel ligt (steeds één nieuw figuur tegelijk)
-  { id: 'raketslak', naam: 'Raketslak',   kort: 'Tik als de ring sluit: lanceren!',       start: 0, op: 0,    prijzen: [150, 520, 1500, 4400] },
-  { id: 'kanonkrab', naam: 'Kanonkrab',   kort: 'Vuur als de loop schuin omhoog staat.',  start: 0, op: 700,  prijzen: [420, 760, 1700, 4800] },
+  { id: 'raketslak', naam: 'Raketslak',   kort: 'Zit hij strak in elkaar? Tik: lanceren!',       start: 0, op: 0,    prijzen: [150, 520, 1500, 4400] },
+  { id: 'kanonkrab', naam: 'Kanonkrab',   kort: 'Tik: je vliegt waar de loop heen wijst.',  start: 0, op: 700,  prijzen: [420, 760, 1700, 4800] },
   { id: 'feestkever', naam: 'Feestkever', kort: 'Tik hem zo snel je kunt kapot!',         start: 0, na: 1,    prijzen: [1200, 960, 2000, 5600] },
-  { id: 'eenhoorn',  naam: 'Eenhoorn',    kort: 'Vlieg mee en tik op de maat door de ringen.', start: 0, op: 1600, prijzen: [640, 860, 1700, 4800] },
-  { id: 'hemelpijl', naam: 'Hemelpijl',   kort: 'Spring er op het hoogste punt af.',      start: 0, op: 2200, prijzen: [800, 900, 1700, 4800] },
-  { id: 'spin',      naam: 'Slingerspin', kort: 'Slinger en laat op tijd los.',           start: 0, op: 2900, prijzen: [960, 1000, 1900, 5200] },
-  { id: 'bubbel',    naam: 'Bubbel',      kort: 'Rol alles op en knap op tijd.',          start: 0, op: 3500, prijzen: [1100, 1000, 1900, 5200] },
+  { id: 'eenhoorn',  naam: 'Eenhoorn',    kort: 'Tik voor een vleugelslag, volg het geld.', start: 0, op: 1600, prijzen: [640, 860, 1700, 4800] },
+  { id: 'hemelpijl', naam: 'Hemelpijl',   kort: 'Schiet je vanzelf naar de wolken.',      start: 0, op: 2200, prijzen: [800, 900, 1700, 4800] },
+  { id: 'spin',      naam: 'Slingerspin', kort: 'Slinger mee en tik om los te laten.',           start: 0, op: 2900, prijzen: [960, 1000, 1900, 5200] },
+  { id: 'bubbel',    naam: 'Bubbel',      kort: 'Rol iedereen op en tik hem kapot.',          start: 0, op: 3500, prijzen: [1100, 1000, 1900, 5200] },
   { id: 'pluis',     naam: 'Pluis',       kort: 'Regenboog-turbo: rake dashes verlengen hem.', start: 0, op: 4300, prijzen: [1300, 1100, 2000, 5600] },
-  { id: 'vuurvogel', naam: 'Vuurvogel',   kort: 'Tik om te klapperen en pak de sterren.', start: 0, op: 5400, prijzen: [1700, 1300, 2400, 6400] },
+  { id: 'vuurvogel', naam: 'Vuurvogel',   kort: 'Tik om te klapperen en grijp het geld.', start: 0, op: 5400, prijzen: [1700, 1300, 2400, 6400] },
 ];
 export const HELPER_IDS = HELPERS.map(h => h.id);
 const H = Object.fromEntries(HELPERS.map(h => [h.id, h]));
@@ -98,19 +98,34 @@ export const CHARACTERS = [
 // ---------- wereld ----------
 export const ZONES = [
   { id: 'dorp',   naam: 'Zwammendorp-rand', van: 0 },
-  { id: 'woud',   naam: 'Fluisterwoud',     van: 1350 },
-  { id: 'moeras', naam: 'Gloeimoeras',      van: 3700 },
+  { id: 'woud',   naam: 'Fluisterwoud',     van: 1295 },
+  { id: 'moeras', naam: 'Gloeimoeras',      van: 3765 },
 ];
-// Knoestwallen; hp = benodigde boorkracht (snelheid x gatePower). Schade blijft bewaard.
-export const KAMER = 30;      // meters tussen plaat 1 en plaat 2 (zelfde als ROOM in world.js)
+// Reuzenzwammen (zie REUZENZWAM.md). x = voorkant van de huid, dik = meters vlees. De huid is elke vlucht heel, de gang die je eet blijft.
+// huid = stevigheid van de huid, taai = vaart (m/s) die een meter vers vlees kost; allebei gedeeld door gatePower (Vreetkaken)
+export const KOL = 2, RIJ = 1, RIJEN = 24, HAP = 3;      // m per kolom, m per rij, aantal rijen, hoogte van je gang in rijen
 export const GATES = [
-  { x: 1350, hp: 54, dik: 6, naam: 'De eerste Knoestwal' },
-  { x: 3700, hp: 240, dik: 6, naam: 'De oude Knoestwal' },
-  { x: 7600, hp: 520, dik: 6, naam: 'De laatste Knoestwal' },
+  { x: 1250, dik: 90, huid: 12, taai: 1.4, naam: 'De eerste Reuzenzwam' },
+  { x: 3700, dik: 130, huid: 38, taai: 5.3, naam: 'De oude Reuzenzwam' },
+  { x: 7690, dik: 180, huid: 60, taai: 9.5, naam: 'De laatste Reuzenzwam' },
 ];
-// taaiheid per meter / per seconde na 35 s, en de sterrenstof-kraan
+export const EETDASH = 15;      // zoveel vaart geeft een dash in het vlees
+export const kolommen = (i) => Math.ceil(GATES[i].dik / KOL);
+/** rechte gang die voor deel f open is (oude opslag, tests) */
+export function gangVan(i, f, rij = 3) { const g = new Uint32Array(kolommen(i)); g.fill(((1 << HAP) - 1) << rij, 0, Math.round(g.length * Math.max(0, Math.min(1, f)))); return g; }
+/** hoe ver je vanaf kolom c op rij r zonder te eten door kunt; per kolom RIJEN waarden */
+export function gangDiepte(g) {
+  const n = g.length, D = new Uint8Array((n + 1) * RIJEN), B = (1 << HAP) - 1;
+  for (let c = n - 1; c >= 0; c--) for (let r = 0; r <= RIJEN - HAP; r++) if (((g[c] >>> r) & B) === B) { let m = 0; for (let q = Math.max(0, r - 1); q <= Math.min(RIJEN - HAP, r + 1); q++) m = Math.max(m, D[(c + 1) * RIJEN + q]); D[c * RIJEN + r] = m + 1; }
+  return D;
+}
+/** meters van de langste gang vanaf de voorkant */
+export function gangMeters(g) { const D = gangDiepte(g); let m = 0; for (let r = 0; r < RIJEN; r++) m = Math.max(m, D[r]); return m * KOL; }
+/** kleine schat in het vlees: om de ± 13 kolommen, per zwam op vaste plekken (geeft ook de rij, voor het beeld) */
+export function schatRij(i, c) { const v = c % 13; return v === (5 + i * 3 + (c / 13 | 0) * 4) % 13 ? 4 + (c * 7 + i * 5) % 9 : -1; }
+// taaiheid per meter / per seconde na 35 s, en de geldkraan
 export const TOUGH_X = 0.00028, TOUGH_T = 0.045, COIN_K = 0.81;
-export const END_SIGN = 7646;   // bordje "Wordt vervolgd"; daarna eindeloos moeras
+export const END_SIGN = 7886;   // bordje "Wordt vervolgd"; daarna eindeloos moeras
 
 // ---------- portiers ----------
 export const PORTIERS = [
@@ -155,7 +170,7 @@ export function derive(upgrades = {}, helpers = {}, poppetje = 'snuf') {
     goudBreed: 1 + 0.12 * l('bril'), pijlTraag: 1 + 0.08 * l('pijl'), ram: 1 + 0.2 * l('ram'), startHoog: 1.3 * l('start'), stoot: 0.2 + 0.08 * l('stoot'), critV: 1.2 + 0.02 * l('vuist'), koGeld: 1 + 0.25 * l('beloning'),
     superstuit: 0.5 + 0.045 * l('stuit'), laad: 1 + 0.12 * l('laad'), dreun: 1 + 0.09 * l('dreun'), wolk: 2 * l('wolk'), lucht: Math.pow(0.95, l('meewind')),
     magneet: 0.5 * l('magneet'), sterWaarde: 1 + 0.25 * l('ster'), reis: 1 + 0.2 * l('reis'), kas: 1 + 0.15 * l('kas'), goudKans: 0.003 * l('goud'), bonusDeel: 0.25 + 0.04 * l('bonus'), schat: 1 + 0.25 * l('schat'),
-    oog: 1 + 0.1 * l('oog'), kussen: l('kussen'), band: 0.07 * l('band'), helm: 1 - 0.18 * l('zolen'), eiKans: 0.08 * l('mand'), boei: l('boei'),
+    oog: 1 + 0.06 * l('oog'), kussen: l('kussen'), band: 0.07 * l('band'), helm: 1 - 0.18 * l('zolen'), eiKans: 0.08 * l('mand'), boei: l('boei'),
     helpers: hl,
   };
 }

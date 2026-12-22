@@ -3,13 +3,15 @@
 // ===================================== API (voor GAME) =====================================
 //   meta.state          { munten, upgrades{id:0..10}, hulp{id:0..4}, figuur, figuren{snuf,pip}, eieren, gratisEiOp,
 //                         kaarten{reservevuur,neusraket,voltreffer}, gekozen{…:bool}, kortingen, record, rondes,
-//                         totaal{blubs,…}, poorten[hp over, null = nog heel, 0 = gat], portier{n,hp|null}, missies[3], gezien{}, geluid{} }
+//                         totaal{blubs,…}, zwam[{open: ooit doorbroken, gang: 6 hex-tekens per kolom}], portier{n,hp|null}, missies[3], gezien{}, geluid{} }
 //   meta.stats()        → derive(...) uit balance.js (launchSpeed, bounceVy, maxDives, …)
 //   meta.startRun()     → { ...stats, kaarten:{reservevuur,neusraket,voltreffer} }  verbruikt de aangetikte kaarten; aanroepen bij LOSLATEN
 //   meta.endRun(result) → overzicht dat je zo aan ui.show('uitslag', overzicht) geeft.
 //        result: { afstand, blubs, voltreffer, combo, hulpjes, raakduiken, munten, duiken?, hoogte?, eieren?,
-//                  poorten?: [hp over per poort], portier?: {n,hp} }   (ontbrekende velden = 0 / ongewijzigd)
-//   meta.poortHp(i) / setPoortHp(i,hp)        blijvende schade aan de Knoestwallen (0 = gat)
+//                  zwammen?: [{open, gang:Uint32Array}], portier?: {n,hp} }   (ontbrekende velden = 0 / ongewijzigd)
+//   meta.poortHp(i)                           meters van Reuzenzwam i die nog dicht zijn (0 = ooit doorbroken)
+//   meta.zwammen() / zetGang(i,gang)          stand voor createSim · gang tussendoor bewaren
+//   meta.setPoortHp(i,hp)                     voor tests: rechte gang tot er hp meter over is, 0 = open, null = heel
 //   meta.portier() / setPortier(n,hp)         huidige portier {n, i:0..2, hp, max, naam}
 //   meta.save()         bewaren (gaat vanzelf bij kopen, endRun, eieren en als de app naar de achtergrond gaat)
 //   meta.buy(id) / price(id) / canBuy(id)     upgrade- en hulpje-ids door elkaar
@@ -30,10 +32,15 @@ export const KAART_INFO = {
   voltreffer: { naam: 'Voltreffer-kaart', tekst: 'Je volgende knal is altijd raak.' },
 };
 
+// gang ↔ tekst: 6 hex-tekens (24 rijen) per kolom; lege kolommen aan het eind laten we weg
+const OUD_HP = [54, 240, 520];
+const naarHex = (g) => { let n = g.length, t = ''; while (n && !g[n - 1]) n--; for (let c = 0; c < n; c++) t += (g[c] & 0xffffff).toString(16).padStart(6, '0'); return t; };
+const vanHex = (t, i) => { const g = new Uint32Array(B.kolommen(i)); if (typeof t === 'string' && /^[0-9a-f]*$/.test(t)) for (let c = 0; c < g.length && c * 6 + 6 <= t.length; c++) g[c] = parseInt(t.substr(c * 6, 6), 16); return g; };
+
 // maakt van WAT dan ook (kapotte opslag, oude versie, null) een geldige stand
 export function clean(raw) {
   const r = obj(raw), now = Date.now(), s = {};
-  s.v = 2;       // v2: alle bedragen twee keer zo groot, dus ook wat je al gespaard had
+  s.v = 3;       // v2: alle bedragen twee keer zo groot, dus ook wat je al gespaard had · v3: Reuzenzwammen met een blijvende gang
   s.munten = int(r.munten, 0, 9e9) * (r.v === 1 ? 2 : 1);
   s.upgrades = {}; for (const u of B.UPGRADES) s.upgrades[u.id] = int(obj(r.upgrades)[u.id], 0, u.max);
   s.hulp = {}; for (const h of B.HELPERS) s.hulp[h.id] = int(obj(r.hulp)[h.id], h.start, B.HELPER_MAX);
@@ -46,8 +53,13 @@ export function clean(raw) {
   s.kortingen = int(r.kortingen, 0, 9);
   s.record = int(r.record, 0, 1e7); s.rondes = int(r.rondes, 0, 1e7);
   s.totaal = {}; for (const t of TELLERS) s.totaal[t] = int(obj(r.totaal)[t], 0, 9e9);
-  const p = Array.isArray(r.poorten) ? r.poorten : [];
-  s.poorten = B.GATES.map((g, i) => (typeof p[i] === 'number' && isFinite(p[i])) ? Math.max(0, Math.min(g.hp, p[i])) : null);
+  const p = Array.isArray(r.poorten) ? r.poorten : [], z = Array.isArray(r.zwam) ? r.zwam : null;
+  s.zwam = B.GATES.map((g, i) => {
+    if (z) return { open: obj(z[i]).open === true, gang: naarHex(vanHex(obj(z[i]).gang, i)) };
+    // oude Knoestwal (hp over van OUD_HP): open blijft 'ooit doorbroken' met 60% gang, halve schade een evenredig deel
+    const f = typeof p[i] === 'number' && isFinite(p[i]) ? Math.max(0, Math.min(1, 1 - p[i] / OUD_HP[i])) : 0;
+    return { open: f >= 1, gang: naarHex(B.gangVan(i, 0.6 * f)) };
+  });
   vrij(s);
   const po = obj(r.portier); s.portier = { n: int(po.n, 0, 999), hp: null };
   if (typeof po.hp === 'number' && po.hp > 0) s.portier.hp = Math.min(po.hp, B.portierHp(s.portier.n));
@@ -64,7 +76,7 @@ export function clean(raw) {
   return s;
 }
 // wie een poort doorbreekt, krijgt het hulpje dat erbij hoort cadeau
-function vrij(s) { for (const h of B.HELPERS) if (h.na && s.poorten[h.na - 1] === 0 && !s.hulp[h.id]) s.hulp[h.id] = 1; }
+function vrij(s) { for (const h of B.HELPERS) if (h.na && s.zwam[h.na - 1].open && !s.hulp[h.id]) s.hulp[h.id] = 1; }
 function vulMissies(s) {
   for (let n = 0; s.missies.length < 3 && n < 40; n++) {
     const d = B.MISSIONS[s.rij++ % B.MISSIONS.length];
@@ -102,7 +114,7 @@ export const meta = {
   price(id) { const p = meta.fullPrice(id); return p === null ? null : meta.state.kortingen > 0 ? Math.max(5, Math.round(p * 0.7 / 5) * 5) : p; },
   // sommige hulpjes komen pas in de winkel na een doorbraak
   // geeft '' als het open is, anders wat je nog moet doen ('Poort 1' of '1600 m')
-  dicht(id) { const h = B.HELPERS.find((x) => x.id === id) || B.UPGRADES.find((x) => x.id === id); if (!h || meta.level(id) > 0) return ''; if (h.na) { const p = meta.state.poorten[h.na - 1]; return p === null || p > 0 ? 'Poort ' + h.na : ''; } return h.op > meta.state.record ? h.op + ' m' : ''; },
+  dicht(id) { const h = B.HELPERS.find((x) => x.id === id) || B.UPGRADES.find((x) => x.id === id); if (!h || meta.level(id) > 0) return ''; if (h.na) return meta.state.zwam[h.na - 1].open ? '' : 'Poort ' + h.na; return h.op > meta.state.record ? h.op + ' m' : ''; },
   /** het eerstvolgende figuur dat je met afstand vrijspeelt */
   volgende() { return B.HELPERS.filter((h) => h.op > meta.state.record && !(meta.state.hulp[h.id] > 0)).sort((a, b) => a.op - b.op)[0] || null; },
   /** net gekocht en nog nooit ontmoet: die komt als eerste langs */
@@ -129,8 +141,12 @@ export const meta = {
   },
 
   // ---------- poorten en portier ----------
-  poortHp(i) { const h = meta.state.poorten[i], g = B.GATES[i]; return g ? (h === null || h === undefined ? g.hp : h) : 0; },
-  setPoortHp(i, hp) { if (B.GATES[i] && isFinite(hp)) { meta.state.poorten[i] = Math.max(0, Math.min(B.GATES[i].hp, hp)); vrij(meta.state); } },
+  gang(i) { return vanHex(meta.state.zwam[i].gang, i); },
+  zwammen() { return B.GATES.map((g, i) => ({ open: meta.state.zwam[i].open, gang: meta.gang(i) })); },
+  poortHp(i) { const g = B.GATES[i]; return !g || meta.state.zwam[i].open ? 0 : Math.max(1, g.dik - B.gangMeters(meta.gang(i))); },
+  /** gegeten stukken erbij (nooit eraf); open = erdoorheen geweest */
+  zetGang(i, gang, open) { const q = meta.state.zwam[i]; if (!q || !gang) return; const g = meta.gang(i); for (let c = 0; c < g.length; c++) g[c] |= gang[c] | 0; q.gang = naarHex(g); if (open) { q.open = true; vrij(meta.state); } },
+  setPoortHp(i, hp) { const g = B.GATES[i]; if (!g) return; const f = hp === null ? 0 : 1 - Math.max(0, Math.min(g.dik, hp)) / g.dik; meta.state.zwam[i] = { open: f >= 1, gang: naarHex(B.gangVan(i, f)) }; vrij(meta.state); },
   portier() { const p = meta.state.portier, max = B.portierHp(p.n); return { n: p.n, i: p.n % 3, max, hp: p.hp ?? max, naam: B.PORTIERS[p.n % 3].naam }; },
   setPortier(n, hp) { const s = meta.state; s.portier.n = int(n, 0, 999); s.portier.hp = (typeof hp === 'number' && hp > 0) ? hp : null; },
 
@@ -141,11 +157,11 @@ export const meta = {
     const s = meta.state;
     if (s.eieren > 0) s.eieren--; else if (meta.eggWait() === 0) s.gratisEiOp = Date.now() + EI_MS; else return null;
     const basis = 40 + Math.min(900, s.record * 0.12), stof = () => Math.round(basis * (0.8 + rnd() * 0.8) / 5) * 10;
-    const uit = [{ soort: 'sterrenstof', naam: 'Sterrenstof', aantal: stof(), tekst: 'Voor in de winkel.' }];
+    const uit = [{ soort: 'sterrenstof', naam: 'Geld', aantal: stof(), tekst: 'Voor in de winkel.' }];
     const bak = [...KAARTEN, 'korting', 'sterrenstof'];
     while (uit.length < 3) {
       const k = bak.splice(Math.floor(rnd() * bak.length), 1)[0];
-      if (k === 'sterrenstof') uit.push({ soort: k, naam: 'Sterrenstof', aantal: stof(), tekst: 'Nog een handje extra.' });
+      if (k === 'sterrenstof') uit.push({ soort: k, naam: 'Geld', aantal: stof(), tekst: 'Nog een handje extra.' });
       else if (k === 'korting') { if (s.kortingen < 9) uit.push({ soort: k, naam: 'Korting', aantal: 1, tekst: '30% korting op je volgende aankoop.' }); }
       else uit.push({ soort: k, aantal: 1, ...KAART_INFO[k] });
     }
@@ -160,9 +176,9 @@ export const meta = {
     s.rondes++;
     // na je tweede vlucht kun je altijd je eerste figuur kopen
     const start = s.rondes === 2 && !s.hulp.raketslak ? Math.max(0, B.helperPrice('raketslak', 0) - s.munten - n('munten')) : 0; r.munten = n('munten') + start; s.munten += n('munten'); s.eieren = Math.min(99, s.eieren + (n('eieren') || (r.ei ? 1 : 0)));
-    const extra = B.bonus({ blubs: n('blubs'), combo: n('combo'), voltreffer: n('voltreffer'), munten: n('munten') }, s.poorten.filter((h) => h === 0).length, B.derive(s.upgrades, s.hulp).bonusDeel), bonusMunten = Object.values(extra).reduce((a, b) => a + b.geld, 0); s.munten += bonusMunten;
+    const extra = B.bonus({ blubs: n('blubs'), combo: n('combo'), voltreffer: n('voltreffer'), munten: n('munten') }, s.zwam.filter((q) => q.open).length, B.derive(s.upgrades, s.hulp).bonusDeel), bonusMunten = Object.values(extra).reduce((a, b) => a + b.geld, 0); s.munten += bonusMunten;
     for (const t of TELLERS) s.totaal[t] += n(t);
-    if (Array.isArray(r.poorten)) r.poorten.forEach((h, i) => typeof h === 'number' && meta.setPoortHp(i, h));
+    if (Array.isArray(r.zwammen)) r.zwammen.forEach((q, i) => q && meta.zetGang(i, q.gang, q.open)); delete r.zwammen;
     if (r.portier && typeof r.portier === 'object') meta.setPortier(r.portier.n, r.portier.hp);
     if (afstand > s.record) s.record = afstand;
     // opdrachten

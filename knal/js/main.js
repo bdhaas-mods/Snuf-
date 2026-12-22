@@ -49,7 +49,7 @@ function pause() { if (!game || game.paused || !(game.phase === 'vlucht' || game
 function resume() { if (!game || !game.paused) return; game.paused = false; sfx.pause(false); last = 0; show(game.phase === 'start' ? 'start' : 'hud', game.phase === 'start' ? { portier: meta.portier(), terug: true } : undefined); }
 
 async function boot() {
-  world = createWorld(scene, { gates: GATES.map((g) => g.x + 6), quality: TEST ? 0 : 2 }); fx = createFx(scene, { canvas });
+  world = createWorld(scene, { gates: GATES, quality: TEST ? 0 : 2 }); fx = createFx(scene, { canvas });
   game = createGame({ scene, camera, world, actors, fx, sfx, ui, meta,
     onLaunch() { show('hud'); sfx.music('vlucht', 0.6); },
     onEnd(result) { const o = meta.endRun(result); show('uitslag', o); sfx.music('winkel'); why(result.redenTekst); } });

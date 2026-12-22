@@ -17,7 +17,7 @@ import { ST, SU, F2D, reg, setStyle, setZone } from './stijl.js';
 import { TAU, PI, clamp, lerp, damp, sst, IMPACT, KO } from './artkit.js';
 import { BLUB_COLORS } from './blubs.js';
 
-const N = 900, S = { gloed: 0, ster4: 1, ring: 2, gelei: 3, wolk: 4, ster: 5, snipper: 6, blad: 7, streep: 8, splinter: 9, klodder: 10, hart: 11, punt: 12, druppel: 13, rots: 14, splat: 15, oog: 16 };
+const N = 900, S = { gloed: 0, ster4: 1, ring: 2, gelei: 3, wolk: 4, ster: 5, snipper: 6, blad: 7, streep: 8, splinter: 9, klodder: 10, hart: 11, punt: 12, druppel: 13, rots: 14, splat: 15, oog: 16, biljet: 17 };
 const rnd = Math.random, R = (a, b) => a + (b - a) * rnd();
 const _c = new THREE.Color(), _w = new THREE.Color(0xffffff);
 const FEEST = [0xff5fae, 0xffd84a, 0x35e6d2, 0x8f7bff, 0xff8a3a, 0xa6f23a];
@@ -40,7 +40,7 @@ void main() {
   if (aK.y > 0.01 && p.y < 0.08) { p.y = 0.08; v = vec2(1.0, 0.0); }
   sh = aK.x; sd = fract(aP.w * 7.13 + aS.z); float s = mix(aS.x, aS.y, 1.0 - (1.0 - k) * (1.0 - k)); vec2 o = position.xy; q = o;
   float a = aS.z + aS.w * t; vec2 z = vec2(s); if (aK.w > 0.0) { a = atan(v.y, v.x); z.x *= 1.0 + aK.w; }
-  if (sh == 6.0 || sh == 7.0) z.y *= 0.35 + 0.65 * abs(sin(t * 9.0 + aS.z)); if (sh == 10.0) z.y *= 0.42;
+  if (sh == 6.0 || sh == 7.0 || sh == 17.0) z.y *= 0.35 + 0.65 * abs(sin(t * 9.0 + aS.z)); if (sh == 10.0) z.y *= 0.42;
   o *= z; o = vec2(cos(a) * o.x - sin(a) * o.y, sin(a) * o.x + cos(a) * o.y); c = aC; gl_Position = projectionMatrix * viewMatrix * vec4(p.xy + o, p.z, 1.0);
 #if STIJL > 0
   vO = p.xy + o;
@@ -67,6 +67,7 @@ void main() {
   if (sh < 0.5) { a = pow(max(0.0, 1.0 - r), 2.0) * f; }
   else if (sh < 1.5) { vec2 u = abs(q); a = (smoothstep(0.10, 0.0, u.x * u.y * 3.0) * smoothstep(1.0, 0.1, r) + pow(max(0.0, 1.0 - r * 1.6), 2.0)) * sin(min(1.0, k * 1.02) * 3.1416); x = mix(x, vec3(1.0), smoothstep(0.45, 0.0, r)); }
   else if (sh < 2.5) { float w = mix(0.17, 0.02, k); a = smoothstep(w, w * 0.4, abs(r - 0.96 + w)) * f * 0.95; }
+  else if (sh > 16.5) { vec2 u = vec2(q.x, q.y + 0.10 * sin(q.x * 3.2 + k * 26.0 + sd * 6.0)), b = abs(u) / vec2(0.98, 0.60); float d = max(b.x, b.y * (b.y > b.x ? 1.0 : 0.96)); a = step(max(abs(u.x) - 0.98, abs(u.y) - 0.60), 0.0) * step(0.05, f); x = max(abs(u.x) - 0.84, abs(u.y) - 0.46) > 0.0 ? INKC(0.1) : max(abs(u.x) - 0.74, abs(u.y) - 0.36) > 0.0 ? vec3(0.50, 0.87, 0.39) : c.rgb; if (length(u * vec2(1.0, 1.05)) < 0.38) x = u.y > 0.0 && length(u * vec2(1.0, 1.2)) < 0.27 ? vec3(1.0, 0.07, 0.05) : vec3(1.0, 0.88, 0.62); }   // wapperend biljet met paddenstoel
   else if (sh > 15.5) { a = step(r, 0.98) * step(0.02, f); x = r > 0.80 ? INKC(0.1) : length(q - vec2(0.28, -0.05)) < 0.36 ? INKC(0.1) : vec3(1.0); }
   else if (sh > 14.5) {   // grote klodder: grillig, inktrand, glansvlek; brokkelt af in plaats van te vervagen
     float an = ang(q), L = 0.62 + 0.17 * sin(an * 5.0 + sd * 40.0) + 0.11 * sin(an * 9.0 + sd * 23.0) + 0.09 * sin(an * 14.0 - sd * 31.0); float er = smoothstep(0.35, 1.0, k); L -= er * (0.35 + 0.35 * sin(q.x * 13.0 + sd * 9.0) * sin(q.y * 11.0 + sd * 5.0)) ; float hole = sin(q.x * 9.0 + sd * 20.0) * sin(q.y * 9.0 - sd * 14.0); a = smoothstep(L, L - 0.02, r) * step(hole, 1.05 - er * 1.3); x = r > L - 0.045 ? INKC(0.24) : mix(c.rgb * 0.74, c.rgb * 1.12, step(-0.10, q.y + q.x * 0.2 + 0.1 * sin(q.x * 9.0))); x = mix(x, vec3(1.0), step(length((q - vec2(-0.20, 0.26)) * vec2(1.0, 1.9)), 0.11)); }
@@ -118,7 +119,7 @@ void main() {
   const puin = (x, y, n, p, vx = 0) => { for (let i = 0; i < n; i++) { rs(); const a = R(0.25, PI - 0.25), q = R(9, 22) * p; P.vx = Math.cos(a) * q + vx; P.vy = Math.sin(a) * q; P.g = 58; P.life = R(0.45, 0.85); P.s0 = P.s1 = R(0.10, 0.34) * Math.min(1.5, p); P.rot = R(0, 6); P.rv = R(-22, 22); P.z = R(-0.8, 2.2); put(S.rots, x + R(-0.4, 0.4), y, [0x8a76c8, 0xa892e6, 0x6a56a4][i % 3]); } };
   const straal = (x, y, n, p, col) => { for (let i = 0; i < n; i++) { rs(); const a = R(0.05, PI - 0.05), q = R(22, 44) * p; P.vx = Math.cos(a) * q; P.vy = Math.sin(a) * q; P.drag = 9; P.life = R(0.12, 0.24); P.s0 = 0.085; P.s1 = 0.02; P.st = 11; P.add = 1; P.z = 1.2; put(S.streep, x + Math.cos(a) * 0.6, y + Math.sin(a) * 0.6, col); } };
   const flits1 = (x, y, r, col, life = 0.09) => { rs(); P.s0 = r; P.s1 = r * 0.5; P.life = life; P.add = 1; P.z = 1.3; put(S.gloed, x, y, col); };
-  const coins = (x, y, n, p) => { for (let i = 0; i < n; i++) { rs(); const a = R(0.25, PI - 0.25); P.vx = Math.cos(a) * R(5, 13) * p; P.vy = Math.sin(a) * R(10, 19) * p; P.g = 46; P.life = R(0.45, 0.75); P.s0 = 0.46; P.s1 = 0.34; P.rot = R(-0.5, 0.5); P.rv = R(-7, 7); P.z = R(0.4, 1.8); put(S.ster, x, y, 0xffd23a); } for (let i = 0; i < n; i++) { rs(); const a = R(0, TAU), q = R(0.4, 1.5) * p; P.life = R(0.35, 0.8); P.delay = R(0, 0.25); P.s0 = R(0.2, 0.5); P.s1 = 0.1; P.add = 1; P.z = 1.9; P.vy = R(0.5, 2); put(S.ster4, x + Math.cos(a) * q, y + Math.sin(a) * q, 0xffe27a); } };
+  const coins = (x, y, n, p) => { for (let i = 0; i < n; i++) { rs(); const a = R(0.25, PI - 0.25); P.vx = Math.cos(a) * R(5, 13) * p; P.vy = Math.sin(a) * R(12, 21) * p; P.g = 34; P.drag = 1.1; P.life = R(0.6, 1.0); P.s0 = R(0.5, 0.62); P.s1 = 0.46; P.rot = R(-0.6, 0.6); P.rv = R(-5, 5); P.z = R(0.4, 1.8); put(S.biljet, x, y, 0x3fbf62); } };      // geld = wapperende biljetten
   const ring = (x, y, r, life, col, add = 1, z = 0.8) => { rs(); P.s0 = r * 0.2; P.s1 = r; P.life = life; P.add = add; P.z = z; put(S.ring, x, y, col); };
   const kleur = (c, d) => (typeof c === 'string' ? BLUB_COLORS[c] ?? d : c ?? d);
   // drukte-rem: volgen er veel effecten vlak op elkaar, dan krijgt elk er minder deeltjes

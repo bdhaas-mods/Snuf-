@@ -13,7 +13,7 @@
 //                            vlak:false = alleen het woord (als GAME zelf het vlak en de 3D-portier toont). ms = totale duur
 //   ui.tip(tekst)            zelfde hint, verdwijnt vanzelf na 1,8 s
 //   ui.tik(tekst|null)       'TIK!'-hint met vinger onderin (raketslak, vuurvogel, …)
-//   ui.wand(frac|null, naam?) balk tijdens het boren door de Knoestwal (frac = wat er nog over is)
+//   ui.wand(frac|null, naam?) balk tijdens het boren door de Reuzenzwam (frac = wat er nog over is)
 //   ui.portier({hp,max,naam?}) balk in het startscherm bijwerken (met schud)
 //   ui.flits(kleur='#fff', kracht=.3)  begrensd: max .35, 0,12 s, hooguit 2x per s   ui.toast(tekst, icoon?)   ui.hide()  (alles weg)
 //   ui.loading(0..1, tekst?) / ui.loaded()
@@ -98,7 +98,7 @@ const bouw = {
     <div class="combo"><b class="x k"></b></div><div class="kreet k"></div>
     <div class="weg"><b class="t vast">0 m</b><div class="lijn"><i></i><s class="rm" hidden></s><s class="vl" hidden></s><u></u></div><span class="ic wal">${A.icoon('knoest')}</span></div>
     <div class="tikhint" hidden>${`<span class="ic">${A.hand()}</span>`}<b class="k"></b></div>
-    <div class="wand" hidden><div class="k">Knoestwal</div><div class="balk"><i></i></div></div>`,
+    <div class="wand" hidden><div class="k">Reuzenzwam</div><div class="balk"><i></i></div></div>`,
   uitslag: () => `${blad}<div class="held"></div><div class="bord hout"></div><div class="ukn"></div>`,
   winkel: () => `<div class="kop">${knop('terug', ic('terug'), 'rond', 'aria-label="Terug"')}<div class="tabs">${[...B.GROEPEN, ['hulpjes', 'Hulpjes']].map(([g, n]) => knop('tab:' + g, n, 'turq')).join('')}</div>${stof()}${knop('play', 'Vlieg!', 'goud')}</div><div class="rek"></div>`,
   poppetjes: () => `${blad}<div class="kop">${knop('terug', ic('terug'), 'rond', 'aria-label="Terug"')}<h2>Wie vliegt er?</h2>${knop('play', 'Vlieg!', 'goud')}</div><div class="rij3"></div>`,
@@ -177,7 +177,7 @@ function kaartInh(def, hulp) {
   const na = meta.dicht(def.id);
   const cls = `kaart hout${na ? ' later' : ''}${p === null ? ' max' : kan ? ' kan' : ''}${dicht ? ' dicht' : ''}`;
   const prijs = na ? `<div class="prijs">${ic('slot')}<span>${na}</span></div>` : p === null ? '<div class="prijs"><span>Max!</span></div>' : `<div class="prijs" style="--p:${clamp(meta.state.munten / p)}">${ic(dicht && !kan ? 'slot' : 'ster')}<span>${nl(p)}</span></div>`;
-  return [cls, `${upIc(def.id)}<div><div class="nm k">${na ? '???' : def.naam}</div><div class="kt">${na ? (def.na ? 'Ram eerst door de Knoestwal!' : 'Vlieg ' + na + ' ver') : def.kort}</div></div><div class="vt"><div class="pips${hulp ? ' p4' : ''}">${Array.from({ length: max }, (_, i) => `<i class="${i < l ? 'aan' : ''}"></i>`).join('')}</div>${prijs}</div>${p !== null && p < vol ? `<div class="korting">${A.icoon('korting')}</div>` : ''}`];
+  return [cls, `${upIc(def.id)}<div><div class="nm k">${na ? '???' : def.naam}</div><div class="kt">${na ? (def.na ? 'Vreet je eerst door de Reuzenzwam!' : 'Vlieg ' + na + ' ver') : def.kort}</div></div><div class="vt"><div class="pips${hulp ? ' p4' : ''}">${Array.from({ length: max }, (_, i) => `<i class="${i < l ? 'aan' : ''}"></i>`).join('')}</div>${prijs}</div>${p !== null && p < vol ? `<div class="korting">${A.icoon('korting')}</div>` : ''}`];
 }
 function winkel(s, d = {}) {
   const eerst = !(meta.state.hulp.raketslak > 0) && meta.canBuy('raketslak'); if (d.tab === 'krachten') d.tab = 'knal'; if (d.tab) tab = d.tab; else if (eerst) tab = 'hulpjes'; const hulp = tab === 'hulpjes', lijst = lijstVan(tab);
@@ -189,7 +189,7 @@ function winkel(s, d = {}) {
 }
 function koop(id, k) {
   const s = el.winkel, hulp = meta.isHelper(id);
-  if (meta.dicht(id)) { sfx.play('niet'); her(k, 'nee'); ui.toast(meta.dicht(id).startsWith('P') ? 'Ram eerst door de eerste Knoestwal' : `Vlieg eerst ${meta.dicht(id)} ver`, 'knoest'); return; }
+  if (meta.dicht(id)) { sfx.play('niet'); her(k, 'nee'); ui.toast(meta.dicht(id).startsWith('P') ? 'Vreet je eerst door de eerste Reuzenzwam' : `Vlieg eerst ${meta.dicht(id)} ver`, 'knoest'); return; }
   if (!meta.buy(id)) { sfx.play('niet'); her(k, 'nee'); const p = meta.price(id); if (p !== null) ui.toast(`Nog ${nl(p - meta.state.munten)} geld nodig`, 'ster'); return; }
   const l = meta.level(id), defs = hulp ? B.HELPERS : B.UPGRADES, max = hulp ? B.HELPER_MAX : defs.find((x) => x.id === id).max;
   vliegSter($('.stof .ic', s), $('.ic', k), 6); sfx.play('koop', { p: l / max }); munten(true);
