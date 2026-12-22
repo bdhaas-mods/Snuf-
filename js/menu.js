@@ -895,7 +895,7 @@ export function createMapCard(container, { onPlay, levels } = {}) {
   function setInfo() {
     info.innerHTML = '';
     const b = document.createElement('b'); b.textContent = `${selected + 1}. ${lv[selected].name}`;
-    const s = document.createElement('span'); s.textContent = 'Red Pip van de vogel!';
+    const s = document.createElement('span'); s.textContent = 'Zoek Pip bij de Reuzenboom!';
     info.append(b, s);
   }
   setInfo();

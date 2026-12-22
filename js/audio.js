@@ -972,17 +972,19 @@ const SFX = {
   },
   bird(t, o) {
     // zachte, zware vleugelslagen: een diepe 'woesj' per slag, geen knal
-    const count = (o && o.count) || 3;
+    const count = (o && o.count) || 3, k = o?.vol ?? 1; if (k < 0.03) return;
     for (let i = 0; i < count; i++) {
       const tt = t + i * rand(0.42, 0.5);
-      noiseHit(tt, { type: 'lowpass', f: 650, f1: 140, dur: 0.38, attack: 0.09, gain: 0.16, rev: 0.3 });
-      sweepTone(tt + 0.05, { type: 'sine', f0: 70, f1: 42, dur: 0.26, gain: 0.09 });
+      noiseHit(tt, { type: 'lowpass', f: 650, f1: 140, dur: 0.38, attack: 0.09, gain: 0.16 * k, rev: 0.3 });
+      sweepTone(tt + 0.05, { type: 'sine', f0: 70, f1: 42, dur: 0.26, gain: 0.09 * k });
     }
   },
-  birdCry(t) {
+  birdCry(t, o) {   // o: { vol 0..1 (afstand), pitch }
     // majestueuze feniks-roep: zuivere, zingende toon met vibrato (geen schurend gekrijs),
     // een zachtere echo-roep erachteraan en een glinstering van belletjes, veel galm.
+    const vk = Math.max(0.02, Math.min(1, o?.vol ?? 1)), pk = o?.pitch || 1;
     const call = (t0, base, vol, dur) => {
+      base *= pk; vol *= vk;
       const v = V();
       const f1 = osc(v, 'sine', base), f2 = osc(v, 'triangle', base * 2), f3 = osc(v, 'sine', base * 3);
       const vib = osc(v, 'sine', 6.2), vibG = gain(v, 0);
@@ -1006,8 +1008,8 @@ const SFX = {
     };
     call(t, 980, 0.065, 1.15);
     call(t + 0.42, 760, 0.035, 0.9);
-    noiseHit(t, { type: 'bandpass', f: 1800, Q: 0.7, dur: 0.8, attack: 0.15, gain: 0.025, rev: 0.6 });
-    [88, 91, 95, 98, 100].forEach((m, i) => bell(t + 0.25 + i * 0.09, mtof(m), 0.02, buses.sfx, rand(-0.6, 0.6), 0.9, 0.6));
+    noiseHit(t, { type: 'bandpass', f: 1800, Q: 0.7, dur: 0.8, attack: 0.15, gain: 0.025 * vk, rev: 0.6 });
+    [88, 91, 95, 98, 100].forEach((m, i) => bell(t + 0.25 + i * 0.09, mtof(m), 0.02 * vk, buses.sfx, rand(-0.6, 0.6), 0.9, 0.6));
   },
   talk(t, o) {
     const p = (o && o.pitch) || 1, fm = (o && o.formant) || 1, grit = (o && o.grit) || 0;

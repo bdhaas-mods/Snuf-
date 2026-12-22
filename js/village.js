@@ -682,7 +682,7 @@ const CAT_PTS = [[12.5, 3.5], [13.5, 14], [12, 20.5], [6.5, 21.5], [-2, 21.6], [
 const NPCS = [
   { name: 'Burgemeester Bolhoed', position: V(3.5, 0, 23.5), yaw: towards(3.5, 23.5, 0, 12), hoodie: 0x2f6a4a, scarf: 0xffc23a, hair: 0xd8283a,
     lines: ['Welkom in Zwammendorp, Snuf! Het grootste paddenstoelendorp van het hele Fluisterwoud.',
-      'Die reuzenvogel vloog met Pip richting de Reuzenboom, diep in het bos naar het zuiden.',
+      'Pip wacht op je bij de Reuzenboom, diep in het bos naar het zuiden. En kijk eens omhoog: onze reuzenvogels!',
       'Volg het pad langs het welkomstbord. En wees voorzichtig, hoor!'] },
   { name: 'Bakker Brosje', position: V(9.9, 0, 12.7), yaw: -Math.PI / 2 + 0.3, hoodie: 0xf2e6d0, scarf: 0xff8a3a, hair: 0xb8642a,
     lines: ['Verse bessenbroodjes! Nog warm uit de gloeisteen-oven.',
@@ -690,7 +690,7 @@ const NPCS = [
       'Met een salto rol je nare beestjes zo omver. Handig hè?'] },
   { name: 'Was-Wanda', position: V(-19.0, 0, 20.4), yaw: towards(-19, 20.4, -8, 14), hoodie: 0xff6ad5, scarf: 0x5fd8ff, hair: 0x7a4cff,
     lines: ['Ach, die wind! Mijn sokken waaien nog naar de Wolkenbrug.',
-      'Heb jij een sok met sterretjes gezien? Nee? Die heeft die reuzenvogel vast ook meegenomen.',
+      'Heb jij een sok met sterretjes gezien? Nee? Dan ligt hij vast in een vogelnest op De Vogelweide.',
       'Kijk gerust even binnen in de huisjes. Hier laat iedereen de deur open.'] },
   { name: 'Houthakker Hanno', position: V(23.0, 0, 24.0), yaw: towards(23, 24, 12, 18), hoodie: 0xb83a2a, scarf: 0x2f8a6a, hair: 0x8a5a2a,
     lines: ['Eén, twee, zagen maar! Van deze paddenstoel maken we een nieuwe tafel.',
@@ -698,12 +698,12 @@ const NPCS = [
       'Langs het pad staan kleine spiraalpoortjes. Loop erin, dan brengen ze je een heel eind verder!'] },
   { name: 'Kleine Fien', position: V(-6.0, 0, 8.6), yaw: Math.PI - 0.5, hoodie: 0x5fd8ff, scarf: 0xfff3a0, hair: 0xff4fb8, scale: 0.42,
     lines: ['Tikkertje! Jij bent hem! ...Hé, je doet niet eens mee.',
-      'Ik zag de grote vogel! Hij had wel honderd kleuren en vloog naar de Reuzenboom!',
+      'Heb je de grote vogels gezien? Ze hebben wel honderd kleuren! Achter in het dorp mag je ze voeren en aaien!',
       'Kun jij een salto? Spring, en spring dan nóg een keer in de lucht!'] },
   { name: 'Oude Morrel', position: V(-6.6, 0, 20.4), yaw: towards(-6.6, 20.4, 0, 12), hoodie: 0x4a3a7a, scarf: 0xc9a8ff, hair: 0xe6dcff,
     lines: ['Hm hm... Ik ben al driehonderd regenseizoenen oud, jongen.',
       'De kleine spiraalpoortjes zijn oud paddenstoelen-toverwerk. Stap erin en ze dragen je verder.',
-      'De Reuzenboom staat waar het bos het donkerst is. Daar nestelt de reuzenvogel. Daar vind je Pip.',
+      'De Reuzenboom staat waar het bos het donkerst is. Daar staat Pip op je te wachten.',
       'Kijk eens naar de reuzenbomen in de verte... daar wonen de boomhut-zwammen.'] },
 ];
 
@@ -1282,7 +1282,7 @@ export function buildVillage(scene, env, { createCharacter, kids = false } = {})
   // =========================================================================
   // Dorpsuitgang: twee stevige paddenstoel-poortpalen met een warm lantaarntje, vlaggetjes-slingers met
   // lampjes langs het hekje, en een gekasseid laantje met stoeprandjes dat bij de uitgang uiteenvalt in grind.
-  // (De grote bospoort-boog staat verderop in world.js, waar de reuzenvogel uit het filmpje er hoog overheen
+  // (De grote bospoort-boog staat verderop in world.js, waar de reuzenvogels er hoog overheen
   // vliegt; hier blijft alles < 3.1 m.) Botsvormen ≥ 8 m van het intro-punt.
   // =========================================================================
   {

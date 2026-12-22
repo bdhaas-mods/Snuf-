@@ -6,21 +6,21 @@
 //          -> { el, show(), hide(), refresh() }
 // export function raceCountdown(text|null)      // groot midden-in-beeld: '3','2','1','GO!'; null = weg
 // export function racePenalty(text)             // rode '+3 s' onder de klok
-// export function applyCourseTexts(course)      // HUD-chip, pauze/winst/scorebord-teksten, intro-knop
+// export function applyCourseTexts(course)      // HUD-chip, pauze/winst/scorebord-teksten
 export const COURSES = [
   {
     id: 'fluisterwoud', nr: 1, name: 'Het Fluisterwoud', tag: 'Zwammendorp → spiraalpoort',
     desc: 'Het grote avontuur: vanaf het dorp door het bos, over beekjes en springbloemen naar de spiraalpoort.',
-    village: true, intro: true, race: false, diff: 2, color: '#3ff0d0',
+    village: true, race: false, diff: 2, color: '#3ff0d0',
     board: 'bospoort → spiraalpoort',
-    win: { title: 'Level 1 gehaald!', text: 'De reuzenvogel vloog met Pip door de magische poort… Volgende halte: de Kristalgrotten!' },
+    win: { title: 'Level 1 gehaald!', text: 'Pip stond je al op te wachten bij de magische poort! Volgende halte: de Kristalgrotten!' },
     pause: 'Even op adem komen in het Fluisterwoud.',
     load: () => import('./world.js').then(m => m.buildLevel1),
   },
   {
     id: 'hemeltoren', nr: 2, name: 'De Hemeltoren', tag: 'Racebaan hoog boven de wolken',
     desc: 'Wenteltrap, kristalbalken, glijbaan, windzuilen en stuiterzwammen — 108 meter omhoog!',
-    village: false, intro: false, race: true, diff: 4, color: '#ff6ad5',
+    village: false, race: true, diff: 4, color: '#ff6ad5',
     board: 'start → Hemeltop',
     win: { title: '🏁 Hemeltoren gehaald!', text: 'Je stond op de Hemeltop, hoger dan de wolken! Kun je het nóg sneller?' },
     pause: 'Even pauze — de klok staat stil.',
@@ -186,5 +186,4 @@ export function applyCourseTexts(c) {
   set('#mapB', '🗺 Parcours kiezen');
   set('#winMapB', '🗺 Parcours kiezen');
   set('#overMapB', '🗺 Parcours kiezen');
-  const ib = q('#introB'); if (ib) ib.hidden = !c.intro;
 }

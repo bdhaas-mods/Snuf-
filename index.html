@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Snuf en de Reuzenvogel</title>
-<meta name="claude:search" content="Een 3D-avonturenspel voor de telefoon in een magische nachtelijke jungle: speel als Snuf, een poppetje met een hele grote neus en zwevende handschoenen, en volg de reuzenvogel die je vriend Pip heeft ontvoerd. Met titelscherm, schatkaart, intro-filmpje, springen en salto's, gekke monstertjes, levensbolletjes en praten met andere poppetjes. Lijkt op een 3D-platformer of kleine third-person MMO-wereld.">
+<meta name="claude:search" content="Een 3D-avonturenspel voor de telefoon in een magische nachtelijke jungle: speel als Snuf, een poppetje met een hele grote neus en zwevende handschoenen, zoek je vriend Pip en verzorg de reuzenvogels van het paddenstoelendorp. Met titelscherm, schatkaart, springen en salto's, gekke monstertjes, levensbolletjes en praten met andere poppetjes. Lijkt op een 3D-platformer of kleine third-person MMO-wereld.">
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0d1033"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
@@ -67,6 +67,7 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 #jumpB{right:calc(20px + env(safe-area-inset-right));bottom:calc(28px + env(safe-area-inset-bottom));width:98px;height:98px;background:var(--gold);font-size:17px}
 #talkB{right:calc(132px + env(safe-area-inset-right));bottom:calc(40px + env(safe-area-inset-bottom));width:76px;height:76px;background:var(--teal);animation:bob 1s infinite alternate}
 #sniffB{right:calc(132px + env(safe-area-inset-right));bottom:calc(40px + env(safe-area-inset-bottom));width:76px;height:76px;background:#fff;color:var(--ink);animation:bob .7s infinite alternate;box-shadow:0 6px 0 var(--ink),0 0 30px #fff}
+#voerB{right:calc(132px + env(safe-area-inset-right));bottom:calc(40px + env(safe-area-inset-bottom));width:76px;height:76px;background:#ffd84a;color:var(--ink);animation:bob .7s infinite alternate;box-shadow:0 6px 0 var(--ink),0 0 24px #ffb84a}
 #tripChip.down{background:#555a6a;animation:none;color:#dfe2ea;border-color:#8890a6}
 #ctl.scene{opacity:0;pointer-events:none}
 #tripChip{position:fixed;top:calc(52px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:11;pointer-events:none;font-weight:800;font-size:16px;padding:2px 14px;border-radius:999px;background:linear-gradient(90deg,#ff5ad8,#ffd84a,#5fffd0,#7a8cff,#ff5ad8);background-size:200% 100%;animation:tripBar 1.2s linear infinite;color:#1d1240;border:2px solid #fff}
@@ -81,7 +82,6 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 .lb{position:fixed;left:0;right:0;height:0;background:#000;z-index:25;transition:height .6s}
 #lbT{top:0}#lbB{bottom:0}
 .lb.on{height:9vh}
-#skip{position:fixed;top:calc(12px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));z-index:40;background:#ffffffdd;border:3px solid var(--ink);border-radius:999px;min-height:44px;padding:0 16px}
 /* labels */
 #tags{position:fixed;inset:0;pointer-events:none;z-index:8}
 .tag{position:fixed;left:0;top:0;transform:translate(-50%,-100%);will-change:transform;font-weight:800;font-size:14px;color:#fff;text-shadow:0 2px 4px #000,0 0 2px #000;white-space:nowrap;text-align:center}
@@ -105,7 +105,7 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 </style>
 <div id="hud" hidden><span class="chip" id="hearts"></span><span class="chip" id="orbs">✦ 0</span><span class="chip" id="lvl">Het Fluisterwoud</span><div id="prog" aria-label="Voortgang"><span class="tr"></span><span class="fl"></span><span class="me"></span><span class="gl">★</span></div><button class="btn" id="bagB" aria-label="Rugzak">🎒<b id="bagN" hidden>0</b></button><button class="btn" id="pauseB" aria-label="Pauze">❚❚<span class="lbl"> Pauze</span></button></div>
 <div id="tags"></div>
-<div id="ctl" hidden><div id="stick"><div id="knob"></div></div><button class="pad" id="talkB" hidden>PRAAT</button><button class="pad" id="sniffB" hidden>SNUF<br>SNUIF!</button><button class="pad" id="takeB" hidden>MEE-<br>NEMEN</button><button class="pad" id="boardB" hidden>SCORE-<br>BORD</button><button class="pad" id="jumpB" aria-label="Springen">SPRING</button></div>
+<div id="ctl" hidden><div id="stick"><div id="knob"></div></div><button class="pad" id="talkB" hidden>PRAAT</button><button class="pad" id="sniffB" hidden>SNUF<br>SNUIF!</button><button class="pad" id="takeB" hidden>MEE-<br>NEMEN</button><button class="pad" id="voerB" hidden>VOE-<br>REN</button><button class="pad" id="aaiB" hidden>AAI-<br>EN</button><button class="pad" id="boardB" hidden>SCORE-<br>BORD</button><button class="pad" id="jumpB" aria-label="Springen">SPRING</button></div>
 <div id="hint"></div>
 <div id="tripChip" hidden></div>
 <div id="hurt"></div>
@@ -113,7 +113,6 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 <div id="toast"></div>
 <div class="lb" id="lbT"></div><div class="lb" id="lbB"></div>
 <div id="say" hidden><b id="sayN"></b><p id="sayT"></p><small id="sayM"></small></div>
-<button id="skip" hidden>Overslaan ⏭</button>
 <style>
 /* Liggend spelen: rechtop → vraag om te draaien */
 #rot{position:fixed;inset:0;z-index:60;display:none;place-items:center;align-content:center;gap:18px;text-align:center;padding:24px;background:radial-gradient(circle at 50% 40%,#3a2490,#0d1033 75%)}
@@ -131,6 +130,7 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
   #jumpB{width:84px;height:84px;bottom:calc(18px + env(safe-area-inset-bottom))}
   #talkB{width:66px;height:66px;right:calc(114px + env(safe-area-inset-right));bottom:calc(24px + env(safe-area-inset-bottom))}
   #sniffB{width:66px;height:66px;right:calc(114px + env(safe-area-inset-right));bottom:calc(24px + env(safe-area-inset-bottom))}
+  #voerB{width:66px;height:66px;right:calc(114px + env(safe-area-inset-right));bottom:calc(24px + env(safe-area-inset-bottom))}
   #say{width:min(520px,calc(100% - 300px));min-width:280px;bottom:calc(10px + env(safe-area-inset-bottom));padding:8px 14px 8px}
   #say p{font-size:16px}
   #hint{bottom:auto;top:calc(52px + env(safe-area-inset-top));font-size:15px}
@@ -150,6 +150,7 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
   #jumpB{width:70px;height:70px;font-size:13px;bottom:calc(10px + env(safe-area-inset-bottom))}
   #talkB{width:56px;height:56px;font-size:12px;right:calc(94px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom))}
   #sniffB{width:56px;height:56px;font-size:12px;right:calc(94px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom))}
+  #voerB{width:56px;height:56px;font-size:12px;right:calc(94px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom))}
   #tripChip{top:calc(40px + env(safe-area-inset-top));font-size:13px}
   #stick{transform:scale(.8)}
   #say{padding:5px 12px 5px;border-width:3px}#say b{font-size:13px;margin-top:-18px}#say p{font-size:14px;line-height:1.25}#say small{font-size:11px}
@@ -211,7 +212,7 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 #bagB b{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;border-radius:10px;background:var(--pink);color:#fff;font-size:12px;line-height:20px;border:2px solid var(--ink)}
 #bagB.pop{animation:bagPop .5s}
 @keyframes bagPop{40%{transform:scale(1.35) rotate(-8deg)}}
-#takeB{right:calc(218px + env(safe-area-inset-right));bottom:calc(40px + env(safe-area-inset-bottom));width:66px;height:66px;background:#ffd6f4;font-size:13px}
+#takeB{right:calc(218px + env(safe-area-inset-right));bottom:calc(40px + env(safe-area-inset-bottom));width:66px;height:66px;background:#ffd6f4;font-size:13px}#aaiB{right:calc(218px + env(safe-area-inset-right));bottom:calc(40px + env(safe-area-inset-bottom));width:66px;height:66px;background:#ff9ad8;font-size:13px}
 #bag .card{max-width:480px}
 /* lange lijst (volle rugzak): de sluitknop blijft onderaan in beeld plakken, je hoeft er niet helemaal naartoe te scrollen */
 #bag #bagClose{position:sticky;bottom:0;z-index:2;box-shadow:0 5px 0 var(--ink),0 -10px 14px #1a1248}
@@ -229,8 +230,8 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 @media (max-height:500px){#pause .card{display:grid;grid-template-columns:1fr 1fr;column-gap:10px;max-width:560px}#pause .card h2,#pause .card p,#pause #resumeB{grid-column:1/-1}#pause .card .big{margin:5px 0}}
 #ageQ .card h2{font-size:30px}
 #ageB{position:fixed;left:calc(12px + env(safe-area-inset-left));bottom:calc(10px + env(safe-area-inset-bottom));z-index:31;background:#ffffffcc;border:2px solid var(--ink);border-radius:999px;min-height:36px;padding:0 12px;font-size:13px}
-@media (max-height:500px){#takeB{width:58px;height:58px;right:calc(190px + env(safe-area-inset-right));bottom:calc(28px + env(safe-area-inset-bottom));font-size:12px}#bagB{font-size:17px}}
-@media (max-height:340px){#takeB{width:50px;height:50px;font-size:10px;right:calc(158px + env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom))}#bagB{min-height:40px!important;font-size:15px!important}}
+@media (max-height:500px){#takeB{width:58px;height:58px;right:calc(190px + env(safe-area-inset-right));bottom:calc(28px + env(safe-area-inset-bottom));font-size:12px}#aaiB{width:58px;height:58px;right:calc(190px + env(safe-area-inset-right));bottom:calc(28px + env(safe-area-inset-bottom));font-size:12px}#bagB{font-size:17px}}
+@media (max-height:340px){#takeB{width:50px;height:50px;font-size:10px;right:calc(158px + env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom))}#aaiB{width:50px;height:50px;font-size:10px;right:calc(158px + env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom))}#bagB{min-height:40px!important;font-size:15px!important}}
 </style>
 <div class="screen" id="bag" hidden><div class="card"><h2>Rugzak 🎒</h2><p id="bagEmpty">Nog leeg. Neem iets mee onderweg!</p><div id="bagList"></div><button class="big" id="bagClose">Dicht</button></div></div>
 <div class="screen" id="ageQ" hidden><div class="card"><h2>Ben je 18 jaar of ouder?</h2><p>Er zijn twee versies van Snuf: een voor volwassenen en een kinderversie vol toversnoep.</p><button class="big" id="ageYes">Ja, ik ben 18+</button><button class="big alt" id="ageNo">Nee</button></div></div>
@@ -263,8 +264,8 @@ body.running #tripChip{top:calc(90px + env(safe-area-inset-top))}
 <div id="confetti" hidden></div>
 <div class="screen" id="nameP" hidden><div class="card"><h2>Hoe heet je?</h2><p>Voor het scorebord in het dorp. Ren van de bospoort naar de spiraalpoort zo snel als je kunt!</p><input id="nameIn" maxlength="16" placeholder="Jouw naam" autocomplete="nickname"><button class="big" id="nameOk">Opslaan</button><button class="big alt" id="nameLater">Later</button></div></div>
 <div class="screen" id="boardP" hidden><div class="card"><h2>🏆 Scorebord</h2><p>Snelste tijd van de bospoort naar de spiraalpoort. 🌀 = met portalen, 🧒 = kinderversie.</p><div id="boardList"></div><p id="boardMine"></p><button class="big alt" id="boardName">Naam wijzigen</button><button class="big" id="boardClose">Dicht</button></div></div>
-<div class="screen" id="pause" hidden><div class="card"><h2>Pauze</h2><p>Even op adem komen in het Fluisterwoud.</p><button class="big" id="resumeB">Verder spelen</button><button class="big alt" id="pauseBoardB">🏆 Scorebord</button><button class="big alt" id="noseB">👃 Neus weer klein</button><button class="big alt" id="soundB">Geluid: aan</button><button class="big alt" id="fsPauseB">Volledig scherm</button><button class="big alt" id="mapB">Naar de kaart</button><button class="big alt" id="introB">🎬 Intro opnieuw bekijken</button><button class="big alt" id="agePauseB">Leeftijd wijzigen</button></div></div>
-<div class="screen" id="over" hidden><div class="card"><h2>Oei, Snuf!</h2><p>Je levens zijn op. De monstertjes lachen je uit… maar Pip rekent op je!</p><button class="big" id="retryB">Opnieuw vanaf checkpoint</button><button class="big alt" id="overMapB">Naar de kaart</button></div></div>
+<div class="screen" id="pause" hidden><div class="card"><h2>Pauze</h2><p>Even op adem komen in het Fluisterwoud.</p><button class="big" id="resumeB">Verder spelen</button><button class="big alt" id="pauseBoardB">🏆 Scorebord</button><button class="big alt" id="noseB">👃 Neus weer klein</button><button class="big alt" id="soundB">Geluid: aan</button><button class="big alt" id="fsPauseB">Volledig scherm</button><button class="big alt" id="mapB">Naar de kaart</button><button class="big alt" id="agePauseB">Leeftijd wijzigen</button></div></div>
+<div class="screen" id="over" hidden><div class="card"><h2>Oei, Snuf!</h2><p>Je levens zijn op. De monstertjes lachen je uit… maar Pip wacht op je!</p><button class="big" id="retryB">Opnieuw vanaf checkpoint</button><button class="big alt" id="overMapB">Naar de kaart</button></div></div>
 <div class="screen" id="win" hidden><div class="card"><h2>Level 1 gehaald!</h2><p id="winT">Je hebt de Reuzenboom bereikt.</p><div class="stats"><div><b id="wsTime">0</b><span>tijd</span></div><div><b id="wsOrbs">0</b><span>bolletjes</span></div><div><b id="wsKo">0</b><span>monsters</span></div></div><div id="winRun" hidden><p id="winRunT" class="runBig"></p><p id="winPB"></p><input id="winName" maxlength="16" placeholder="Jouw naam" autocomplete="nickname"><button class="big" id="winSend">Zet je tijd op het scorebord</button></div><button class="big alt" id="winMapB">Naar de kaart</button></div></div>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
@@ -299,7 +300,7 @@ body.running #tripChip{top:calc(90px + env(safe-area-inset-top))}
 })();
 </script>
 <script type="module" src="js/main.js" onerror="snufFail('Een onderdeel van het spel kon niet geladen worden. Controleer je internet.')"></script>
-<div id="appver" style="position:fixed;left:8px;bottom:4px;font-size:11px;opacity:.55;color:#fff;pointer-events:none;z-index:70">versie 40</div>
+<div id="appver" style="position:fixed;left:8px;bottom:4px;font-size:11px;opacity:.55;color:#fff;pointer-events:none;z-index:70">versie 41</div>
 <script>if("serviceWorker" in navigator){let r=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!r){r=true;location.reload();}});addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(g=>g.update()).catch(()=>{}));}</script>
 </body>
 </html>

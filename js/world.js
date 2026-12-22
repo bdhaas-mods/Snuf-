@@ -62,7 +62,7 @@ function villageF(z) { return sstep(VZ, VB, z); }   // 0 in het dorp … 1 vanaf
 function hash01(x, z) { const h = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return h - Math.floor(h); }
 /** begroeiing wordt vanaf de dorpspoort (dun) over ~12 m het bos in (vol) dichter — vaste, positie-gebonden keuze */
 // Bospoort: boog van twee reuzenpaddenstoelen waar het echte bos begint (ver genoeg van het intro-punt dat
-// de reuzenvogel uit het filmpje er ruim overheen vliegt). Stelen ±5.9 m naast de padlijn.
+// de reuzenvogels er ruim overheen vliegen). Stelen ±5.9 m naast de padlijn.
 const FGATE = (() => {
   const z = -15.2, x = pathX(z), yaw = Math.atan2(pathX(z + 0.5) - pathX(z - 0.5), 1);
   const ax = Math.cos(yaw), az = -Math.sin(yaw);
@@ -306,7 +306,7 @@ export function buildLevel1(scene, env, lvOpts = {}) {   // lvOpts.debugStatic: 
   };
   const npcs = [
     mkNpc(5, -9, 'Opa Mos', 0x8a5a3a, 0x7a4cff, 0xdddddd, [
-      'Ach jongen toch! Die reuzenvogel vloog met Pip richting de Reuzenboom, helemaal aan het eind van het Fluisterwoud.',
+      'Dag jongen! Pip is alvast vooruit gegaan naar de Reuzenboom, helemaal aan het eind van het Fluisterwoud. Pip wacht daar op je.',
       'Tik twee keer op springen, dan maak je een salto. Monstertjes worden daar heel duizelig van!',
       'Volg gewoon het gloeiende paadje. Het liegt nooit. Nou ja... bijna nooit.',
     ]),
@@ -323,7 +323,7 @@ export function buildLevel1(scene, env, lvOpts = {}) {   // lvOpts.debugStatic: 
     mkNpc(-5.5, -103.5, 'Fien Zwam', 0x3a5fd6, 0xff6ad5, 0xff9a3a, [
       'Hé Snuf! Met die rode stippenhoed lijk je wel familie van deze reuzenpaddenstoelen. Zeg maar dag tegen je neefjes!',
       'Daarboven is een richel. Spring van hoed naar hoed. Is er een net te hoog? Tik in de lucht nóg een keer voor een salto!',
-      'Die vogel had veren in álle kleuren van de regenboog. Er liggen er nog een paar op het pad!',
+      'Onze reuzenvogels hebben veren in álle kleuren van de regenboog. Er liggen er een paar op het pad!',
     ]),
     mkNpc(5.5, -133.5, 'Kobus Krul', 0x9a2a8a, 0x5fd8ff, 0xc8ff7a, [
       'Over de kloof drijven reuzenbladeren. Wacht tot er een dichtbij is en spring dan!',
@@ -341,8 +341,8 @@ export function buildLevel1(scene, env, lvOpts = {}) {   // lvOpts.debugStatic: 
       'Ik zou met je meegaan, maar ik ben bang in het donker. En daar is het héél donker.',
     ]),
     mkNpc(-6.5, -241, 'Tante Toet', 0x5a2fd6, 0xffb03a, 0xb0b0c8, [
-      'De reuzenvogel vloog dwars door de grote spiraalpoort, met Pip in zijn klauwen!',
-      'Kijk, daarboven in de Reuzenboom zit zijn nest. Loop door de poort, paddenstoeltje. Wees dapper!',
+      'Daar staat Pip al te zwaaien, bij de grote spiraalpoort!',
+      'Kijk, daarboven in de Reuzenboom zit een oud vogelnest. Loop door de poort, paddenstoeltje. Wees dapper!',
       'En onthoud: monsters houden niet van springers. Bovenop springen werkt het best!',
     ]),
   ];
@@ -1279,8 +1279,8 @@ export function buildLevel1(scene, env, lvOpts = {}) {   // lvOpts.debugStatic: 
     instanced(stoneGeo, MAT.vcflat, edge, 'randstenen');
     // --- BOSPOORT: twee scheve reuzenpaddenstoelen die samen een boog over het pad vormen, dwarsbalk met
     //     hangend bord ("Fluisterwoud ▸" naar het dorp, "Zwammendorp" naar het bos), lantaarntjes (warm aan de
-    //     dorpskant, koel aan de boskant) en vlaggetjes-slingers met lampjes. Alles blijft onder ~7 m: de reuzenvogel
-    //     uit het intro-filmpje vliegt er ruim overheen. Bord en balk hangen boven 4.1 m (Snuf komt met een salto
+    //     dorpskant, koel aan de boskant) en vlaggetjes-slingers met lampjes. Alles blijft onder ~7 m: de reuzenvogels
+    //     vliegen er ruim overheen. Bord en balk hangen boven 4.1 m (Snuf komt met een salto
     //     tot ~4.0 m). Botsvormen: alleen de stelen; doorgang tussen de stelen ≈ 10.5 m.
     {
       const GM = new THREE.Matrix4().compose(new THREE.Vector3(FGATE.x, 0, FGATE.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, FGATE.yaw, 0)), new THREE.Vector3(1, 1, 1));

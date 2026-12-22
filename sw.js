@@ -1,7 +1,7 @@
 // Snuf-app: haalt eerst de nieuwste versie op (updates komen vanzelf binnen),
 // en valt terug op de bewaarde bestanden als er geen internet is.
-const CACHE = 'snuf-v40';
-const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./js/audio.js", "./js/bird_model.js", "./js/character.js", "./js/course_sky.js", "./js/courses.js", "./js/creatures.js", "./js/cutscene.js", "./js/env.js", "./js/legend.js", "./js/lod.js", "./js/main.js", "./js/menu.js", "./js/model.js", "./js/model_lod.js", "./js/monsters.js", "./js/music.js", "./js/scores.js", "./js/treehouse.js", "./js/treehouse_vip.js", "./js/village.js", "./js/world.js", "./audio/stream.mp3", "./audio/waterfall.mp3"];
+const CACHE = 'snuf-v41';
+const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./js/audio.js", "./js/birds.js", "./js/birds_model.js", "./js/character.js", "./js/course_sky.js", "./js/courses.js", "./js/creatures.js", "./js/env.js", "./js/legend.js", "./js/lod.js", "./js/main.js", "./js/menu.js", "./js/model.js", "./js/model_lod.js", "./js/monsters.js", "./js/music.js", "./js/scores.js", "./js/treehouse.js", "./js/treehouse_vip.js", "./js/village.js", "./js/world.js", "./audio/stream.mp3", "./audio/waterfall.mp3"];
 // three.js (CDN) + lettertype: best-effort mee bewaren, zodat ook de eerste offline start werkt
 const CDN = ["https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js", "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/BufferGeometryUtils.js", "https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap"];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES).then(() => Promise.all(CDN.map(u => c.add(u).catch(() => {}))))).then(() => self.skipWaiting())));

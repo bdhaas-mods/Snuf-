@@ -3,11 +3,10 @@ import * as THREE from 'three';
 import { audio } from './audio.js';
 import { music } from './music.js';
 import * as env from './env.js';
-import { loadCharacterBase, createCharacter, setCharacterLodScale } from './character.js';
+import { loadCharacterBase, createCharacter, makeProp, setCharacterLodScale } from './character.js';
 import { setCreatureDetail, setCreatureLodScale } from './creatures.js';
 import { buildLevel1 } from './world.js';
 import { createMonster } from './monsters.js';
-import { playIntro } from './cutscene.js';
 import { createMenuScene, createMapCard, createTitle } from './menu.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as scores from './scores.js';
@@ -117,7 +116,7 @@ const TXT = {
     basTakeOnly: 'Maar eentje voor onderweg… dat kan altijd. Eeyyy… moet je?',
     basAgain: ['Eeyyy, daar is ie weer! De man met de neus!', 'Eeyyy… moet je?'],
     basFirst: ['Eeeyyy… Snuf, toch? Kom erbij man, alles is chill hier.', 'Wij zitten hier gewoon… beetje te genieten. Van de plantjes. Zelf gekweekt, biologisch en alles.',
-      'Weet je wat het is met die reuzenvogel… die vliegt ook gewoon, weet je. Vrij. Diep man.', 'Eeyyy… moet je?'],
+      'Weet je wat het is met die reuzenvogels… die vliegen gewoon, weet je. Vrij. Diep man.', 'Eeyyy… moet je?'],
     basNo: 'Ook goed, man. Respect. Geen stress… blijft er meer over voor ons. Heheh.', basHere: 'Hier mattie. Rustig aan he… is van de goeie.',
     basTake: 'Hier, eentje voor onderweg. Rustig aan he, mattie… niet alles in één keer.',
     qTitle: 'Blowende Bas', qText: '“Eeyyy… moet je?”', qYes: 'Ja, flinke hijs!', qTake: 'Eentje voor onderweg', qNo: 'Nee, laat maar',
@@ -146,7 +145,7 @@ const TXT = {
     afterSays: ['Ugh… alles is zo grijs.', 'Mijn neus doet pijn… en hij is nóg groter ook.', 'Waarom deed ik dat nou…', 'Nooit meer. Echt. Tot de volgende keer.', 'Mijn hoofd voelt als een natte sok.',
       'Wie heeft mijn energie gestolen?', 'Ik ben moe van het moe zijn.', 'Mijn laarzen zijn van lood, mattie.', 'Zelfs de vuurvliegjes zijn te fel.', 'Ik wil gewoon even onder een blad liggen.',
       'Mijn neus heeft hoofdpijn. Kan dat?', 'Waarom is de maan zo hard? Zet die maan zachter!', 'Het voelt alsof er iemand op mijn hoofd zit.', 'Wakker worden. Nee. Toch niet.', 'Ugh, mijn mond smaakt naar oude paddenstoelensoep.',
-      'Ik ga nooit meer naar Pim. Misschien. Morgen.', 'Ik voel me als een leeggelopen luchtbedje.', 'Alles kraakt. Ik kraak. De wereld kraakt.', 'Pip, als je dit hoort… ik kom eraan. Langzaam.', 'Te veel van alles is… gewoon te veel.',
+      'Ik ga nooit meer naar Pim. Misschien. Morgen.', 'Ik voel me als een leeggelopen luchtbedje.', 'Alles kraakt. Ik kraak. De wereld kraakt.', 'Pip, wacht nog even… ik kom eraan. Langzaam.', 'Te veel van alles is… gewoon te veel.',
       'Wie heeft het licht zo hard gezet?'],
     comboSubs: ['…tel tot tien, Snuf. Eén… zeven… banaan.', '…rustig ademen. In. Uit. In. Ehh, hoe ging dat ook alweer?', '…niet naar de gezichten kijken. Niet kijken. Ze kijken terug.',
       '…ben ik nou snel of is de wereld traag?', '…ik moet echt iets eten. Of slapen. Of allebei.', '…mijn neus is groter dan mijn plannen.'],
@@ -179,7 +178,7 @@ const TXT = {
     basBusy: ['Wacht even, je hebt net al iets lekkers op.', 'Kom zo maar terug!'],
     basTakeOnly: 'Maar eentje voor onderweg mag wel! Wil je er een?',
     basAgain: ['Hé Snuf, daar ben je weer!', 'Wil je een reuzen-marshmallow?'],
-    basFirst: ['Hoi Snuf! Kom lekker bij het vuur zitten.', 'Wij roosteren marshmallows. Goudbruin is het lekkerst!', 'Weet je… die reuzenvogel houdt vast ook van marshmallows.', 'Wil je een reuzen-marshmallow?'],
+    basFirst: ['Hoi Snuf! Kom lekker bij het vuur zitten.', 'Wij roosteren marshmallows. Goudbruin is het lekkerst!', 'Weet je… de reuzenvogels houden vast ook van marshmallows.', 'Wil je een reuzen-marshmallow?'],
     basNo: 'Oké! Dan eet ik hem zelf op. Hihi.', basHere: 'Hier, een reuzen-marshmallow! Pas op, nog warm!',
     basTake: 'Hier, voor onderweg! Lekker bewaren in je rugzak.',
     qTitle: 'Marshmallow-Max', qText: '“Wil je een reuzen-marshmallow?”', qYes: 'Ja, lekker!', qTake: 'Eentje voor onderweg', qNo: 'Nee, dank je',
@@ -322,7 +321,6 @@ $('noseB').onclick = () => {
   try { game?.player?.ch.setNose?.(1, 1, 1, 0); } catch {}
   $('noseB').textContent = '👃 Neus is weer normaal!'; setTimeout(() => { $('noseB').textContent = '👃 Neus weer klein'; }, 1800);
 };
-$('introB').onclick = () => { audio.sfx('click'); $('pause').hidden = true; replayIntro = true; startLevel(); };
 $('agePauseB').onclick = () => { audio.sfx('click'); $('ageQ').hidden = false; };
 function fallbackMenu() {
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1a1248);
@@ -463,7 +461,7 @@ function makeNpc(scene, data) {
 }
 
 // ----- Start van het level -----
-let starting = false, replayIntro = false;
+let starting = false;
 async function startLevel(id) {
   if (starting) return;          // dubbel tikken op "Speel" start niet twee keer
   starting = true;
@@ -471,7 +469,7 @@ async function startLevel(id) {
   try { await startLevelInner(); } finally { starting = false; }
 }
 async function startLevelInner() {
-  state = 'intro'; music.stop({ fade: 1.5 }); $('fsB').hidden = true; $('ageB').hidden = true; $('ageQ').hidden = true;
+  state = 'laden'; music.stop({ fade: 1.5 }); $('fsB').hidden = true; $('ageB').hidden = true; $('ageQ').hidden = true;
   $('sniffB').innerHTML = TX().sniffBtn; $('takeB').innerHTML = TX().takeBtn; $('shopH').textContent = TX().dealer; updateBagBtn();
   try { title?.hide(); mapCard?.hide(); } catch {}
   const lvlT0 = performance.now(); $('load').classList.remove('out');
@@ -480,11 +478,13 @@ async function startLevelInner() {
   // dorp-module is optioneel: ontbreekt hij of gaat er iets mis, dan speelt het level gewoon zonder dorp
   const villageMod = course.village ? await import('./village.js').catch(e => { console.warn('village.js niet geladen', e); return null; }) : null;
   const thMod = villageMod ? await import('./treehouse.js').then(async m => { await m.ready; return m; }).catch(e => { console.warn('treehouse.js niet geladen', e); return null; }) : null;   // Feeënboomhuis
+  const birdMod = villageMod ? await import('./birds.js').then(async m => { await m.loadBirds(); return m; }).catch(e => { console.warn('birds.js niet geladen', e); return null; }) : null;   // reuzenvogels + Vogelweide
   const buildFn = course.id === 'fluisterwoud' ? null : await course.load().catch(e => { console.error('parcours niet geladen', e); return null; });
   disposeGame();
   const g = buildGameScene(villageMod, buildFn);
   g.course = course;
   game = g;
+  if (g.village && birdMod?.buildBirds) safe(() => mountBirds(g, birdMod));
   if (g.village && thMod?.buildTreehouse) safe(() => mountTreehouse(g, thMod));
   progress(0.7, 'Wezentjes wakker maken…');
   await new Promise(r => setTimeout(r, 30));
@@ -506,24 +506,7 @@ async function startLevelInner() {
   await new Promise(r => setTimeout(r, 300));
   await fadeLoad();
 
-  // ---- Intro-filmpje: alleen de allereerste keer (of als je 'Intro opnieuw bekijken' kiest) ----
-  const showIntro = !!course.intro && (!store.get('introSeen', false) || replayIntro); replayIntro = false;
-  if (showIntro) {
-  const introT0 = performance.now(); if (TESTMODE) console.log('intro start');
-  audio.setScene('intro');
-  g.player.ch.root.visible = false;
-  let skipped = false;
-  $('skip').hidden = false; $('skip').onclick = () => { skipped = true; audio.sfx('click'); };
-  try {
-    await playIntro({
-      scene: g.scene, camera: g.camera, level: L, createCharacter, sfx: (n, o) => audio.sfx(n, o),
-      say: (n, t, ms) => (skipped ? Promise.resolve() : say(n, t, ms)), letterbox, isSkipped: () => skipped, sparkles: g.sparkles,
-    });
-  } catch (e) { console.error('intro', e); }
-  if (TESTMODE) console.log('intro einde na', Math.round(performance.now() - introT0), 'ms');
-  $('skip').hidden = true; $('skip').onclick = null; hideSay(); letterbox(false);   // onclick-closure hield anders het hele level vast
-  store.set('introSeen', true);
-  } else fadeFlash('#05031a', 900);
+  fadeFlash('#05031a', 900);
   if (game !== g) return;
 
   // ---- Spelen ----
@@ -533,6 +516,7 @@ async function startLevelInner() {
   safe(() => setupBlowhoek(g));
   safe(() => setupBar(g));
   if (g.th) safe(() => g.th.setup(treehouseApi(g)));
+  if (g.birds) safe(() => g.birds.setup({ g, cam, sfx: (n, o) => audio.sfx(n, o) }));
   safe(() => setupRun(g));
   if (g.village) safe(() => setupBoard(g));
   // monsters.js laat zelf alleen het hoofdmesh schaduw werpen; wij cullen ze wel strenger (40 m i.p.v. 72 m)
@@ -592,6 +576,7 @@ function disposeGame() {
   try { g.village?.root?.traverse(o => { if (o.isPoints) collect(o); }); } catch {}
   try { g.village?.dispose?.(); } catch {}
   try { g.th?.dispose?.(); } catch {}
+  try { g.birds?.dispose?.(); } catch {} $('voerB').hidden = $('aaiB').hidden = true;
   g.scene.traverse(collect);
   for (const m of mats) {
     for (const k in m) { const v = m[k]; if (v && v.isTexture) texs.add(v); }
@@ -983,7 +968,7 @@ function ceiling(L, p) {
 const hookApi = { sfx: (n, o) => audio.sfx(n, o), get sparkles() { return game?.sparkles; } };
 function updatePlayer(dt) {
   const g = game, p = g.player, L = g.level;
-  const talking = (g.sniff && g.sniff.anim >= 0) || (g.blow && g.blow.anim >= 0) || (g.self && g.self.anim >= 0) || !!p.talkingTo || !!g.lgBusy || !!g.th?.busy;
+  const talking = (g.sniff && g.sniff.anim >= 0) || (g.blow && g.blow.anim >= 0) || (g.self && g.self.anim >= 0) || !!p.talkingTo || !!g.lgBusy || !!g.th?.busy || !!g.birds?.busy;
   // invoer → wereldrichting t.o.v. camera
   let ix = input.x + ((keys.KeyD || keys.ArrowRight) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft) ? 1 : 0);
   let iz = input.z + ((keys.KeyS || keys.ArrowDown) ? 1 : 0) - ((keys.KeyW || keys.ArrowUp) ? 1 : 0);
@@ -1084,7 +1069,7 @@ function updatePlayer(dt) {
   p.ch.root.position.copy(p.pos);
   p.ch.root.rotation.y = p.yaw;
   p.ch.root.visible = p.inv > 0 ? Math.sin(performance.now() / 50) > -0.4 : true;
-  const scn = g.sniff && g.sniff.anim >= 0 ? g.sniff : g.blow && g.blow.anim >= 0 ? g.blow : g.self && g.self.anim >= 0 ? g.self : (g.th?.scn || null);
+  const scn = g.sniff && g.sniff.anim >= 0 ? g.sniff : g.blow && g.blow.anim >= 0 ? g.blow : g.self && g.self.anim >= 0 ? g.self : (g.th?.scn || g.birds?.scn || null);
   if (scn && scn.rootPos) { p.ch.root.position.copy(scn.rootPos); p.ch.root.rotation.y = scn.curYaw; }   // scène: wortel van vorig frame (wereld-doelen voor de wanten)
   p.ch.update(dt, { speed: scn ? scn.walk : hs, grounded: scn ? true : p.grounded || !!g.lgCeil, vy: p.vel.y, flip: p.flip, talking: talking && p.talkingTo?.snufSpeaks, hurt: p.hurt, wave: false, carried: false, celebrate: state === 'win', pose: scn ? scn.pose : null, noseLean: (noseBase - 1) / 2 });
 }
@@ -1199,7 +1184,7 @@ function updatePickups(dt, t) {
     if (d < nd) { nd = d; near = n; }
   }
   const tb = $('talkB');
-  const inScene = (g.blow && g.blow.anim >= 0) || (g.self && g.self.anim >= 0) || !!g.th?.busy;
+  const inScene = (g.blow && g.blow.anim >= 0) || (g.self && g.self.anim >= 0) || !!g.th?.busy || !!g.birds?.busy;
   tb.hidden = !near || !!p.talkingTo || sniffNear(g) || inScene;
   if (inScene) input.talk = false;   // tijdens de hijs-scène niet gaan kletsen
   // veiligheidsnet: gesprek stopt als Snuf (bijv. door een portaal of val) ver weg is
@@ -3702,6 +3687,24 @@ function setupBar(g) {
   g.bar = { n, center: sp.center.clone(), jukebox: sp.jukebox.clone(), fairy: null, arrows: [], wodkaOn: false, musOn: false, musGain: 1 };
 }
 // ---------- Feeënboomhuis (js/treehouse.js): eigen grond/colliders/camera-ruimtes erbij, wezens praten via makeNpc-achtige records ----------
+// ---------- Reuzenvogels + De Vogelweide (js/birds.js) ----------
+function mountBirds(g, mod) {
+  const L = g.level, b = mod.buildBirds(g.scene, env, { createCharacter, makeProp, kids: KIDS(), level: L });
+  L.colliders.push(...b.colliders); L.npcs = (L.npcs || []).concat(b.npc); g.birds = b;
+  // Pip staat bij de finish te wachten
+  const q = L.goal?.position; if (q) L.npcs.push({ name: 'Pip', position: new THREE.Vector3(q.x + 2.6, L.groundHeight(q.x + 2.6, q.z + 2.4) ?? q.y, q.z + 2.4), yaw: 0, hoodie: 0xf08a1c, scarf: 0x2f7fd6, hair: 0x6a3a1a, lines: ['Snuf! Daar ben je eindelijk! Kom, door de poort!'] });
+}
+const birdCtx = { pos: null, cam: null, lodK: 1, q: 0, shadows: false, hidden: false, canAct: false };
+function updateBirds(g, dt, t) {
+  const c = birdCtx, p = g.player, a = g.th?.area;
+  c.pos = p.pos; c.cam = g.camera; c.lodK = perfLodK; c.q = qLevel; c.shadows = renderer.shadowMap.enabled;
+  c.hidden = !!a && a !== 'hall' && a !== 'porch' && a !== 'balcony';
+  c.canAct = state === 'play' && p.alive && p.grounded && !p.talkingTo && $('talkB').hidden && $('sniffB').hidden && !g.lgBusy && !(g.self?.anim >= 0) && !(g.blow?.anim >= 0) && !g.th?.busy;
+  g.birds.update(dt, t, c); birdCtx.pos = birdCtx.cam = null;
+  const hide = !g.birds.near || state !== 'play' || g.birds.busy; if ($('voerB').hidden !== hide) $('voerB').hidden = $('aaiB').hidden = hide;
+}
+$('voerB').addEventListener('pointerdown', e => { e.preventDefault(); game?.birds?.start('voer'); });
+$('aaiB').addEventListener('pointerdown', e => { e.preventDefault(); game?.birds?.start('aai'); });
 function mountTreehouse(g, mod) {
   const L = g.level, th = mod.buildTreehouse(g.scene, env, { createCharacter, kids: KIDS() });
   const gh = L.groundHeight;
@@ -3951,7 +3954,7 @@ function win() {
   state = 'win'; audio.sfx('win'); endTalk(); hideSay(); clearHint(); endAllPointers(); $('talkB').hidden = true;
   const s = game.stats, m = Math.floor(s.t / 60), sec = Math.floor(s.t % 60);
   $('wsTime').textContent = m + ':' + String(sec).padStart(2, '0'); $('wsOrbs').textContent = s.orbs + '/' + game.orbs.length; $('wsKo').textContent = s.ko;
-  $('winT').textContent = course.win?.text || game.level.winText || 'De reuzenvogel vloog met Pip door de magische poort… Volgende halte: de Kristalgrotten!';
+  $('winT').textContent = course.win?.text || game.level.winText || 'Pip stond je al op te wachten bij de magische poort! Volgende halte: de Kristalgrotten!';
   game.sparkles?.burst?.(tmpV.copy(game.player.pos).setY(game.player.pos.y + 1), 80, [0xffd84a, 0xff6ad5, 0x5fd8ff, 0xffffff]);
   if (!game.level.race) { const best = store.get('best1', 0); if (!best || s.t < best) store.set('best1', s.t); store.set('done1', true); }
   $('ctl').hidden = true;
@@ -3994,16 +3997,16 @@ let tW = 0;               // wereld-tijd (loopt trager tijdens de slow-motion va
 function tick(dt) {
   tAll += dt;
   if (state === 'title' || state === 'map') { try { menu?.update(dt, tAll); } catch (e) { console.warn(e); } }
-  if (game && (state === 'play' || state === 'intro' || state === 'win' || state === 'over')) {
+  if (game && (state === 'play' || state === 'laden' || state === 'win' || state === 'over')) {
     const g = game;
     // slow-motion: de wereld krijgt wdt, Snuf iets trager (pdt), HUD-timers/camera/scènes blijven in echte tijd
     const ts = updateTimeScale(g, dt), wdt = dt * ts, slow = clamp((1 - ts) / 0.55, 0, 1), pdt = dt * Math.max(0.45, lerp(1, [1, 0.75, 0.6, 0.5][Math.min(3, g.slowN || 0)] ?? 0.45, Math.min(1, slow)));
     tW += wdt;
-    try { g.level.update?.(wdt, tW, state === 'intro' || !g.player ? g.camera.position : g.player.pos); } catch (e) { console.warn('level.update', e); }
+    try { g.level.update?.(wdt, tW, state === 'laden' || !g.player ? g.camera.position : g.player.pos); } catch (e) { console.warn('level.update', e); }
     // perf v34: dorp verborgen (binnen in het boomhuis) → dorpsleven op ~8 Hz bijwerken met opgespaarde tijd
     const vDt = g.perf?.hideV ? (g.perf.vAcc = (g.perf.vAcc || 0) + wdt) : wdt;
     if (!g.perf?.hideV || vDt > 0.12) { if (g.perf) g.perf.vAcc = 0;
-    try { g.village?.update?.(vDt, tW, state === 'intro' || !g.player ? g.camera.position : g.player.pos); } catch (e) { console.warn('village.update', e); } }
+    try { g.village?.update?.(vDt, tW, state === 'laden' || !g.player ? g.camera.position : g.player.pos); } catch (e) { console.warn('village.update', e); } }
     try { g.sky?.update?.(wdt, tW); } catch {}
     g.sparkles?.update?.(wdt); g.drops?.update?.(wdt);
     if (state === 'play' || state === 'win' || state === 'over') {
@@ -4039,6 +4042,7 @@ function tick(dt) {
       g.shake = Math.max(0, g.shake - dt);
       placeCamera(dt);
       if (g.th) try { g.th.update(dt, tAll, wdt, tW); } catch (e) { console.warn('boomhuis', e); }   // Feeënboomhuis: scènes, LOD, camera binnen
+      if (g.birds) try { updateBirds(g, wdt, tW); } catch (e) { console.warn('vogels', e); }
       tripCamera(dt, tAll);
       highCamera(dt, tAll);
       barCamera(dt, tAll);
