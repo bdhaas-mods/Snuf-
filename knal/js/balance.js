@@ -108,11 +108,10 @@ export const ZONES = [
 // huid = stevigheid van de huid, taai = vaart (m/s) die een meter vers vlees kost; allebei gedeeld door gatePower (Vreetkaken)
 export const KOL = 2, RIJ = 1, RIJEN = 24, HAP = 3;      // m per kolom, m per rij, aantal rijen, hoogte van je gang in rijen
 export const GATES = [
-  { x: 1250, dik: 90, huid: 12, taai: 1.4, naam: 'De eerste Reuzenzwam' },
-  { x: 3700, dik: 130, huid: 38, taai: 5.3, naam: 'De oude Reuzenzwam' },
-  { x: 7690, dik: 180, huid: 60, taai: 9.5, naam: 'De laatste Reuzenzwam' },
+  { x: 1250, dik: 90, huid: 12, taai: 1.0, naam: 'De eerste Reuzenzwam' },
+  { x: 3700, dik: 130, huid: 34, taai: 2.8, naam: 'De oude Reuzenzwam' },
+  { x: 7690, dik: 180, huid: 54, taai: 4.9, naam: 'De laatste Reuzenzwam' },
 ];
-export const EETDASH = 15;      // zoveel vaart geeft een dash in het vlees
 export const kolommen = (i) => Math.ceil(GATES[i].dik / KOL);
 /** rechte gang die voor deel f open is (oude opslag, tests) */
 export function gangVan(i, f, rij = 3) { const g = new Uint32Array(kolommen(i)); g.fill(((1 << HAP) - 1) << rij, 0, Math.round(g.length * Math.max(0, Math.min(1, f)))); return g; }

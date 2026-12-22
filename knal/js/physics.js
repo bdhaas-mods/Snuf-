@@ -1,6 +1,6 @@
 // physics.js — pure, deterministische simulatie (geen three, geen DOM, geen Math.random/Date).
 // Vaste stap STEP. De buitenwereld doet: launch() / tap() / step(), en leest `s`, `ents` en `events`.
-import { GATES, END_SIGN, portierHp, koCoins, gulleCoins, TOUGH_X, TOUGH_T, COIN_K, KOL, RIJEN, HAP, EETDASH, kolommen, gangVan, gangDiepte, gangMeters, schatRij, hemelTop, feestBuit, FEEST_TIKKEN } from './balance.js';
+import { GATES, END_SIGN, portierHp, koCoins, gulleCoins, TOUGH_X, TOUGH_T, COIN_K, KOL, RIJEN, HAP, kolommen, gangVan, gangDiepte, gangMeters, schatRij, hemelTop, feestBuit, FEEST_TIKKEN } from './balance.js';
 
 export const STEP = 1 / 120;
 export const LAUNCH_X = 0, LAUNCH_Y = 2.4, PORTIER_X = 15;
@@ -10,7 +10,7 @@ export const schotTijd = (v) => (PORTIER_X - 1.4) / v;
 const PIJL_T = 1.05, SLINGER = 1.8, ZWAAI = 1.18, DRAAD = 7.6, LOOP = 1.5, SLAK_VOL = 1.25, SLAK_MAX = 1.85, STEILST = Math.PI / 4;
 const G_UP = 58, G_DOWN = 62, V_TERM = -62, DASH_V = 78, HOLD = 0.11;     // zwaar en direct; nergens zweeftijd
 const SPAWN_AHEAD = 66, DESPAWN = 14;
-const BEK = 1.3, GANG_MIN = 24, VLEES_MIN = 11, VLEES_MAX = 36, PLAFOND = 18.5, VAST_T = 1.5;      // hap-afstand voor Snuf (m); vaart in de gang en in vers vlees; hoogste punt van de zwam waar je binnenkomt
+const BEK = 1.3, GANG_MIN = 24, VLEES_MIN = 11, VLEES_MAX = 36, PLAFOND = 18.5;      // hap-afstand voor Snuf (m); vaart in de gang en in vers vlees; hoogste punt van de zwam waar je binnenkomt
 const TAP_BUFFER = 0.22, VEER_MAX = 74;      // hoogste stuiter: ongeveer 47 m
 
 export function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -40,11 +40,11 @@ export const HELPER_DEF = {
   kanonkrab: { hw: 1.90, h: 2.0, run: 7 },
   wolk:      { hw: 2.70, h: 1.5, run: 0 },          // slaapwolk: een trampoline in de lucht
 };
-// stuiterpaddenstoelen: staan stil langs de weg. hw = halve hoed, h = bovenkant hoed, vy/vx = afzet, diep = zo ver veert hij in
+// stuiterpaddenstoelen: hoog op een steel. Door de steel vlieg je gewoon heen, alleen van boven op de hoed kaats je. hw = halve hoed, h = bovenkant hoed, vy/vx = afzet, diep = zo ver veert hij in
 export const VEREN = [
-  { hw: 1.5, h: 2.4, vy: 35, vx: 2.4, diep: 1.0 },
-  { hw: 2.1, h: 3.1, vy: 41, vx: 3.4, diep: 1.4 },
-  { hw: 2.7, h: 4.0, vy: 48, vx: 4.6, diep: 1.9 },
+  { hw: 1.9, h: 6.4, vy: 29, vx: 2.4, diep: 1.3 },
+  { hw: 2.5, h: 9.2, vy: 34, vx: 3.4, diep: 1.7 },
+  { hw: 3.1, h: 12.4, vy: 39, vx: 4.6, diep: 2.2 },
 ];
 export const VEER_T = 0.22, VEER_VAN = 900, PRIK_ZIT = 1.5;      // duur van het inveren (s) · vanaf deze afstand · zo diep zakt Snuf in de stekels (m)
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -302,7 +302,7 @@ export function createSim(cfg) {
     }
     if (s.mode === 'feest') { if (s.modeT < 0.15) return true; s.hits++; s.combo++; if (s.combo > res.combo) res.combo = s.combo; const c = coins(1.6 * feestBuit(s.level)); ev('mep', { n: s.hits, coins: c }); if (s.hits >= FEEST_TIKKEN) feestKnal(); return true; }
     if (s.mode === 'vogel') { s.vy = 15; s.vx += 0.8; ev('klap'); return true; }
-    if (s.mode === 'boor') { if (s.t - s.dashT < 0.14) return false; if (s.dives <= 0) { ev('leeg'); return false; } s.dives--; res.duiken++; boorDash(EETDASH); ev('boorstoot', { over: s.dives }); return true; }
+    if (s.mode === 'boor') return false;      // in de Reuzenzwam kun je niet dashen: het gaat om de vaart waarmee je binnenkomt
     if (s.mode === 'prik') { if (s.modeT < s.modeMax) { s.modeT += 0.09; ev('priktik'); } return true; }      // elke tik wrikt je iets sneller los
     if (s.mode === 'veer') return false;
     if (s.mode === 'vlieg') {
@@ -437,7 +437,7 @@ export function createSim(cfg) {
   // door het vlees: in je oude gang roetsj je zonder verlies, vers vlees kost vaart per meter en blijft voorgoed weg
   function drill(dt) {
     const g = gates[s.gate]; s.vy = 0;
-    if (s.vx <= 0) { s.vx = 0; s.eetV = 0; s.vast += dt; if (s.vast > (s.dives > 0 ? VAST_T : 0.4)) end('wal'); return; }
+    if (s.vx <= 0) { s.vx = 0; s.eetV = 0; s.vast += dt; if (s.vast > 0.5) end('wal'); return; }
     if (s.inHuid) return;
     const vers = s.tel > 0, wil = vers ? clamp(s.vx, VLEES_MIN, VLEES_MAX) : Math.max(s.vx, GANG_MIN); s.eetV += (wil - s.eetV) * Math.min(1, dt * 16); if (s.tel > 0) s.tel -= dt;
     const stap = s.eetV * dt; s.x += stap; const c = Math.floor((s.x + BEK - g.x) / KOL);
@@ -469,7 +469,7 @@ export function createSim(cfg) {
       if (e.type === 'wolk') {       // alleen van boven: kaatst je verder omhoog zonder vaart te kosten
         if (s.mode === 'vlieg' && down && s.py >= e.y + 0.3 && y <= e.y + e.h) { const dash = !!s.dive; s.dive = 0; s.spin = false; if (e.n++) { e.alive = false; } s.vx += dash ? 2.2 : 0.8; contact((dash ? 48 : 38) + st.wolk, e.y + 0.9, 0.07); s.lastHit = 'wolk'; ev('wolk', { id: e.id, x: e.x, y: e.y, dash }); return; } continue;
       }
-      if (e.type === 'veer') { if (s.mode === 'vlieg' && down && s.py >= e.h * 0.5 && y <= e.h) { veerLand(e); return; } continue; }
+      if (e.type === 'veer') { if (s.mode === 'vlieg' && down && s.py >= e.h - 0.5 && y <= e.h) { veerLand(e); return; } continue; }
       if (e.type === 'hulp') {
         if (s.mode !== 'vlieg') { if (e.kind === 'ei' && y < e.y + e.h && y + 1.7 > e.y) useHelper(e); continue; }
         if (e.fly ? (y < e.y + e.h + 0.5 && y + 1.9 > e.y - 0.4) : y < e.h + 0.3) { useHelper(e); if (s.mode !== 'vlieg' || e.kind === 'boembes') return; }

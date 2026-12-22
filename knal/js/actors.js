@@ -495,27 +495,26 @@ const HELP = {
     return rigActor(new Rig(g, N), { start: 'idle', r: 0.8, cy: 0.6, anim(n, dt, t, k, s) { const h = s.action === 'geraakt' ? Math.exp(-k * 5) * Math.sin(k * 30) * 0.3 : 0; n.lijf.sy = 1 + 0.03 * Math.sin(t * 3) + h; n.lijf.sx = 1 - h * 0.5; n.eL.sy = n.eR.sy = fr(t / 2.7) > 0.95 ? 0.1 : 0.85; } });
   },
 };
-// STUITERPADDENSTOEL: staat stil langs de weg. Brede bolle hoed met lichtgevende rand en een pijl omhoog, stevige steel met een stalen veer eromheen.
+// STUITERPADDENSTOEL: staat stil langs de weg. Hoge gebogen steel met een brede veerkrachtige hoed; alleen de hoed kaatst.
 // .druk = zoveel meter is hij ingeveerd (game.js zet dit elke frame zolang Snuf erop staat); daarna veert hij vanzelf na.
-const PIJL = [[0, 0.62], [0.60, 0.0], [0.26, 0.0], [0.26, -0.52], [-0.26, -0.52], [-0.26, 0.0], [-0.60, 0.0]];
-const pijlRand = (s) => (t) => { const n = PIJL.length, u = ((t / TAU) % 1) * n, i = Math.floor(u) % n, k = u - Math.floor(u), A = PIJL[i], C = PIJL[(i + 1) % n]; return [-s * lerp(A[0], C[0], k), s * lerp(A[1], C[1], k)]; };
 function veerPaddo(m) {
-  const { hw: R, h: H } = VEREN[m], D = H * 0.47, Y = H - D, r = R * 0.34, N = { voet: [null, 0, 0, 0], steel: ['voet', 0, 0, 0], hoed: ['voet', 0, Y, 0] }, B = Rig.bones(N), c = 0x74e63a;
+  const { hw: R, h: H } = VEREN[m], D = R * 0.62, Y = H - D, r = R * 0.17, N = { voet: [null, 0, 0, 0], steel: ['voet', 0, 0, 0], hoed: ['voet', 0, Y, 0] }, B = Rig.bones(N), c = 0x74e63a, krom = (y) => 0.16 * R * Math.sin(y / Y * PI);
   const g = geoOf('veer' + m, (b) => {
-    b.add(lathe([[r * 1.75, 0], [r * 1.5, 0.07 * H], [r * 1.06, 0.2 * H], [r * 0.94, 0.42 * H], [r * 1.02, Y + 0.05 * H]], 26), 0xffe6c8, { b: B.steel, g: 0.3 });
-    // stalen veer: dikke spiraal om de steel, met een ring onder en boven
-    const p = [], W = 3, n = W * 9; for (let i = 0; i <= n; i++) { const a = i / 9 * TAU; p.push([Math.cos(a) * r * 1.32, lerp(0.13 * H, Y - 0.02 * H, i / n), Math.sin(a) * r * 1.32, 0.055 * R]); } b.tube(0xc4cfe8, p, { b: B.steel, seg: 8, div: 1, g: 0.8 });
-    b.add(new THREE.TorusGeometry(r * 1.42, 0.075 * R, 8, 26), 0x6a7694, { b: B.steel, p: [0, 0.10 * H, 0], r: [PI / 2, 0, 0], g: 0.5 });
-    // hoed
-    const kap = opp([[0, H], [R * 0.38, H - D * 0.045], [R * 0.72, H - D * 0.22], [R * 0.95, H - D * 0.52], [R, H - D * 0.80]]); b.add(kap.geo(40, 12), c, { b: B.hoed, g: 0.3 }); b.add(kap.plak(PI / 2 + 0.62, 0.40, (t) => { const x = Math.cos(t) * R * 0.17, y = Math.sin(t) * R * 0.055; return [x * 0.92 - y * 0.39, x * 0.39 + y * 0.92]; }, 0.014, 18), 0xffffff, { b: B.hoed, gl: 0.6, g: 0 });
-    const onder = opp([[R * 0.98, H - D * 0.84], [R * 0.72, Y + D * 0.05], [r * 1.2, Y + D * 0.02], [0, Y + D * 0.04]]); b.add(onder.geo(40, 4), 0xffd9b0, { b: B.hoed, g: 0 });
-    b.add(new THREE.TorusGeometry(R * 0.985, 0.085 * R, 10, 44), 0xfff04a, { b: B.hoed, p: [0, H - D * 0.82, 0], r: [PI / 2, 0, 0], gl: 0.9, g: 0 });
-    b.add(kap.plak(PI / 2, 0.60, pijlRand(D * 0.62), 0.010, 49), 0x1d1240, { b: B.hoed, g: 0 }); b.add(kap.plak(PI / 2, 0.60, pijlRand(D * 0.48), 0.022, 49), 0xfffbe8, { b: B.hoed, gl: 0.5, g: 0 });
-    for (const [a, v, q] of [[0.80, 0.62, 0.13], [-0.80, 0.66, 0.13], [1.25, 0.44, 0.09], [-1.25, 0.44, 0.09]]) b.add(kap.plak(PI / 2 + a, v, (t) => [Math.cos(t) * R * q, Math.sin(t) * R * q], 0.010, 18), 0xfff6d8, { b: B.hoed, gl: 0.4, g: 0 });
+    // lange, licht gebogen steel met een kraag en een voet vol kleine zwammen
+    const P = []; for (let i = 0; i <= 9; i++) { const u = i / 9, y = u * (Y + 0.1 * D); P.push([krom(y), y, 0, r * (1.0 + 0.75 * Math.pow(1 - u, 5) + 0.18 * Math.pow(u, 6))]); } b.tube(0xffe6c8, P, { b: B.steel, seg: 16, div: 2, g: 0.3 });
+    const ky = Y * 0.80; b.add(lathe([[r * 1.0, 0.16 * R], [r * 1.5, 0.05 * R], [r * 2.5, -0.13 * R], [r * 2.35, -0.17 * R], [r * 1.0, -0.02 * R]], 22), 0xfff6e4, { b: B.steel, p: [krom(ky), ky, 0], g: 0.2 });
+    for (const [x, q, k] of [[-r * 2.3, 0.34, 0], [r * 2.4, 0.42, 1], [r * 3.6, 0.24, 0]]) { const h = q * R * 0.8; b.tube(0xffe6c8, [[x, 0, 0.1, q * R * 0.13], [x, h, 0.1, q * R * 0.11]], { b: B.voet, seg: 9, div: 1 }); b.add(new THREE.SphereGeometry(1, 16, 6, 0, TAU, 0, PI * 0.52), k ? 0xff9226 : 0xa6f23a, { b: B.voet, p: [x, h * 0.92, 0.1], s: [q * R * 0.42, q * R * 0.34, q * R * 0.42], g: 0.4 }); }
+    // brede, veerkrachtige hoed met lamellen, stippen en een lichte rand
+    const kap = opp([[0, H], [R * 0.38, H - D * 0.05], [R * 0.72, H - D * 0.24], [R * 0.95, H - D * 0.56], [R, H - D * 0.84]]); b.add(kap.geo(40, 12), c, { b: B.hoed, g: 0.3 });
+    b.add(kap.plak(PI / 2 + 0.62, 0.40, (t) => { const x = Math.cos(t) * R * 0.17, y = Math.sin(t) * R * 0.055; return [x * 0.92 - y * 0.39, x * 0.39 + y * 0.92]; }, 0.014, 18), 0xffffff, { b: B.hoed, gl: 0.6, g: 0 });
+    const onder = opp([[R * 0.98, H - D * 0.86], [R * 0.66, Y + D * 0.06], [r * 1.3, Y - D * 0.04], [0, Y - D * 0.04]]); b.add(onder.geo(40, 4), 0xffd9b0, { b: B.hoed, g: 0 });
+    b.add(new THREE.TorusGeometry(R * 0.985, 0.07 * R, 10, 44), 0xfff04a, { b: B.hoed, p: [0, H - D * 0.85, 0], r: [PI / 2, 0, 0], gl: 0.9, g: 0 });
+    for (const [h, v, q] of [[0.0, 0.62, 0.17], [0.78, 0.60, 0.13], [-0.78, 0.66, 0.13], [0.42, 0.34, 0.09], [1.25, 0.44, 0.10], [-1.25, 0.44, 0.10]]) b.add(kap.plak(PI / 2 + h, v, (t) => [Math.cos(t) * R * q, Math.sin(t) * R * q], 0.010, 20), 0xfff6d8, { b: B.hoed, gl: 0.4, g: 0 });
   });
   let v = 0, los = 9; const self = rigActor(new Rig(g, N), { start: 'rust', r: R, cy: H / 2, anim(n, dt, t, k, s) {
     if (s.druk > 0) { v = s.druk; los = 0; } else los += dt; const na = los * 1.0, d = s.druk > 0 ? s.druk : los < 1.2 ? -v * 0.62 * Math.exp(-na * 4.2) * Math.sin(na * 25) * (na < 0.03 ? na / 0.03 : 1) : 0, rust = Math.max(0, Math.sin(t * 3.4 + m)) ** 6;
-    const pl = clamp(d / H * 0.75, -0.16, 0.30), e = 0.025 * rust * (los > 1 ? 1 : 0); n.hoed.sy = 1 - pl + e; n.hoed.sx = n.hoed.sz = 1 + pl * 0.45 - e * 0.5; n.hoed.y = -(d - D * pl); const q = clamp((Y + n.hoed.y) / Y, 0.12, 1.5); n.steel.sy = q; n.steel.sx = n.steel.sz = clamp(1 / Math.sqrt(q), 0.86, 1.4);
+    // de hoed deukt breed in en de lange steel buigt door: samen veren ze je terug
+    const pl = clamp(d / D * 0.30, -0.18, 0.42), e = 0.025 * rust * (los > 1 ? 1 : 0); n.hoed.sy = 1 - pl + e; n.hoed.sx = n.hoed.sz = 1 + pl * 0.42 - e * 0.5; n.hoed.y = -(d - D * pl); const q = clamp((Y + n.hoed.y) / Y, 0.4, 1.3); n.steel.sy = q; n.steel.sx = 1 + (1 - q) * 3.2; n.steel.sz = 1; n.voet.rz = 0.012 * Math.sin(t * 1.3 + m) * (los > 1 ? 1 : 0);
   } }); self.druk = 0; return self;
 }
 let _birdGeo = null;
