@@ -156,8 +156,6 @@ export class Rig {
     this.root = new THREE.Group(); this.root.add(this.mesh); this.hull = regHull(new THREE.Mesh(geo.userData.schil || (geo.userData.schil = schilGeo(geo)), hullMat(this.mat))); this.hull.renderOrder = 1; this.mesh.add(this.hull);
     this.apply();
   }
-  /** opvallende gouden knipselrand: zo springt een hulpje meteen uit de drukte */
-  goud() { if (this.gr) return; this.gr = regHull(new THREE.Mesh(this.hull.geometry, randMat(this.mat, 'vec4(1.0, 0.80, 0.10, 1.0)', '1.15'))); this.gr.renderOrder = 1; this.mesh.add(this.gr); }
   static bones(nodes) { const o = {}; Object.keys(nodes).forEach((k, i) => { o[k] = i; }); return o; }
   rest() { for (const q of this.list) { q.x = q.y = q.z = q.rx = q.ry = q.rz = 0; q.sx = q.sy = q.sz = 1; } }
   apply() {

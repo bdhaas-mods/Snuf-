@@ -113,7 +113,7 @@ export const KOL = 2, RIJ = 1, RIJEN = 24, HAP = 3;      // m per kolom, m per r
 // nodig = zo hard (km/u) moet je minstens gaan om door de huid te knallen; een verse dash of turbo scheelt een kwart
 export const GATES = [
   { x: 1250, dik: 90, huid: 12, nodig: 110, taai: 1.0, naam: 'De eerste Reuzenzwam' },
-  { x: 3700, dik: 130, huid: 34, nodig: 180, taai: 2.8, naam: 'De oude Reuzenzwam' },
+  { x: 3700, dik: 130, huid: 34, nodig: 180, taai: 2.0, naam: 'De oude Reuzenzwam' },
   { x: 7690, dik: 180, huid: 54, nodig: 240, taai: 4.9, naam: 'De laatste Reuzenzwam' },
 ];
 export const kolommen = (i) => Math.ceil(GATES[i].dik / KOL);

@@ -494,7 +494,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
     FH.x = 0; FH.y = 3; render();
     for (const n of TRAILS) fx.trail(n, false); if (fx.clearTrails) fx.clearTrails(); all.forEach((a) => { a.root.visible = false; pools[a.kind].push(a); }); bl.forEach((b) => field.kill(b, 'direct')); portiers.forEach((q) => { q.root.visible = false; }); plakActor.root.visible = false; dots.visible = false; starMesh.count = coinMesh.count = 0; for (const m of touw) m.visible = false; fx.update(3, FH);
   }
-  function kindNew(k) { const a = k === 'ei' ? actors.createEi() : actors.createHelper(k === 'boembes' ? 'bommer' : k); a.kind = k; if (!/^(veer|wolk)/.test(k)) a.root.traverse((o) => { if (o.userData.rig) o.userData.rig.goud(); }); scene.add(a.root); return a; }
+  function kindNew(k) { const a = k === 'ei' ? actors.createEi() : actors.createHelper(k === 'boembes' ? 'bommer' : k); a.kind = k; scene.add(a.root); return a; }
   Object.assign(G, { warm, start, title, update, input, field, paddo, pushHud, setSeed: (n) => { nextSeed = n; }, snapCam: () => syncCam(0.016, true), finishNow: finish, view, hud, heroPos: hero2 });
   Object.defineProperties(G, { portier: { get: () => portier }, pull: { get: () => pull }, angle: { get: () => ang } });   // (Object.assign zou getters bevriezen)
   return G;

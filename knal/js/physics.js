@@ -443,7 +443,7 @@ export function createSim(cfg) {
   }
   // ---------- de Reuzenzwam ----------
   const gateCoins = (i, eerste) => Math.round((200 + 400 * i) * (eerste ? 1 : 0.45) * st.schat);
-  const BITS = (1 << HAP) - 1, RMAX = RIJEN - HAP, ROL = [0.10, 0.12, 0.14];      // ROL: vaart die een meter rollen kost, ook in je oude gang
+  const BITS = (1 << HAP) - 1, RMAX = RIJEN - HAP, OMHOOG = 1.1, ROL = [0.10, 0.12, 0.14];      // ROL: vaart die een meter rollen kost, ook in je oude gang
   /** munten in de gang die er al ligt: een lint dat je onderweg opraapt */
   function gangMunten(g) {
     const D = gangDiepte(g.gang); let r = -1, m = 0; for (let q = 0; q <= RMAX; q++) if (D[q] > m) { m = D[q]; r = q; } if (r < 0) return;
@@ -474,8 +474,8 @@ export function createSim(cfg) {
     const vers = s.tel > 0; s.eetV += (Math.min(s.vx, BAL_MAX) - s.eetV) * Math.min(1, dt * 16); if (s.tel > 0) s.tel -= dt;
     const stap = s.eetV * dt; s.x += stap; s.vx -= ROL[g.i] * stap; const c = Math.floor((s.x + BEK - g.x) / KOL);
     const rij = (y) => clamp(Math.round(y - 0.5), 0, RMAX);
-    if (c !== s.kol) {      // loopt je oude gang hier omhoog of omlaag? dan rol je over de rand mee
-      s.kol = c; s.rand = -1; const r = rij(s.y); if (!vers && !vol0(g, c, r)) for (const d of [1, -1, 2, -2, 3, -3]) if (r + d >= 0 && r + d <= RMAX && vol0(g, c, r + d)) { s.rand = r + d; if (d > 0) s.wy = Math.max(s.wy, 4 + 0.15 * s.eetV); else s.wy = Math.min(s.wy, -2); break; }
+    if (c !== s.kol) {      // loopt je oude gang omlaag, dan rol je mee; een klein randje omhoog kost vaart, een steile helling neem je niet: daar beuk je onderdoor
+      s.kol = c; s.rand = -1; const r = rij(s.y); if (!vers && !vol0(g, c, r)) for (const d of [-1, 1, -2, -3]) if (r + d >= 0 && r + d <= RMAX && vol0(g, c, r + d)) { s.rand = r + d; if (d > 0) { s.wy = Math.max(s.wy, 3); s.vx -= OMHOOG; } else s.wy = Math.min(s.wy, -2); break; }
     }
     if (s.rand >= 0) { const d = s.rand + 0.5 - s.y; s.y += clamp(d, -stap * 1.8, stap * 1.8); if (Math.abs(d) < 0.05) s.rand = -1; }
     else {
