@@ -1,7 +1,7 @@
 // artkit.js — gedeelde bouwdoos van ART: geometrie-bouwer, glans-/geleimateriaal (geen scène-lampen nodig) en een
 // lichte rig: één mesh = één draw call, stijve delen volgen knopen via uniform-matrices. Geen allocaties per frame.
 import * as THREE from 'three';
-import { V2D, F2D, reg, hullMat, regHull, dropHull, schilNormalen, rechtDraaien, schilGeo } from './stijl.js';
+import { V2D, F2D, reg, hullMat, randMat, regHull, dropHull, schilNormalen, rechtDraaien, schilGeo } from './stijl.js';
 
 export const TAU = Math.PI * 2, PI = Math.PI;
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -152,10 +152,12 @@ export class Rig {
     while (this.mats.length < BMAX) this.mats.push(new THREE.Matrix4());   // vaste lengte: alle figuren delen één shader-programma
     this.uni = { uB: { value: this.mats }, uFlash: { value: new THREE.Color(0, 0, 0) }, uAlpha: { value: 1 }, uTime: U.uTime, uLw: { value: o.lw || 1.15 }, ...(o.uniforms || {}) };
     this.mat = reg(new THREE.ShaderMaterial({ uniforms: this.uni, vertexShader: o.vs || RIG_VS(BMAX, !!o.bend), fragmentShader: o.fs || RIG_FS, side: THREE.DoubleSide, transparent: !!o.transparent }));
-    this.mesh = new THREE.Mesh(geo, this.mat); this.mesh.frustumCulled = false; this.geo = geo;
+    this.mesh = new THREE.Mesh(geo, this.mat); this.mesh.frustumCulled = false; this.geo = geo; this.mesh.userData.rig = this;
     this.root = new THREE.Group(); this.root.add(this.mesh); this.hull = regHull(new THREE.Mesh(geo.userData.schil || (geo.userData.schil = schilGeo(geo)), hullMat(this.mat))); this.hull.renderOrder = 1; this.mesh.add(this.hull);
     this.apply();
   }
+  /** opvallende gouden knipselrand: zo springt een hulpje meteen uit de drukte */
+  goud() { if (this.gr) return; this.gr = regHull(new THREE.Mesh(this.hull.geometry, randMat(this.mat, 'vec4(1.0, 0.80, 0.10, 1.0)', '1.15'))); this.gr.renderOrder = 1; this.mesh.add(this.gr); }
   static bones(nodes) { const o = {}; Object.keys(nodes).forEach((k, i) => { o[k] = i; }); return o; }
   rest() { for (const q of this.list) { q.x = q.y = q.z = q.rx = q.ry = q.rz = 0; q.sx = q.sy = q.sz = 1; } }
   apply() {

@@ -68,7 +68,7 @@ vec4 knalPos(vec3 w, vec3 n, vec2 org, float z0, float lw) {
   if (z0 < -5.0) { s = ${D0.toFixed(1)} / (${D0.toFixed(1)} - z0); q.xy *= s; q.y += ${SCH.toFixed(2)} * w.z; vO *= s; }
 #ifdef HULL
 #ifdef RAND
-  { vec2 e = normalize(n.xy + vec2(1e-5)); q.xy += e * uLn.x * (lw * length(aO) + 0.55); q.z -= 1.1; q.y -= ${(1.1 * SCH).toFixed(3)}; return projectionMatrix * q; }
+  { vec2 e = normalize(n.xy + vec2(1e-5)); q.xy += e * uLn.x * (lw * length(aO) + RAND); q.z -= 1.1; q.y -= ${(1.1 * SCH).toFixed(3)}; return projectionMatrix * q; }
 #endif
   vec2 d = normalize(n.xy + vec2(1e-5)); float dk = length(aO); q.xy += d * uLn.x * lw * dk * (0.45 + 0.55 * s) * (0.74 + 0.46 * max(0.0, dot(d, vec2(0.55, -0.83))) + 0.17 * sin(vO.x * 4.3 + vO.y * 6.1 + uLn.w)) + uLn.yz * min(1.0, dk * 1.5); q.z += 0.03 * dk;
 #endif
@@ -124,7 +124,7 @@ export const HULL_FS = `precision highp float; varying vec3 vC;\n${F2D}\nvoid ma
 // materiaal aanmelden: krijgt de stijl als define; wisselt pas van shader als de stijl wisselt
 export function reg(m) { m.defines = { ...(m.defines || {}), STIJL: ST.n }; if (m.uniforms) Object.assign(m.uniforms, SU); mats.add(m); const d = m.dispose.bind(m); m.dispose = () => { mats.delete(m); d(); }; return m; }
 // papieren knipselrand om de held: altijd leesbaar tegen een druk decor
-export function randMat(m) { const h = new THREE.ShaderMaterial({ uniforms: m.uniforms, vertexShader: m.vertexShader, fragmentShader: 'void main() { gl_FragColor = vec4(1.0, 0.955, 0.84, 1.0); }', side: THREE.DoubleSide }); h.defines = { HULL: 1, RAND: 1 }; return reg(h); }
+export function randMat(m, k = 'vec4(1.0, 0.955, 0.84, 1.0)', dik = '0.55') { const h = new THREE.ShaderMaterial({ uniforms: m.uniforms, vertexShader: m.vertexShader, fragmentShader: 'void main() { gl_FragColor = ' + k + '; }', side: THREE.DoubleSide }); h.defines = { HULL: 1, RAND: dik }; return reg(h); }
 export function hullMat(m, fs, side = THREE.BackSide) { const h = new THREE.ShaderMaterial({ uniforms: m.uniforms, vertexShader: m.vertexShader, fragmentShader: fs || HULL_FS, side }); h.defines = { HULL: 1 }; return reg(h); }
 // schil-mesh aanmelden: alleen zichtbaar in een tekenstijl
 export function regHull(o) { o.visible = ST.n > 0; o.frustumCulled = false; o.userData.schil = 1; o.raycast = () => {}; hulls.add(o); return o; }

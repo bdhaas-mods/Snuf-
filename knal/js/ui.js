@@ -100,7 +100,7 @@ const bouw = {
     <div class="tikhint" hidden>${`<span class="ic">${A.hand()}</span>`}<b class="k"></b></div>
     <div class="wand" hidden><div class="k">Reuzenzwam</div><div class="balk"><i></i></div></div>`,
   uitslag: () => `${blad}<div class="held"></div><div class="bord hout"></div><div class="ukn"></div>`,
-  winkel: () => `<div class="kop">${knop('terug', ic('terug'), 'rond', 'aria-label="Terug"')}<div class="tabs">${[...B.GROEPEN, ['hulpjes', 'Hulpjes']].map(([g, n]) => knop('tab:' + g, n, 'turq')).join('')}</div>${stof()}${knop('play', 'Vlieg!', 'goud')}</div><div class="rek"></div>`,
+  winkel: () => `<div class="kop">${knop('terug', ic('terug'), 'rond', 'aria-label="Terug"')}<div class="tabs">${B.GROEPEN.map(([g, n]) => knop('tab:' + g, n, 'turq')).join('')}</div>${stof()}${knop('play', 'Vlieg!', 'goud')}</div><div class="rek"></div><div class="straks"></div>`,
   poppetjes: () => `${blad}<div class="kop">${knop('terug', ic('terug'), 'rond', 'aria-label="Terug"')}<h2>Wie vliegt er?</h2>${knop('play', 'Vlieg!', 'goud')}</div><div class="rij3"></div>`,
   opdrachten: () => `${blad}<div class="kop">${knop('terug', ic('terug'), 'rond', 'aria-label="Terug"')}<h2>Doelen</h2>${stof()}${knop('play', 'Vlieg!', 'goud')}</div><div class="rij3"></div>`,
   ei: () => `${blad}<div class="kop">${knop('terug', ic('terug'), 'rond', 'aria-label="Terug"')}<h2>Verrassingsei</h2>${stof()}</div><div class="eiplek" data-doe="ei" role="button" aria-label="Tik op het ei"></div><div class="eitip k"></div>`,
@@ -171,30 +171,67 @@ function nieuwKaart(s, id) {
 }
 
 // ---------- winkel ----------
-let tab = 'knal'; const lijstVan = (t) => t === 'hulpjes' ? B.HELPERS : B.UPGRADES.filter((u) => u.groep === t);
-function kaartInh(def, hulp) {
-  const l = meta.level(def.id), max = hulp ? B.HELPER_MAX : def.max, p = meta.price(def.id), vol = meta.fullPrice(def.id), kan = meta.canBuy(def.id), dicht = hulp && l === 0;
-  const na = meta.dicht(def.id);
-  const cls = `kaart hout${na ? ' later' : ''}${p === null ? ' max' : kan ? ' kan' : ''}${dicht ? ' dicht' : ''}`;
-  const prijs = na ? `<div class="prijs">${ic('slot')}<span>${na}</span></div>` : p === null ? '<div class="prijs"><span>Max!</span></div>' : `<div class="prijs" style="--p:${clamp(meta.state.munten / p)}">${ic(dicht && !kan ? 'slot' : 'ster')}<span>${nl(p)}</span></div>`;
-  return [cls, `${upIc(def.id)}<div><div class="nm k">${na ? '???' : def.naam}</div><div class="kt">${na ? (def.na ? 'Vreet je eerst door de Reuzenzwam!' : 'Vlieg ' + na + ' ver') : def.kort}</div></div><div class="vt"><div class="pips${hulp ? ' p4' : ''}">${Array.from({ length: max }, (_, i) => `<i class="${i < l ? 'aan' : ''}"></i>`).join('')}</div>${prijs}</div>${p !== null && p < vol ? `<div class="korting">${A.icoon('korting')}</div>` : ''}`];
+const OUDE_TAB = { krachten: 'lancering', knal: 'lancering', vlucht: 'stuiter', geluk: 'hulpjes' };
+let tab = 'lancering'; const isH = (u) => !!u.prijzen, maxVan = (u) => isH(u) ? B.HELPER_MAX : u.max, defVan = (id) => B.HELPERS.find((x) => x.id === id) || B.UPGRADES.find((x) => x.id === id);
+const lijstVan = (t) => [...B.UPGRADES.filter((u) => u.groep === t), ...(t === 'hulpjes' ? B.HELPERS : [])], tabVan = (u) => isH(u) ? 'hulpjes' : u.groep;
+// wat een niveau doet, in echte getallen uit het spel: [woord, waarde bij niveau l, eenheid]. d = derive() met alleen dit niveau anders.
+const km = (v) => Math.round(v * 3.6), g1 = (v) => (Math.round(v * 10) / 10).toLocaleString('nl-NL'), x = (v) => '×' + (Math.round(v * 100) / 100).toLocaleString('nl-NL'), hoogte = (v) => g1(v * v / 116);
+const DOET = {
+  steel: ['Schot', (d) => km(d.launchSpeed), 'km/u'], bril: ['Goudvak', (d) => x(d.goudBreed)], pijl: ['Mikrust', (d) => x(d.pijlTraag)], ram: ['Schade', (d) => x(d.ram)], start: ['Omhoog', (d) => '+' + km(d.startHoog), 'km/u'], stoot: ['Op schild', (d) => x(d.stoot)], vuist: ['Vaart', (d) => x(d.critV)], beloning: ['Per K.O.', (d) => nl(B.koCoins(meta.portier().n) * d.koGeld), 'geld'],
+  laarzen: ['Stuiter', (d) => hoogte(d.bounceVy), 'm'], stuit: ['Terugkaats', (d) => x(d.superstuit)], veer: ['Omhoog', (d) => '+' + km(d.veer), 'km/u'], kussen: ['Gratis', (d) => d.kussen, 'klappen'], wolk: ['Kaats', (d) => hoogte(38 + d.wolk), 'm'], boei: ['Sprong', (d) => d.boei ? km(15 + 3 * d.boei) : 'geen', 'km/u'],
+  sjaal: ['Top', (d) => km(d.maxSpeed), 'km/u'], neus: ['Voorraad', (d) => d.maxDives, 'dashes'], muts: ['Glijdt', (d) => x(1 / d.groundLoss)], laad: ['Laadt', (d) => x(d.laad)], wortel: ['Vreten', (d) => x(d.gatePower)], dreun: ['Vaart', (d) => x(d.dreun)], zolen: ['Vast', (d) => g1(d.prikT), 'sec'], meewind: ['Glijdt', (d) => x(1 / d.lucht)],
+  smulzak: ['Geld', (d) => x(d.coinMult)], magneet: ['Bereik', (d) => g1(1.7 + d.magneet), 'm'], ster: ['Waarde', (d) => x(d.sterWaarde)], reis: ['Geld', (d) => nl(1000 / 22 * Math.sqrt(d.coinMult) * d.reis), 'per km'], kas: ['Combo', (d) => x(d.kas)], goud: ['Goud', (d) => Math.round(1000 * d.goudKans), 'per 1.000'], bonus: ['Bonus', (d) => Math.round(100 * d.bonusDeel), 'per 100'], schat: ['Buit', (d) => x(d.schat)],
+  klaver: ['Zo vaak', (d) => x(1 / d.helperGap)], oog: ['Rit', (d) => x(d.oog)], band: ['Kracht', (d) => x(1 + d.band)], mand: ['Kans', (d) => x((0.3 + d.eiKans) / 0.3)],
+};
+const kr = (l) => x(1 + 0.18 * (l - 1)), HDOET = { gulle: ['Buit', (l) => B.gulleCoins(l), 'geld'], hemelpijl: ['Hoogte', (l) => B.hemelTop(l), 'm'], eenhoorn: ['Rit', (l) => g1(3.3 + 0.35 * l), 'sec'], pluis: ['Turbo', (l) => g1(3 + 0.6 * l), 'sec'], vuurvogel: ['Vlucht', (l) => g1(2.8 + 0.5 * l), 'sec'], bubbel: ['Rolt', (l) => g1(2.6 + 0.3 * l), 'sec'], feestkever: ['Buit', (l) => x(B.feestBuit(l))] };
+function effect(u) {
+  const l = meta.level(u.id), h = isH(u), top = l >= maxVan(u); if (h && !l) return '';
+  let [w, f, e = ''] = (h ? HDOET : DOET)[u.id] || ['Kracht', kr]; const st = meta.state, bij = (n) => h ? f(n) : f(B.derive({ ...st.upgrades, [u.id]: n }, st.hulp, st.figuur));
+  if (u.id === 'neus' && !top && bij(l) === bij(l + 1)) { w = 'Klap'; f = (d) => g1(d.diveRadius); e = 'm'; }      // dit niveau geeft geen extra dash maar wel een bredere klap
+  return `<div class="ef"><em>${w}</em><span><b>${bij(l)}</b>${top ? '' : `<i></i><u>${bij(l + 1)}</u>`}${e ? ' ' + e : ''}</span></div>`;
 }
+// beste koop: eerst je eerste figuur, dan een nieuw figuur, dan de kracht die voor zijn prijs het meest doet
+const KERN = { steel: 1.6, laarzen: 1.6, sjaal: 1.4, neus: 1.5, smulzak: 1.5, stuit: 1.2, wortel: 1.2 };
+function besteKoop() {
+  if (!(meta.state.hulp.raketslak > 0) && meta.canBuy('raketslak')) return 'raketslak'; const k = meta.affordable(), n = k.filter((id) => meta.isHelper(id) && !meta.level(id)); if (n.length) return n[0];
+  return k.map((id) => [id, (KERN[id] || (meta.isHelper(id) ? 0.9 : 1)) / meta.price(id)]).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+}
+const vrijVan = (t) => lijstVan(t).filter((u) => !meta.dicht(u.id)), slotVan = (t) => lijstVan(t).filter((u) => meta.dicht(u.id)).sort((a, b) => (a.op || B.GATES[0].x) - (b.op || B.GATES[0].x));
+const eis = (u) => u.na ? 'Vreet door de eerste Reuzenzwam' : `Vlieg ${nl(u.op)} m ver`;
+function kaartInh(u, beste) {
+  const l = meta.level(u.id), max = maxVan(u), p = meta.price(u.id), vol = meta.fullPrice(u.id), kan = meta.canBuy(u.id), h = isH(u);
+  const cls = `kaart hout${h ? ' fig' : ''}${p === null ? ' max' : kan ? ' kan' : ''}${h && !l ? ' dicht' : ''}`;
+  const prijs = p === null ? '<div class="prijs"><span>Max!</span></div>' : `<div class="prijs" style="--p:${clamp(meta.state.munten / p)}">${ic('ster')}<span>${nl(p)}</span></div>`;
+  return [cls, `${upIc(u.id)}<div class="nm k">${u.naam}</div><div class="kt">${u.kort}</div>${effect(u)}<div class="vt"><div class="pips" aria-label="Niveau ${l} van ${max}">${Array.from({ length: max }, (_, i) => `<i class="${i < l ? 'aan' : ''}"></i>`).join('')}</div>${prijs}</div>${p !== null && p < vol ? `<div class="korting">${A.icoon('korting')}</div>` : ''}${beste && kan ? '<div class="beste t">Beste koop</div>' : ''}`];
+}
+const stippen = (s) => $$('.tabs .knop', s).forEach((k) => { const n = k.dataset.doe.slice(4); k.classList.toggle('aan', n === tab); k.classList.toggle('kan', n !== tab && lijstVan(n).some((u) => meta.canBuy(u.id))); });
 function winkel(s, d = {}) {
-  const eerst = !(meta.state.hulp.raketslak > 0) && meta.canBuy('raketslak'); if (d.tab === 'krachten') d.tab = 'knal'; if (d.tab) tab = d.tab; else if (eerst) tab = 'hulpjes'; const hulp = tab === 'hulpjes', lijst = lijstVan(tab);
-  $$('.tabs .knop', s).forEach((k) => { const n = k.dataset.doe.slice(4); k.classList.toggle('aan', n === tab); const kan = lijstVan(n).some((u) => meta.canBuy(u.id)); $('.bol', k)?.remove(); if (n !== tab && kan) k.insertAdjacentHTML('beforeend', '<i class="bol">!</i>'); });
-  const r = $('.rek', s); const wisselt = r._tab !== tab; r._tab = tab; r.className = 'rek' + (hulp ? ' vier hulp' : ' vier') + (!hulp && lijst.length > 8 ? ' breed' : ''); if (wisselt) r.scrollLeft = 0;
-  r.innerHTML = lijst.map((u) => { const [c, h] = kaartInh(u, hulp); return `<button type="button" class="${c}" data-doe="koop:${u.id}">${h}${hulp && eerst && u.id === 'raketslak' ? `<div class="wijs">${A.hand()}</div>` : ''}</button>`; }).join('');
-  if (hulp) { const k = B.HELPERS.find((h) => !(meta.level(h.id) > 0) && !meta.dicht(h.id)), e = k && $(`[data-doe="koop:${k.id}"]`, r); r.scrollLeft = e ? Math.max(0, e.offsetLeft - (r.clientWidth - e.offsetWidth) / 2) : 0; }      // wat je nu kunt halen staat in het midden
+  const beste = besteKoop(), t = OUDE_TAB[d.tab] || d.tab;
+  // open op de tab met de beste koop; kun je niets betalen, dan op die met de goedkoopste kracht
+  if (t) tab = t; else { const u = beste ? defVan(beste) : [...B.UPGRADES, ...B.HELPERS].filter((q) => !meta.dicht(q.id) && meta.price(q.id) !== null).sort((a, b) => meta.price(a.id) - meta.price(b.id))[0]; if (u) tab = tabVan(u); }
+  stippen(s);
+  const rang = (u) => u.id === beste ? 0 : meta.canBuy(u.id) ? 1 : meta.price(u.id) !== null ? 2 : 3, prijs = (u) => meta.price(u.id) || 0;
+  const vrij = vrijVan(tab).sort((a, b) => rang(a) - rang(b) || prijs(a) - prijs(b)), slot = slotVan(tab), hulp = tab === 'hulpjes', r = $('.rek', s), n = vrij.length;
+  let rij = vrij, klein = [];
+  if (hulp) { klein = vrij.filter((u) => !isH(u)); const f = vrij.filter(isH); rij = [...f.slice(0, 2), ...klein, ...f.slice(2)]; }      // eerst de twee figuren die het meest voor de hand liggen, dan de krachten, dan de rest
+  const groot = !hulp && n < 4, soort = hulp ? 'hulp' : groot ? 'groot' : n > 8 ? 'breed' : n === 4 ? 'een' : n < 7 ? 'drie' : 'vier';
+  r.className = 'rek ' + soort; r.style.setProperty('--n', n); r.style.setProperty('--w', n === 3 ? '11.4rem' : '13rem'); r.scrollLeft = 0;
+  const eerst = beste === 'raketslak' && !(meta.state.hulp.raketslak > 0);
+  r.innerHTML = rij.map((u) => { const [c, h] = kaartInh(u, u.id === beste); return `<button type="button" class="${c}${klein.length % 2 && u === klein[klein.length - 1] ? ' hoog' : ''}" data-doe="koop:${u.id}">${h}${eerst && u.id === 'raketslak' ? `<div class="wijs">${A.hand()}</div>` : ''}</button>`; }).join('') + (groot && slot.length ? `<div class="lijstje${n < 2 ? ' twee' : ''}"><div class="k">Straks</div>${slot.slice(0, n < 2 ? 6 : 4).map((u) => `<div class="str">${upIc(u.id)}<div><b class="t">${u.naam}</b><span>${eis(u)}</span>${u.na ? '' : `<div class="balk" style="--p:${clamp(meta.state.record / u.op)}"><i></i></div>`}</div></div>`).join('')}</div>` : '');
+  // wat nog dicht zit: één regel onderin
+  const v = $('.straks', s), q = slot[0]; v.hidden = groot || !q;
+  if (!v.hidden) v.innerHTML = `${ic('slot')}<span class="t">Volgende:</span>${upIc(q.id)}<b class="t">${q.naam}</b><span class="eis">${eis(q)}</span>${q.na ? '' : `<div class="balk" style="--p:${clamp(meta.state.record / q.op)}"><i></i></div>`}${slot.length > 1 ? `<span class="nog">nog ${slot.length - 1} dicht</span>` : ''}`;
   sfx.music('winkel');
 }
 function koop(id, k) {
-  const s = el.winkel, hulp = meta.isHelper(id);
-  if (meta.dicht(id)) { sfx.play('niet'); her(k, 'nee'); ui.toast(meta.dicht(id).startsWith('P') ? 'Vreet je eerst door de eerste Reuzenzwam' : `Vlieg eerst ${meta.dicht(id)} ver`, 'knoest'); return; }
+  const s = el.winkel, u = defVan(id), hulp = isH(u);
+  if (meta.dicht(id)) { sfx.play('niet'); her(k, 'nee'); ui.toast(eis(u), 'knoest'); return; }
   if (!meta.buy(id)) { sfx.play('niet'); her(k, 'nee'); const p = meta.price(id); if (p !== null) ui.toast(`Nog ${nl(p - meta.state.munten)} geld nodig`, 'ster'); return; }
-  const l = meta.level(id), defs = hulp ? B.HELPERS : B.UPGRADES, max = hulp ? B.HELPER_MAX : defs.find((x) => x.id === id).max;
+  const l = meta.level(id), max = maxVan(u), beste = besteKoop();
   vliegSter($('.stof .ic', s), $('.ic', k), 6); sfx.play('koop', { p: l / max }); munten(true);
-  for (const c of $$('.kaart', s)) { const cid = c.dataset.doe.slice(5), [cls, h] = kaartInh(defs.find((x) => x.id === cid), hulp); c.className = cls; c.innerHTML = h; }
-  her(k, 'gekocht'); const p = $$('.pips i', k)[l - 1]; p && p.classList.add('nieuw'); later(() => { const m = mid($('.ic', k)); barst(m.x, m.y, l >= max ? 40 : 16, { v: 0.8 }); if (hulp && l === 1) { sfx.play('hulp'); ui.toast(`${defs.find((x) => x.id === id).naam} vliegt met je mee!`, id); } }, 380);
+  // kaarten blijven liggen waar ze lagen, zodat je kunt doortikken; pas bij wisselen van tab wordt opnieuw gesorteerd
+  for (const c of $$('.kaart', s)) { const cid = c.dataset.doe.slice(5), hoog = c.classList.contains('hoog'), [cls, h] = kaartInh(defVan(cid), cid === beste); c.className = cls + (hoog ? ' hoog' : ''); c.innerHTML = h; }
+  stippen(s); her(k, 'gekocht'); const p = $$('.pips i', k)[l - 1]; p && p.classList.add('nieuw'); later(() => { const m = mid($('.ic', k)); barst(m.x, m.y, l >= max ? 40 : 16, { v: 0.8 }); if (hulp && l === 1) { sfx.play('hulp'); ui.toast(`${u.naam} vliegt met je mee!`, id); } }, 380);
   emit('upgrade', { id, niveau: l });
 }
 

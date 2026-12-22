@@ -5,46 +5,48 @@ export const PRICE_GROWTH = 1.55;
 // ---------- upgrades (winkel) ----------
 // effect(l): korte tekst voor de winkelkaart bij niveau l
 export const UPGRADES = [
-  // knal
-  { id: 'steel', naam: 'Buigzame Steel', kort: 'Je knalt harder weg.', max: 10, base: 190, op: 0, groep: 'knal' },
-  { id: 'bril', naam: 'Richtbril', kort: 'Het goud op de meter wordt breder.', max: 8, base: 150, op: 150, groep: 'knal' },
-  { id: 'pijl', naam: 'Rustige Pijl', kort: 'De pijl op de meter gaat langzamer.', max: 6, base: 240, op: 600, groep: 'knal' },
-  { id: 'ram', naam: 'Ramhoed', kort: 'Meer schade aan de portier.', max: 8, base: 260, op: 800, groep: 'knal' },
-  { id: 'start', naam: 'Springveer', kort: 'Na de portier vlieg je hoger weg.', max: 8, base: 320, op: 1500, groep: 'knal' },
-  { id: 'stoot', naam: 'Schildstoot', kort: 'Ook op een schild doe je schade.', max: 6, base: 380, op: 2200, groep: 'knal' },
-  { id: 'vuist', naam: 'Voltreffervuist', kort: 'Voltreffers geven meer vaart.', max: 8, base: 460, op: 3000, groep: 'knal' },
-  { id: 'beloning', naam: 'Premiejager', kort: 'Meer geld voor een K.O.', max: 6, base: 520, op: 3800, groep: 'knal' },
-  // vlucht
-  { id: 'laarzen', naam: 'Stuiterlaarzen', kort: 'Hoger stuiteren, langer vaart houden.', max: 10, base: 200, op: 0, groep: 'vlucht' },
-  { id: 'sjaal', naam: 'Windsjaal', kort: 'Je topsnelheid gaat omhoog.', max: 10, base: 190, op: 0, groep: 'vlucht' },
-  { id: 'muts', naam: 'Gladde Muts', kort: 'Je glijdt door als je de grond raakt.', max: 10, base: 160, op: 400, groep: 'vlucht' },
-  { id: 'stuit', naam: 'Superstuit', kort: 'Dash van hoog op een poppetje en stuiter nóg hoger.', max: 10, base: 210, op: 0, groep: 'vlucht' },
-  { id: 'neus', naam: 'Dashkracht', kort: 'Meer dashes en een hardere klap.', max: 10, base: 240, op: 900, groep: 'vlucht' },
-  { id: 'laad', naam: 'Snellader', kort: 'Je dash laadt sneller op.', max: 8, base: 280, op: 1200, groep: 'vlucht' },
-  { id: 'dreun', naam: 'Dreundash', kort: 'Een rake dash geeft meer vaart.', max: 8, base: 360, op: 1900, groep: 'vlucht' },
-  { id: 'veer', naam: 'Veerkracht', kort: 'Stuiterpaddenstoelen kaatsen je hoger en verder.', max: 8, base: 300, op: 1100, groep: 'vlucht' },
-  { id: 'wolk', naam: 'Wolkenveer', kort: 'Wolken kaatsen je hoger.', max: 6, base: 340, op: 2500, groep: 'vlucht' },
-  { id: 'meewind', naam: 'Meewind', kort: 'De lucht remt je minder af.', max: 8, base: 520, op: 3400, groep: 'vlucht' },
-  // geld
-  { id: 'smulzak', naam: 'Smulzak', kort: 'Meer geld per poppetje.', max: 10, base: 220, op: 0, groep: 'geld' },
-  { id: 'magneet', naam: 'Geldmagneet', kort: 'Geld in de lucht vliegt naar je toe.', max: 8, base: 200, op: 300, groep: 'geld' },
+  // lancering: je schot, de portier en wat hij oplevert
+  { id: 'steel', naam: 'Taaie Steel', kort: 'Je knalt harder weg.', max: 10, base: 190, op: 0, groep: 'lancering' },
+  { id: 'bril', naam: 'Richtbril', kort: 'Breder goud op de meter.', max: 8, base: 150, op: 150, groep: 'lancering' },
+  { id: 'pijl', naam: 'Vaste Hand', kort: 'De pijl op de meter gaat trager.', max: 6, base: 240, op: 600, groep: 'lancering' },
+  { id: 'ram', naam: 'Ramkop', kort: 'Meer schade aan de portier.', max: 8, base: 260, op: 800, groep: 'lancering' },
+  { id: 'start', naam: 'Hoge Boog', kort: 'Na de portier ga je hoger weg.', max: 8, base: 320, op: 1500, groep: 'lancering' },
+  { id: 'stoot', naam: 'Schildbreker', kort: 'Ook een schild krijgt schade.', max: 6, base: 380, op: 2200, groep: 'lancering' },
+  { id: 'vuist', naam: 'Mokerslag', kort: 'Voltreffers geven meer vaart.', max: 8, base: 460, op: 3000, groep: 'lancering' },
+  { id: 'beloning', naam: 'Premiejager', kort: 'Meer geld voor een K.O.', max: 6, base: 520, op: 3800, groep: 'lancering' },
+  // stuiter: alles wat je omhoog houdt
+  { id: 'laarzen', naam: 'Stuiterlaarzen', kort: 'Hoger stuiteren, minder vaart kwijt.', max: 10, base: 200, op: 0, groep: 'stuiter' },
+  { id: 'stuit', naam: 'Superstuit', kort: 'Dash van hoog, stuiter hoger terug.', max: 10, base: 210, op: 0, groep: 'stuiter' },
+  { id: 'veer', naam: 'Veerkracht', kort: 'Stuiterzwammen kaatsen je hoger.', max: 8, base: 300, op: 1100, groep: 'stuiter' },
+  { id: 'kussen', naam: 'Valkussen', kort: 'Je eerste klappen op de grond zijn gratis.', max: 4, base: 420, op: 1700, groei: 2.1, groep: 'stuiter' },
+  { id: 'wolk', naam: 'Wolkentrap', kort: 'Wolken kaatsen je hoger.', max: 6, base: 340, op: 2500, groep: 'stuiter' },
+  { id: 'boei', naam: 'Reddingsboei', kort: 'Eén extra sprong als je stilvalt.', max: 5, base: 900, op: 4400, groei: 1.9, groep: 'stuiter' },
+  // vaart: snelheid maken, dashen en snelheid houden (ook in de Reuzenzwam)
+  { id: 'sjaal', naam: 'Windsjaal', kort: 'Je topsnelheid gaat omhoog.', max: 10, base: 190, op: 0, groep: 'vaart' },
+  { id: 'neus', naam: 'Dashkracht', kort: 'Meer dashes, bredere klap.', max: 10, base: 240, op: 900, groep: 'vaart' },
+  { id: 'muts', naam: 'Gladde Hoed', kort: 'Je glijdt door als je de grond raakt.', max: 10, base: 160, op: 400, groep: 'vaart' },
+  { id: 'laad', naam: 'Snellader', kort: 'Je dash laadt sneller op.', max: 8, base: 280, op: 1200, groep: 'vaart' },
+  { id: 'wortel', naam: 'Vreetkaken', kort: 'Dieper door de Reuzenzwam.', max: 10, base: 220, op: 1100, groep: 'vaart' },
+  { id: 'dreun', naam: 'Dreundash', kort: 'Een rake dash geeft meer vaart.', max: 8, base: 360, op: 1900, groep: 'vaart' },
+  { id: 'zolen', naam: 'Stalen Zolen', kort: 'Korter vast op een stekelhelm.', max: 5, base: 460, op: 2900, groei: 1.8, groep: 'vaart' },
+  { id: 'meewind', naam: 'Meewind', kort: 'De lucht remt je minder af.', max: 8, base: 520, op: 3400, groep: 'vaart' },
+  // geld: wat je vlucht oplevert
+  { id: 'smulzak', naam: 'Diepe Zakken', kort: 'Meer geld per renner.', max: 10, base: 220, op: 0, groep: 'geld' },
+  { id: 'magneet', naam: 'Geldmagneet', kort: 'Geld in de lucht komt naar je toe.', max: 8, base: 200, op: 300, groep: 'geld' },
   { id: 'ster', naam: 'Dikke Bundels', kort: 'Geld in de lucht is meer waard.', max: 8, base: 260, op: 1000, groep: 'geld' },
-  { id: 'reis', naam: 'Kilometerteller', kort: 'Meer geld voor je afstand.', max: 8, base: 300, op: 1400, groep: 'geld' },
+  { id: 'reis', naam: 'Kilometergeld', kort: 'Meer geld voor je afstand.', max: 8, base: 300, op: 1400, groep: 'geld' },
   { id: 'kas', naam: 'Combokas', kort: 'Een hoge combo geeft meer geld.', max: 8, base: 380, op: 2000, groep: 'geld' },
   { id: 'goud', naam: 'Goudkoorts', kort: 'Vaker een Gouden Zwam op de weg.', max: 6, base: 480, op: 2700, groep: 'geld' },
   { id: 'bonus', naam: 'Bonusbord', kort: 'Meer bonus op het uitslagbord.', max: 6, base: 560, op: 3200, groep: 'geld' },
   { id: 'schat', naam: 'Schatgraver', kort: 'Meer geld uit de Reuzenzwam.', max: 6, base: 640, op: 4000, groep: 'geld' },
-  // geluk
-  { id: 'klaver', naam: 'Geluksklaver', kort: 'Hulpjes komen vaker langs.', max: 10, base: 200, op: 200, groep: 'geluk' },
-  { id: 'wortel', naam: 'Vreetkaken', kort: 'Je vreet je dieper door de Reuzenzwam.', max: 10, base: 220, op: 1100, groep: 'geluk' },
-  { id: 'oog', naam: 'Lange Teugel', kort: 'Hulpjes nemen je verder mee.', max: 8, base: 300, op: 1300, groep: 'geluk' },
-  { id: 'kussen', naam: 'Stuitkussen', kort: 'Je eerste klap op de grond is gratis.', max: 4, base: 420, op: 1700, groei: 2.1, groep: 'geluk' },
-  { id: 'band', naam: 'Hulpjesvriend', kort: 'Hulpjes helpen je harder.', max: 8, base: 440, op: 2400, groep: 'geluk' },
-  { id: 'zolen', naam: 'Stalen Zolen', kort: 'Stekelhelmen houden je korter vast en remmen minder.', max: 5, base: 460, op: 2900, groei: 1.8, groep: 'geluk' },
-  { id: 'mand', naam: 'Eiermand', kort: 'Vaker een ei onderweg.', max: 5, base: 600, op: 3600, groei: 1.8, groep: 'geluk' },
-  { id: 'boei', naam: 'Reddingsboei', kort: 'Eén keer per vlucht nog een sprong.', max: 5, base: 900, op: 4400, groei: 1.9, groep: 'geluk' },
+  // hulpjes: staan bij de hulpjes zelf
+  { id: 'klaver', naam: 'Geluksklaver', kort: 'Hulpjes komen vaker langs.', max: 10, base: 200, op: 200, groep: 'hulpjes' },
+  { id: 'oog', naam: 'Lange Teugel', kort: 'Hulpjes nemen je verder mee.', max: 8, base: 300, op: 1300, groep: 'hulpjes' },
+  { id: 'band', naam: 'Sterke Band', kort: 'Hulpjes helpen je harder.', max: 8, base: 440, op: 2400, groep: 'hulpjes' },
+  { id: 'mand', naam: 'Eierjager', kort: 'Vaker een ei onderweg.', max: 5, base: 600, op: 3600, groei: 1.8, groep: 'hulpjes' },
 ];
-export const GROEPEN = [['knal', 'Knal'], ['vlucht', 'Vlucht'], ['geld', 'Geld'], ['geluk', 'Geluk']];
+// tabs in de winkel, op volgorde van je vlucht; in 'hulpjes' liggen ook de HELPERS zelf
+export const GROEPEN = [['lancering', 'Lancering'], ['stuiter', 'Stuiter'], ['vaart', 'Vaart'], ['geld', 'Geld'], ['hulpjes', 'Hulpjes']];
 export const UPGRADE_IDS = UPGRADES.map(u => u.id);
 const U = Object.fromEntries(UPGRADES.map(u => [u.id, u]));
 

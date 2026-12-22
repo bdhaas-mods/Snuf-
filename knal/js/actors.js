@@ -66,6 +66,9 @@ const POSES = {
   geprikt(o, k, t) {   // zit vast op de stekels: benen wijd vooruit, armen maaien, ogen als schoteltjes
     const f = Math.sin(t * 31), g = Math.cos(t * 27); gL(o, -0.80, 1.34 + 0.20 * f, 0.10 + 0.12 * g, 0, 0, 0.9); gR(o, 0.80, 1.34 - 0.20 * g, 0.10 + 0.12 * f, 0, 0, -0.9); sL(o, -0.24, 0.42 + 0.08 * g, 0.52, -1.0); sR(o, 0.24, 0.42 - 0.08 * g, 0.52, -1.0); o[I.lx] = -0.10; o[I.hrx] = -0.12 + 0.06 * f; o[I.hrz] = 0.10 * g; o[I.mo] = 1; o[I.eye] = 1.22; o[I.brow] = 0.03; o[I.yaw] = 0.9; o[I.sq] = 1 + 0.03 * f;
   },
+  bal(o, k, t, c) {   // opgerold: knieën tegen de borst, armen eromheen, kin op de borst; de hele bal rolt om zijn midden
+    gL(o, -0.40, 0.62, 0.52, -1.1, 0, 0.7); gR(o, 0.40, 0.62, 0.52, -1.1, 0, -0.7); sL(o, -0.02, 0.46, 0.34, -0.5); sR(o, 0.02, 0.46, 0.30, -0.5); o[I.lx] = 0.42; o[I.udy] = -0.16; o[I.hrx] = 0.42; o[I.sq] = 0.86; o[I.eye] = 0.7; o[I.brow] = -0.02; o[I.mo] = -0.2; o[I.yaw] = 0.95; o[I.tilt] = c.rol || 0;
+  },
   juich(o, k, t) { const h = Math.max(0, Math.sin(t * 10)); gL(o, -0.72, 1.62 + 0.20 * h, 0.22, 0, 0, 0.2); gR(o, 0.40, 0.70, 0.30, -1.1, 0, -0.3); o[I.udy] = 0.14 * h; sL(o, -0.12, 0.1 * h, 0.04); sR(o, 0.12, 0.1 * h, 0.04); o[I.sq] = 0.95 + 0.08 * h; o[I.mo] = 0.9; o[I.hrx] = -0.22; o[I.eye] = 0.95; o[I.brow] = -0.012; o[I.yaw] = 0.55; },   // vuist in de lucht
 };
 export const SNUF_ACTIONS = Object.keys(POSES);
@@ -80,16 +83,16 @@ function makeHero(opt, scale) {
   
   const self = {
     root, ch, scale, center: CENTER, get action() { return action; }, get time() { return k; },
-    setAction(n, extra) { if (!POSES[n]) n = 'vlieg'; if (n === action && n !== 'stuiter' && n !== 'inslag') return; if (action === 'stuiter' || n === 'stuiter') cur[I.tilt] = cur[I.tilt] % TAU; if (cur[I.tilt] < -PI * 1.2) cur[I.tilt] += TAU; action = n; k = 0; if (n === 'moe') sprV -= 6; if (n === 'duik') sprV += 9; if (n === 'vlieg' && extra?.launch) sprV += 16; },
+    setAction(n, extra) { if (!POSES[n]) n = 'vlieg'; if (n === action && n !== 'stuiter' && n !== 'inslag') return; if (action === 'stuiter' || n === 'stuiter' || action === 'bal') cur[I.tilt] = cur[I.tilt] % TAU; if (cur[I.tilt] < -PI * 1.2) cur[I.tilt] += TAU; action = n; k = 0; if (n === 'moe') sprV -= 6; if (n === 'duik') sprV += 9; if (n === 'vlieg' && extra?.launch) sprV += 16; },
     bump(v) { sprV += v; }, flash: (v) => ch.setFlash(v),
     anchor(n, out) { return ch.getAnchor(n, out); },
     update(dt, t, o) { let q = Math.min(dt, 0.5); do { const h = Math.min(q, 0.034); q -= h; self.step(h, t - q, o); } while (q > 1e-4); },
     step(dt, t, o) {
-      k += dt; if (o) { if (o.vx !== undefined) ctx.vx = o.vx; if (o.vy !== undefined) ctx.vy = o.vy; if (o.pull !== undefined) ctx.pull = o.pull; } ctx.speed = Math.hypot(ctx.vx, ctx.vy);
+      k += dt; if (o) { if (o.vx !== undefined) ctx.vx = o.vx; if (o.vy !== undefined) ctx.vy = o.vy; if (o.pull !== undefined) ctx.pull = o.pull; ctx.rol = o.rol || 0; } ctx.speed = Math.hypot(ctx.vx, ctx.vy);
       if (action === 'stuiter' && k > 0.31) { cur[I.tilt] += TAU; action = 'vlieg'; }
       tgt.fill(0); tgt[I.eye] = tgt[I.eyeS] = tgt[I.nose] = tgt[I.sq] = 1; POSES[action](tgt, k, t, ctx);
       const r = first ? 1 : 1 - Math.exp(-(FAST[action] || 28) * dt); first = false; for (let i = 0; i < NP; i++) cur[i] += (tgt[i] - cur[i]) * r;
-      if (action === 'inslag' || action === 'stuiter') cur[I.sq] = tgt[I.sq]; if (action === 'stuiter') cur[I.tilt] = tgt[I.tilt];
+      if (action === 'inslag' || action === 'stuiter') cur[I.sq] = tgt[I.sq]; if (action === 'stuiter' || action === 'bal') cur[I.tilt] = tgt[I.tilt];
       for (let i = 0; i < 6; i++) { pose.gL[i] = cur[i]; pose.gR[i] = cur[6 + i]; pose.sL[i] = cur[12 + i]; pose.sR[i] = cur[18 + i]; }
       pose.lx = cur[I.lx]; pose.lz = cur[I.lz]; pose.udy = cur[I.udy]; pose.hrx = cur[I.hrx]; pose.hry = cur[I.hry]; pose.hrz = cur[I.hrz]; pose.mo = cur[I.mo]; pose.eye = cur[I.eye]; pose.eyeS = cur[I.eyeS]; pose.brow = cur[I.brow];
       pose.boot = cur[I.boot];
@@ -97,7 +100,7 @@ function makeHero(opt, scale) {
       // rek langs de vliegrichting (in de lucht) of recht omhoog (op de grond)
       const air = action === 'vlieg' || action === 'duik', a = action === 'duik' ? -PI / 2 + 0.2 : air && ctx.speed > 3 ? Math.atan2(ctx.vy, ctx.vx) : PI / 2, s = clamp((air ? (action === 'duik' ? 1.20 : 1) + (cur[I.sq] - 1) : cur[I.sq]) + spr, 0.3, 1.8), q = 1 / Math.sqrt(s);
       dirG.rotation.z = a; strG.scale.set(s, Math.min(q, 1.7), Math.min(q, 1.7)); tilt.rotation.z = -a + cur[I.tilt];
-      dirG.position.y = C * (air || action === 'stuiter' || action === 'vuurvogelhang' || action === 'bubbel' ? CENTER / C : s);   // op de grond: voeten blijven staan
+      dirG.position.y = C * (air || action === 'stuiter' || action === 'bal' || action === 'vuurvogelhang' || action === 'bubbel' ? CENTER / C : s);   // op de grond: voeten blijven staan
       if (ST.n) { const sm = ch.smeer, sp2 = ctx.speed; let x = 0, y = 0; if (action === 'duik') y = k < 0.03 ? 0.8 : 1.7; else if (action === 'inslag' && k < 0.05) y = 0.6; else if ((action === 'vlieg' || action === 'stuiter') && sp2 > 26) { const q = clamp((sp2 - 40) / 60, 0, 1) * 0.35 + (k < 0.08 ? 1.3 : 0); x = -ctx.vx / sp2 * q; y = -ctx.vy / sp2 * q; } sm.set(x, y); }   // smear: één kant van de tekening wordt uitgetrokken
       inner.children[0].rotation.y = cur[I.yaw]; ch.update(dt, arg);
     },
