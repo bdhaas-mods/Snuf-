@@ -27,9 +27,9 @@ const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
 const KAARTEN = ['reservevuur', 'neusraket', 'voltreffer'];
 const TELLERS = ['blubs', 'voltreffer', 'hulpjes', 'raakduiken', 'duiken', 'afstand'];
 export const KAART_INFO = {
-  reservevuur: { naam: 'Reservevuur', tekst: 'Eén keer opnieuw vonken als je stilvalt.' },
-  neusraket: { naam: 'Dashraket', tekst: 'Twee dashes extra in één ronde.' },
-  voltreffer: { naam: 'Voltreffer-kaart', tekst: 'Je volgende knal is altijd raak.' },
+  reservevuur: { naam: 'Backup Fire', tekst: 'Fire up again once when you stall.' },
+  neusraket: { naam: 'Dash Rocket', tekst: 'Two extra dashes in one run.' },
+  voltreffer: { naam: 'Direct Hit card', tekst: 'Your next launch always hits.' },
 };
 
 // gang ↔ tekst: 6 hex-tekens (24 rijen) per kolom; lege kolommen aan het eind laten we weg
@@ -114,7 +114,7 @@ export const meta = {
   price(id) { const p = meta.fullPrice(id); return p === null ? null : meta.state.kortingen > 0 ? Math.max(5, Math.round(p * 0.7 / 5) * 5) : p; },
   // sommige hulpjes komen pas in de winkel na een doorbraak
   // geeft '' als het open is, anders wat je nog moet doen ('Poort 1' of '1600 m')
-  dicht(id) { const h = B.HELPERS.find((x) => x.id === id) || B.UPGRADES.find((x) => x.id === id); if (!h || meta.level(id) > 0) return ''; if (h.na) return meta.state.zwam[h.na - 1].open ? '' : 'Poort ' + h.na; return h.op > meta.state.record ? h.op + ' m' : ''; },
+  dicht(id) { const h = B.HELPERS.find((x) => x.id === id) || B.UPGRADES.find((x) => x.id === id); if (!h || meta.level(id) > 0) return ''; if (h.na) return meta.state.zwam[h.na - 1].open ? '' : 'Gate ' + h.na; return h.op > meta.state.record ? h.op + ' m' : ''; },
   /** het eerstvolgende figuur dat je met afstand vrijspeelt */
   volgende() { return B.HELPERS.filter((h) => h.op > meta.state.record && !(meta.state.hulp[h.id] > 0)).sort((a, b) => a.op - b.op)[0] || null; },
   /** net gekocht en nog nooit ontmoet: die komt als eerste langs */
@@ -157,12 +157,12 @@ export const meta = {
     const s = meta.state;
     if (s.eieren > 0) s.eieren--; else if (meta.eggWait() === 0) s.gratisEiOp = Date.now() + EI_MS; else return null;
     const basis = 40 + Math.min(900, s.record * 0.12), stof = () => Math.round(basis * (0.8 + rnd() * 0.8) / 5) * 10;
-    const uit = [{ soort: 'sterrenstof', naam: 'Geld', aantal: stof(), tekst: 'Voor in de winkel.' }];
+    const uit = [{ soort: 'sterrenstof', naam: 'Cash', aantal: stof(), tekst: 'For the shop.' }];
     const bak = [...KAARTEN, 'korting', 'sterrenstof'];
     while (uit.length < 3) {
       const k = bak.splice(Math.floor(rnd() * bak.length), 1)[0];
-      if (k === 'sterrenstof') uit.push({ soort: k, naam: 'Geld', aantal: stof(), tekst: 'Nog een handje extra.' });
-      else if (k === 'korting') { if (s.kortingen < 9) uit.push({ soort: k, naam: 'Korting', aantal: 1, tekst: 'Korting op je volgende aankoop.' }); }
+      if (k === 'sterrenstof') uit.push({ soort: k, naam: 'Cash', aantal: stof(), tekst: 'A little extra.' });
+      else if (k === 'korting') { if (s.kortingen < 9) uit.push({ soort: k, naam: 'Discount', aantal: 1, tekst: 'Discount on your next purchase.' }); }
       else uit.push({ soort: k, aantal: 1, ...KAART_INFO[k] });
     }
     for (const u of uit) { if (u.soort === 'sterrenstof') s.munten += u.aantal; else if (u.soort === 'korting') s.kortingen++; else s.kaarten[u.soort]++; }

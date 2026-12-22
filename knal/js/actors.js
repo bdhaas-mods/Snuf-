@@ -7,7 +7,7 @@
 //    'stuiter' gaat na 0,31 s vanzelf over in 'vlieg'.  .bump(v) = extra veer (− plat, + lang).  .anchor('nose'|'handL'|'handR'|'head', out)
 // createBlub(kind) kinds: drup, bolle, sliert, knob, gulle (alleen munten), plak, rover, helm (alleen te dashen), juicher (sfeer)   acties: stil, loop, paniek, kijk, plat, juich, vrij
 // createBlubField(scene) → zie blubs.js: spawn/kill/update/list/clear
-// createPortier(0|1|2)  Dommel, Juffrouw Spiegel, Kolonel Kastanje (3–3,6 m, kijkt naar −x, naar de Knalpaddo). acties: idle, geraakt, ko, juich.
+// createPortier(0|1|2)  Dommel, Miss Mirror, Colonel Chestnut (3–3,6 m, kijkt naar −x, naar de Knalpaddo). acties: idle, geraakt, ko, juich.
 //    .weak (true op het zwakke moment), .weakIn (sec tot volgende zwakke moment), .hitY (hoogte buik), .naam; opts: { hp: 0..1 } → pleister en bult
 // createKnalpaddo()  .setPull(0..1, hoekRad)  .release()  .seat(out) = wereldpunt waar Snufs voeten staan, .axis = hoek van de kelk (rad)
 // createHelper(kind) boembes, raketslak, vuurvogel, pluis, bubbel, doornstruik, gulle, plak   .r = straal voor botsing, .cy = midden-hoogte
@@ -141,7 +141,7 @@ function base(b, B, N, o) {
 const TP = 1.25;   // tempo van de portier-cyclus
 const PORTIERS = [
   { // ---- DOMMEL: slaperige piccolo. Zwak: als hij enorm gaapt ----
-    naam: 'Dommel', hitY: 1.5, cyc: 3.6, w0: 2.0, w1: 2.95,
+    naam: 'Dozer', hitY: 1.5, cyc: 3.6, w0: 2.0, w1: 2.95,
     sh: { eu: 0.4, er: 0.34, md: 1.1, ax: 1.05, ay: 1.75, st: 1, hat: 2.85, pl: face(0.62, 1.05, 0.98), bu: [-0.45, 2.75, 0.25], e1: face(-1.18, 0.95, 0.4), e2: face(0, 0.95, 1.05) }, ey: 2.2, my: 1.55, ed: 0.72,
     build(b, B, N) {
       const c = 0x5a7dff; b.add(lathe([[0, 0.08], [0.9, 0.12], [1.28, 0.7], [1.2, 1.35], [0.9, 2.0], [0.74, 2.5], [0.45, 2.85], [0, 2.95]], 34), c, { j: 1, g: 1, c2: 0x7a3cf0, gy: [0.1, 1.7] });
@@ -163,7 +163,7 @@ const PORTIERS = [
     },
   },
   { // ---- JUFFROUW SPIEGEL: ijdel, groot bladschild. Zwak: als ze het schild laat zakken om in haar spiegeltje te kijken ----
-    naam: 'Juffrouw Spiegel', hitY: 1.6, cyc: 3.9, w0: 2.15, w1: 3.05,
+    naam: 'Miss Mirror', hitY: 1.6, cyc: 3.9, w0: 2.15, w1: 3.05,
     sh: { eu: 0.33, er: 0.31, md: 0.72, ax: 0.74, ay: 1.75, st: 0.75, hat: 2.95, pl: face(-0.5, 1.0, 0.86), bu: [0.35, 3.1, 0.35], e1: face(0.95, 1.5, 0.75), e2: face(-0.95, 1.6, 0.6) }, ey: 2.45, my: 1.95, ed: 0.5,
     build(b, B, N) {
       const c = 0xff62b8; b.add(lathe([[0, 0.08], [0.82, 0.1], [1.02, 0.5], [0.8, 1.05], [0.56, 1.45], [0.66, 1.95], [0.78, 2.4], [0.6, 2.85], [0, 3.05]], 32), c, { j: 1, g: 1, c2: 0xa430e8, gy: [0.1, 1.6] });
@@ -191,7 +191,7 @@ const PORTIERS = [
     },
   },
   { // ---- KOLONEL KASTANJE: stekelige bolster als harnas. Zwak: na een reuzen-HATSJOE staat de bolster wijd open ----
-    naam: 'Kolonel Kastanje', hitY: 1.55, cyc: 4.2, w0: 2.6, w1: 3.45,
+    naam: 'Colonel Chestnut', hitY: 1.55, cyc: 4.2, w0: 2.6, w1: 3.45,
     sh: { eu: 0.4, er: 0.3, md: 1.0, ax: 1.2, ay: 1.5, st: 1.15, hat: 2.7, pl: face(-0.55, 1.05, 1.02), bu: [-0.4, 2.65, 0.35], e1: [-0.25, 0.35, 0.7], e2: [-0.25, 0.35, -0.7] }, ey: 2.1, my: 1.32, ed: 0.76,
     build(b, B, N) {
       const c = 0xffb070; b.add(blobGeo((x, y, z) => [x * 1.08, 1.45 + y * 1.35, z * 1.05], 30, 22), c, { j: 0.9, g: 1, c2: 0xe8486a, gy: [0.2, 2.2] });
@@ -230,7 +230,7 @@ export function createPortier(i = 0) {
     get weak() { return action === 'idle' && u > D.w0 && u < D.w1; },
     /** wat er gebeurt als Snuf over dt seconden inslaat: 'schild' (omhoog), 'open' (zakt of gaat weer op) of 'crit' (hij let niet op) */
     straks(dt) { if (action !== 'idle' && action !== 'juich') return 'open'; const q = (u + dt * TP) % D.cyc; return q > D.w0 && q < D.w1 ? 'crit' : q > D.w0 - 0.55 && q < D.w1 + 0.3 ? 'open' : 'schild'; },
-    /** hoe hoog het schild staat, 0..1 (Juffrouw Spiegel en Kolonel Kastanje hebben hun eigen schild) */
+    /** hoe hoog het schild staat, 0..1 (Miss Mirror en Colonel Chestnut hebben hun eigen schild) */
     get dekking() { return action === 'idle' || action === 'juich' ? 1 - sst(D.w0 - 0.62, D.w0 - 0.38, u) * (1 - sst(D.w1 + 0.2, D.w1 + 0.42, u)) : 0; }, los: i > 0, get weakIn() { return (u < D.w0 ? D.w0 - u : u < D.w1 ? 0 : D.cyc - u + D.w0) / TP; }, cycle: D.cyc / TP,
     setAction(a) { action = a; k = 0; if (a === 'geraakt') { fl = 1; sprV = -16; } if (a === 'ko') { fl = 1; sprV = -20; } if (a === 'idle') u = 0; },
     update(dt, t, o) { let q = Math.min(dt, 0.5); do { const h = Math.min(q, 0.034); q -= h; this.step(h, t - q, o); } while (q > 1e-4); },

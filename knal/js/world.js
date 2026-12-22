@@ -22,9 +22,9 @@ export const VIEW = { fov: 36, z: 17.8, minY: 4.3 };   // vaste zoom: ± 25 × 1
 export const LAUNCH = { paddoX: 0, portierX: 9 };
 const C = (h) => new THREE.Color(h);
 export const ZONES = [
-  { naam: 'Zwammendorp-rand', top: C(0x24126a), mid: C(0x5b2cae), hor: C(0xff7f62), hil: C(0x43259a), g0: '#1d6a68', g1: '#165553', path: '#9079d6', glow: '#ffb24a', spark: C(0xffb868) },
-  { naam: 'Fluisterwoud', top: C(0x0a1a60), mid: C(0x1a56b4), hor: C(0x54e4e4), hil: C(0x174a9c), g0: '#137476', g1: '#0e5c62', path: '#7f9fe2', glow: '#5ef0ff', spark: C(0x7af4ff) },
-  { naam: 'Gloeimoeras', top: C(0x220a4c), mid: C(0x56208c), hor: C(0xbcf050), hil: C(0x4a2282), g0: '#47752c', g1: '#375f28', path: '#a582c8', glow: '#c8ff4a', spark: C(0xc8ff50) },
+  { naam: 'Shroomville Outskirts', top: C(0x24126a), mid: C(0x5b2cae), hor: C(0xff7f62), hil: C(0x43259a), g0: '#1d6a68', g1: '#165553', path: '#9079d6', glow: '#ffb24a', spark: C(0xffb868) },
+  { naam: 'Whisperwood', top: C(0x0a1a60), mid: C(0x1a56b4), hor: C(0x54e4e4), hil: C(0x174a9c), g0: '#137476', g1: '#0e5c62', path: '#7f9fe2', glow: '#5ef0ff', spark: C(0x7af4ff) },
+  { naam: 'Glowing Swamp', top: C(0x220a4c), mid: C(0x56208c), hor: C(0xbcf050), hil: C(0x4a2282), g0: '#47752c', g1: '#375f28', path: '#a582c8', glow: '#c8ff4a', spark: C(0xc8ff50) },
 ];
 // uTop/uMid/uHor lineair; uHz = nevelkleur (sRGB), al voorbereid op de CPU
 const G = { uTime: U.uTime, uTop: { value: C(0) }, uMid: { value: C(0) }, uHor: { value: C(0) }, uHz: { value: C(0) }, uCamY: { value: 5 }, uK: { value: 0.0115 }, uL: { value: Array.from({ length: 9 }, () => new THREE.Color()) } };
@@ -627,7 +627,7 @@ function makeKo() {
 #endif
  gl_FragColor = vec4(mix(c, vec3(1.0), uK), 1.0); }` }))); bg.renderOrder = 900; bg.frustumCulled = false; root.add(bg);
   const [cv, x] = canvas(1024, 512), tx = tex(cv, false), w = new THREE.Mesh(new THREE.PlaneGeometry(13, 6.5), new THREE.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false })); w.renderOrder = -50; w.frustumCulled = false; root.add(w); tx.colorSpace = THREE.SRGBColorSpace; root.visible = false;
-  const paint = () => { x.clearRect(0, 0, 1024, 512); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; [['KNAL', 250, 135, -0.05], ['OUT!', 250, 368, -0.05]].forEach(([t, s2, y, r], i) => { x.save(); x.translate(512 + (i ? 70 : -50), y); x.rotate(r); x.transform(1, 0, -0.16, 1, 0, 0); x.font = `900 ${s2}px Knal, "Baloo 2", "Arial Black", sans-serif`; const mw = Math.min(1, 860 / x.measureText(t).width); x.scale(mw, 0.94); x.strokeStyle = '#1d1240'; x.lineWidth = 58; x.strokeText(t, 10, 14); x.strokeStyle = '#fff6dc'; x.lineWidth = 26; x.strokeText(t, 0, 0); const g = x.createLinearGradient(0, -110, 0, 110); g.addColorStop(0, '#ffc02e'); g.addColorStop(0.5, '#ff7a1e'); g.addColorStop(0.51, '#f2442a'); g.addColorStop(1, '#ff6a2a'); x.fillStyle = g; x.fillText(t, 0, 0); x.restore(); }); tx.needsUpdate = true; };
+  const paint = () => { x.clearRect(0, 0, 1024, 512); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; [['KNOCK', 215, 135, -0.05], ['OUT!', 250, 368, -0.05]].forEach(([t, s2, y, r], i) => { x.save(); x.translate(512 + (i ? 70 : -50), y); x.rotate(r); x.transform(1, 0, -0.16, 1, 0, 0); x.font = `900 ${s2}px Knal, "Baloo 2", "Arial Black", sans-serif`; const mw = Math.min(1, 860 / x.measureText(t).width); x.scale(mw, 0.94); x.strokeStyle = '#1d1240'; x.lineWidth = 58; x.strokeText(t, 10, 14); x.strokeStyle = '#fff6dc'; x.lineWidth = 26; x.strokeText(t, 0, 0); const g = x.createLinearGradient(0, -110, 0, 110); g.addColorStop(0, '#ffc02e'); g.addColorStop(0.5, '#ff7a1e'); g.addColorStop(0.51, '#f2442a'); g.addColorStop(1, '#ff6a2a'); x.fillStyle = g; x.fillText(t, 0, 0); x.restore(); }); tx.needsUpdate = true; };
   paint(); return { root, w, u, paint };
 }
 // tekstbordje
@@ -657,7 +657,7 @@ export function createWorld(scene, opts = {}) {
   const isl = [S('eiland', { n: 4, W: 130, z: [-14, -30], y: [34, 52], s: [1, 1.7], tint: 'zacht', bot: 18, top: 75, p: 0.8, clear: false }), S('eiland', { n: 4, W: 150, z: [-16, -40], y: [62, 100], s: [1.2, 2.2], tint: 'zacht', bot: 45, top: 125, p: 0.8 })];
   const zwam = makeZwam(W, root);
   // bord aan het einde van deel 1
-  const end = new THREE.Group(); { const b = builder(); for (const s of [-1, 1]) b.tube(0x8a4f9a, [[s * 3.3, -0.2, 0, 0.26], [s * 3.2, 4.9, 0, 0.2]], { seg: 8 }); b.add(new THREE.BoxGeometry(6.6, 3.1, 0.2), 0x6a3a24, { p: [0, 3.4, -0.02] }); for (const s of [-1, 1]) cap(b, 0xff5f9a, [s * 3.2, 4.85, 0], [0.7, 0.5, 0.7], { gl: 0.3 }); const g = b.build(); g.setAttribute('iT', new THREE.InstancedBufferAttribute(new Float32Array([1, 1, 1, 0]), 4)); const m = new THREE.InstancedMesh(g, decorMats()[1], 1); m.setMatrixAt(0, new THREE.Matrix4()); m.frustumCulled = false; decorSchil(m); end.add(m); const t = sign([['Wordt', 84, '#ffd84a', 80], ['vervolgd!', 78, '#ff9ad8', 172]], 6.2, 2.8); t.position.set(0, 3.4, 0.12); end.add(t); }
+  const end = new THREE.Group(); { const b = builder(); for (const s of [-1, 1]) b.tube(0x8a4f9a, [[s * 3.3, -0.2, 0, 0.26], [s * 3.2, 4.9, 0, 0.2]], { seg: 8 }); b.add(new THREE.BoxGeometry(6.6, 3.1, 0.2), 0x6a3a24, { p: [0, 3.4, -0.02] }); for (const s of [-1, 1]) cap(b, 0xff5f9a, [s * 3.2, 4.85, 0], [0.7, 0.5, 0.7], { gl: 0.3 }); const g = b.build(); g.setAttribute('iT', new THREE.InstancedBufferAttribute(new Float32Array([1, 1, 1, 0]), 4)); const m = new THREE.InstancedMesh(g, decorMats()[1], 1); m.setMatrixAt(0, new THREE.Matrix4()); m.frustumCulled = false; decorSchil(m); end.add(m); const t = sign([['To be', 84, '#ffd84a', 80], ['continued', 72, '#ff9ad8', 172]], 6.2, 2.8); t.position.set(0, 3.4, 0.12); end.add(t); }
   const bordX = () => W.gates[2].x + W.gates[2].dik + 14; end.position.set(bordX(), 0, -4); root.add(end);
   const koK = makeKo(); root.add(koK.root); let koWas = false;
   const over = (i, x) => { const g = W.gates[i], m = g.x + g.dik / 2, b = Math.max(6, g.dik / 2 - 20); return sst(m - b, m + b, x); };
