@@ -126,6 +126,9 @@ void main() {
   let druk = 0, kalm = 1;
   const SCHOK = {}, B = {
     stof(x, y, o, p) { cloud(x, y, Math.round((o.n || 7) * Math.min(1.6, p + 0.3)), 0.75 * p, typeof o.color === 'number' ? o.color : 0x8a84a4, 0.6); puin(x, y + 0.1, Math.round(3 + 4 * p), 0.55 * p); if (p > 0.9) plak(x, 2.2 * p, 0.24, 0); },
+    brok(x, y, o, p) {   // ronde brokken vlees die naar achteren van de rollende bal af tuimelen
+      const n = o.n || 6, C = o.kleuren || [0xffe3c2, 0xffcf9e, 0xf7b98a]; for (let i = 0; i < n; i++) { rs(); const a = R(0.55, PI + 0.5), q = R(5, 17) * p; P.vx = Math.cos(a) * q + (o.vx || 0) * 0.45; P.vy = Math.sin(a) * q + 3; P.g = 40; P.life = R(0.5, 0.95); P.s0 = R(0.26, 0.72) * Math.min(1.3, 0.6 + 0.5 * p); P.s1 = P.s0 * 0.9; P.rot = R(0, 6); P.rv = R(-14, 14); P.z = R(-0.6, 2.2); put(S.rots, x + R(-0.5, 0.9), y + R(-0.9, 1.1), C[i % C.length]); }
+    },
     klets(x, y, o, p) {   // klodder in de kleur van het geraakte poppetje, straal omhoog achter de vlieger aan, lage stofpluimen
       const c = kleur(o.color, 0x25e6d2), gy = Math.max(0.3, y - 0.3); rs(); P.s0 = 1.1 * p; P.s1 = 2.1 * p; P.life = 0.32; P.z = -1.6; P.rot = R(0, 6); put(S.splat, x, gy + 0.6 * p, c);
       const n = Math.max(3, Math.round((o.n || 9) * Math.min(1.2, 0.5 + p * 0.6) * kalm)); for (let i = 0; i < n; i++) { rs(); const a = R(0.3, PI - 0.3), q = R(9, 24) * Math.sqrt(p); P.vx = Math.cos(a) * q; P.vy = Math.sin(a) * q; P.g = 58; P.life = R(0.4, 0.75); P.s0 = R(0.14, 0.46) * p; P.s1 = P.s0 * 0.75; P.st = 0.7; P.z = R(-0.5, 1.8); put(i % 3 ? S.druppel : S.gelei, x, gy, c); }

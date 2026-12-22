@@ -130,7 +130,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
   const VLEES = 0xffe3c2, HUID = 0xff6f61; let hapT = 0, hapN = 0, hapGeld = 0;
   function smak(s, dt) {
     hapT -= dt; if (!hapN || hapT > 0) return; const p = Math.min(1, hapN / 3); hapT = 0.11;
-    play('spat', { vol: 0.55 + 0.3 * p }); burst('klets', s.x + 1.4, s.y + 0.9, { color: VLEES, n: 5, power: 0.55 + 0.35 * p }); bump(0.10 + 0.08 * p); dreun = -0.05 - 0.05 * p; if (hapN >= 2) tril(8);
+    play('spat', { vol: 0.55 + 0.3 * p }); burst('brok', s.x + 0.4, s.y + 1.0, { n: 4 + Math.round(4 * p), power: 0.7 + 0.5 * p, vx: s.vx }); bump(0.10 + 0.08 * p); dreun = -0.05 - 0.05 * p; if (hapN >= 2) tril(8);
     if (hapGeld > 0) geef(s.x + 1.5, s.y + 1.4, hapGeld, true); hapN = hapGeld = 0;
   }
   const TRAILS = ['snelheid', 'regenboog', 'vuur', 'rook', 'duik', 'glinster'];
