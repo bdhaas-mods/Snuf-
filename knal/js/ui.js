@@ -183,7 +183,7 @@ const DOET = {
   smulzak: ['Geld', (d) => x(d.coinMult)], magneet: ['Bereik', (d) => g1(1.7 + d.magneet), 'm'], ster: ['Waarde', (d) => x(d.sterWaarde)], reis: ['Geld', (d) => nl(1000 / 22 * Math.sqrt(d.coinMult) * d.reis), 'per km'], kas: ['Combo', (d) => x(d.kas)], goud: ['Goud', (d) => Math.round(1000 * d.goudKans), 'per 1.000'], bonus: ['Bonus', (d) => Math.round(100 * d.bonusDeel), 'per 100'], schat: ['Buit', (d) => x(d.schat)],
   klaver: ['Zo vaak', (d) => x(1 / d.helperGap)], oog: ['Rit', (d) => x(d.oog)], band: ['Kracht', (d) => x(1 + d.band)], mand: ['Kans', (d) => x((0.3 + d.eiKans) / 0.3)],
 };
-const kr = (l) => x(1 + 0.18 * (l - 1)), HDOET = { gulle: ['Buit', (l) => B.gulleCoins(l), 'geld'], hemelpijl: ['Hoogte', (l) => B.hemelTop(l), 'm'], eenhoorn: ['Rit', (l) => g1(3.3 + 0.35 * l), 'sec'], pluis: ['Turbo', (l) => g1(3 + 0.6 * l), 'sec'], vuurvogel: ['Vlucht', (l) => g1(2.8 + 0.5 * l), 'sec'], bubbel: ['Rolt', (l) => g1(2.6 + 0.3 * l), 'sec'], feestkever: ['Buit', (l) => x(B.feestBuit(l))] };
+const kr = (l) => x(1 + 0.18 * (l - 1)), HDOET = { geldkar: ['Rit', (l) => g1(B.karTijd(l)), 'sec'], gulle: ['Buit', (l) => B.gulleCoins(l), 'geld'], hemelpijl: ['Hoogte', (l) => B.hemelTop(l), 'm'], eenhoorn: ['Rit', (l) => g1(3.3 + 0.35 * l), 'sec'], pluis: ['Turbo', (l) => g1(3 + 0.6 * l), 'sec'], vuurvogel: ['Vlucht', (l) => g1(2.8 + 0.5 * l), 'sec'], bubbel: ['Rolt', (l) => g1(2.6 + 0.3 * l), 'sec'], feestkever: ['Buit', (l) => x(B.feestBuit(l))] };
 function effect(u) {
   const l = meta.level(u.id), h = isH(u), top = l >= maxVan(u); if (h && !l) return '';
   let [w, f, e = ''] = (h ? HDOET : DOET)[u.id] || ['Kracht', kr]; const st = meta.state, bij = (n) => h ? f(n) : f(B.derive({ ...st.upgrades, [u.id]: n }, st.hulp, st.figuur));

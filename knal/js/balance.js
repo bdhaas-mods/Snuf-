@@ -62,6 +62,7 @@ export const HELPERS = [
   { id: 'gulle',     naam: 'Gouden Zwam', kort: 'Zit propvol geld.',                      start: 1, prijzen: [0, 300, 960, 2800] },
   // op = zo ver moet je ooit gekomen zijn voordat dit figuur in de winkel ligt (steeds één nieuw figuur tegelijk)
   { id: 'raketslak', naam: 'Raketslak',   kort: 'Zit hij strak in elkaar? Tik: lanceren!',       start: 0, op: 0,    prijzen: [150, 520, 1500, 4400] },
+  { id: 'geldkar',   naam: 'Geldkar',     kort: 'Tik: de kar springt. Rijd hem vol geld!', start: 0, op: 300,  prijzen: [280, 640, 1600, 4600] },
   { id: 'kanonkrab', naam: 'Kanonkrab',   kort: 'Tik: je vliegt waar de loop heen wijst.',  start: 0, op: 700,  prijzen: [420, 760, 1700, 4800] },
   { id: 'feestkever', naam: 'Feestkever', kort: 'Tik hem zo snel je kunt kapot!',         start: 0, na: 1,    prijzen: [1200, 960, 2000, 5600] },
   { id: 'eenhoorn',  naam: 'Eenhoorn',    kort: 'Tik voor een vleugelslag, volg het geld.', start: 0, op: 1600, prijzen: [640, 860, 1700, 4800] },
@@ -78,7 +79,7 @@ export function helperPrice(id, level) { const h = H[id]; return !h || level >= 
 export const unlockPrice = id => helperPrice(id, 0);
 export function gulleCoins(l) { return [0, 50, 90, 150, 250][l] || 0; }
 
-export const hemelTop = l => 30 + 5 * l, feestBuit = l => 0.7 + 0.3 * l, FEEST_TIKKEN = 14;
+export const hemelTop = l => 30 + 5 * l, feestBuit = l => 0.7 + 0.3 * l, FEEST_TIKKEN = 14, karTijd = l => 3.3 + 0.2 * l, karBuit = l => 0.9 + 0.2 * l;
 
 // ---------- formules ----------
 export function launchSpeed(l) { return 41 + 6.2 * l; }
