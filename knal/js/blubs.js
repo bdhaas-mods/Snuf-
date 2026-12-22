@@ -96,6 +96,7 @@ const MAKE = {
 };
 // ======================= STRAK VOLK: gladde vormen, stippen en tanden liggen precies óp het oppervlak =======================
 const GEENLIJN = 0.777;   // onderdelen met deze j krijgen geen inktlijn (stippen, tanden, strepen, glans)
+const STEKELLIJN = 0.888;   // dunne, lange punten met toch een stevige inktlijn
 const HOEDLIJN = 0.3;     // de lijn van de hoed ligt iets naar achteren: wel om de hoed heen, nooit over het gezicht
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 // rond oppervlak uit een doorsnede [[r, y], …] (gladde kromme) met een vervorming; P(a, v) geeft elk punt erop
@@ -187,13 +188,26 @@ MAKE.rover = (b) => {   // boefje: donkere rafelhoed, masker met wapperende knoo
   b.ell(0x9a6a3a, [-0.36, 0.76, 0.06], [0.25, 0.28, 0.26], { g: 0.2, c2: 0x5a3520, gy: [0.5, 0.9] }); b.tube(0x5a3520, [[-0.28, 0.98, 0.06, 0.07], [-0.16, 1.0, 0.1, 0.05]], { seg: 6 }); b.ell(0xffd23a, [-0.38, 0.80, 0.315], [0.085, 0.085, 0.02], { gl: 0.5, seg: [8, 4] });
   return mens(b, { broek: 0x2a2148, laars: 0x6a3a1e, mouw: 0x1f8a86, hand: 0x3a2a22, trui: 0xe8dcc0, strepen: 0x176a70, riem: 0x2a1610, wenk: 0x0c0618, oog: 0xfff6c8, sp: [-0.24, 1.12, 0] });
 };
-MAKE.helm = (b) => {   // helm-Rover: ijzeren stekelhelm met vizier, borstplaat en schild — alleen een dash helpt
-  const st = 0xb4c0d8, dk = 0x5a6480; dome(b, st, [-0.03, 1.27, 0], [0.50, 0.46, 0.49], { c2: 0x707c9c, gy: [1.2, 1.6], g: 1 }); b.add(new THREE.TorusGeometry(0.49, 0.06, 6, 20), 0xffa52e, { p: [-0.03, 1.285, 0], r: [PI / 2, 0.08, 0], g: 1, gl: 0.1 });
-  for (const [x, y, z, rz, rx, h] of [[-0.03, 1.82, 0, 0, 0, 0.34], [0.27, 1.68, 0.06, -0.65, 0, 0.26], [-0.33, 1.68, 0.06, 0.65, 0, 0.26], [-0.03, 1.66, 0.33, 0, 0.8, 0.26]]) b.add(new THREE.ConeGeometry(0.075, h, 7), 0xf4f0e0, { p: [x, y, z], r: [rx, 0, rz], g: 1, c2: 0xb8903a, gy: [y - 0.12, y + 0.05] });
-  { const ry = PI / 2 - FA; b.add(new THREE.BoxGeometry(0.075, 0.30, 0.05), dk, { p: face(0, 1.08, 0.335), r: [0, ry, 0], g: 1 }); for (const q of [-1, 1]) b.add(new THREE.BoxGeometry(0.16, 0.30, 0.05), st, { p: face(q * 0.285, 1.0, 0.16), r: [0, ry + q * 0.9, 0], g: 1 }); }
-  b.add(blobGeo((x, y, z) => [x * 0.315, 0.71 + y * 0.215, z * 0.315], 16, 10), dk, { g: 1 }); { const p = face(0, 0.73, 0.32); b.ell(0xffa52e, p, [0.1, 0.1, 0.04], { r: [0, PI / 2 - FA, 0], gl: 0.3, g: 1 }); }
-  { const q = [0.40, 0.70, -0.24]; b.add(new THREE.CylinderGeometry(0.31, 0.31, 0.07, 18), 0x8a4a26, { b: B.aR, p: q, r: [PI / 2, 0, -0.9], ro: 'YXZ', g: 0.4 }); b.add(new THREE.TorusGeometry(0.31, 0.045, 6, 20), st, { b: B.aR, p: q, r: [0, 0.9, 0], g: 1 }); b.ell(st, [q[0] + 0.05, q[1], q[2] + 0.04], [0.1, 0.1, 0.1], { b: B.aR, g: 1 }); b.tube(0x9aa6c0, [[0.27, 0.66, 0.27, 0.045], [0.62, 0.86, 0.27, 0.055], [0.80, 0.97, 0.27, 0.10]], { b: B.aL, seg: 6, div: 1, g: 1 }); }   // schild vooruit, knuppel in de andere hand
-  return mens(b, { broek: 0x3a2f55, laars: 0x4a5270, mouw: 0x8a3a22, hand: 0x4a5270, trui: 0x8a3a22, riem: 0x2a1610, wenk: 0x1a0b18, oog: 0xffe04a, pr: 0.34, neus: 0xb4c0d8 });
+// stekelhelm: gladde stalen pot met een kroon van manshoge stekels. Elke stekel is een zeskante punt (één lichte en één donkere kant) in een ronde voet.
+const stekel = (b, c, p, n, r, h, o = {}) => {
+  const q = new THREE.Quaternion().setFromUnitVectors(V3(0, 1, 0), n.clone().normalize()), e = new THREE.Euler().setFromQuaternion(q), rr = [e.x, e.y, e.z], op = (k) => [p.x + n.x * k, p.y + n.y * k, p.z + n.z * k];
+  const g = new THREE.ConeGeometry(r, h, 6, 1, true).toNonIndexed(); g.computeVertexNormals(); b.add(g, c, { p: op(h * 0.5 - 0.02), r: rr, g: 0.3, j: STEKELLIJN, ...o });
+  b.add(lathe([[r * 1.42, 0], [r * 1.40, r * 0.30], [r * 1.02, r * 0.62]], 12), 0x6a7694, { p: op(-0.015), r: rr, g: 0.3 });
+};
+MAKE.helm = (b) => {
+  const st = 0xa9b6d2, licht = 0xdfe7f8, dk = 0x55607e, k = 0.07, c = Math.cos(k), s = Math.sin(k), zet = (q) => V3(q.x * c - q.y * s - 0.03, q.x * s + q.y * c + 1.27, q.z);
+  const pot = opp([[0, 0.46], [0.18, 0.445], [0.35, 0.37], [0.465, 0.22], [0.505, 0.06], [0.51, 0]], zet), L = V3(0, 1, 0);
+  b.add(pot.geo(28, 10), st, { g: 1, j: HOEDLIJN }); b.add(pot.geo(28, 1, 0.80, 0.995, 0.032), dk, { g: 0.4 });      // pot met een zware donkere rand
+  for (let i = 0; i < 10; i++) { const p = pot.P(FA + (i + 0.5) / 10 * TAU, 0.90), n = pot.N(FA + (i + 0.5) / 10 * TAU, 0.90); b.ell(0xffc93a, [p.x + n.x * 0.04, p.y, p.z + n.z * 0.04], 0.030, { ...PL(0), seg: [8, 5] }); }
+  // de kroon: één hoge in het midden, zes eromheen die naar buiten wijzen
+  stekel(b, licht, pot.P(0, 0), L.clone().applyAxisAngle(V3(0, 0, 1), k), 0.165, 1.36);
+  for (let i = 0; i < 6; i++) { const a = FA + PI / 6 + i / 6 * TAU, p = pot.P(a, 0.44), n = pot.N(a, 0.44).lerp(L, 0.50).normalize(); stekel(b, licht, p, n, 0.140, i % 2 ? 0.92 : 1.02); }
+  // neusstuk en wangplaten
+  { const g = new THREE.Shape(); g.moveTo(-0.040, 0.10); g.lineTo(0.040, 0.10); g.lineTo(0.030, -0.03); g.lineTo(0, -0.08); g.lineTo(-0.030, -0.03); g.closePath(); b.add(new THREE.ExtrudeGeometry(g, { depth: 0.045, bevelEnabled: false }), dk, { p: face(0, 1.17, 0.375), r: [0, PI / 2 - FA, 0], g: 0.4 }); }
+  // borstplaat en schouderstukken
+  const romp = opp(rompP); b.add(romp.geo(22, 5, 0.06, 0.47, 0.030), st, { g: 1 }); b.add(romp.geo(22, 1, 0.42, 0.49, 0.045), dk, { g: 0.4 });
+  for (const q of [-1, 1]) dome(b, st, [0, 0.80, 0.265 * q], [0.135, 0.125, 0.125], { w: 14, h: 6, b: q > 0 ? B.aL : B.aR, r: [0.45 * q, 0, 0], g: 1 });
+  return mens(b, { broek: 0x3a2f55, laars: 0x4a5270, mouw: 0xb03a2e, hand: 0x6a7694, trui: 0xb03a2e, riem: 0x2a1610, wenk: 0x1a0b18, oog: 0xfff0b8, er: 0.122, eu: 0.138, pr: 0.42, mw: 1.35, my: 0.94, neus: 0xff9a7a, sp: HP });
 };
 MAKE.juicher = (b) => {   // dorpeling die meerent en juicht met een vaantje
   dome(b, 0x18b0c4, [-0.04, 1.31, 0], [0.54, 0.44, 0.53], { c2: 0x0c5a8a, gy: [1.28, 1.6] }); b.add(new THREE.CylinderGeometry(0.525, 0.22, 0.09, 18, 1, true), 0xffe4cc, { p: [-0.04, 1.285, 0] }); stip(b, 0xfff4e0, [[1.1, 0.4, 0.11], [0.3, 0.6, 0.08], [2.0, 0.6, 0.09], [1.5, 0.88, 0.08], [2.9, 0.4, 0.08]], 0.535, 0.44, 1.31);
@@ -254,9 +268,10 @@ MAKE.ballon2 = (b) => {      // propellerpet op volle kracht
   hoed(b, 0xb0f03a, bolP(0.42, 0.36), { bot: 0, p: [-0.02, 1.35, 0], na: 30 }); b.ell(0xff5a3a, face(0, 1.36, 0.42), [0.24, 0.035, 0.20], { g: 0.4, seg: [18, 8], r: [0, PI / 2 - FA, 0] }); b.tube(0x5a6480, [[0, 1.6, 0, 0.045], [0, 1.95, 0, 0.045]], { ...LUCHT, seg: 6, div: 1 }); for (const q of [-1, 1]) b.ell(q < 0 ? 0xff5a3a : 0xffd23a, [q * 0.52, 1.98, 0], [0.54, 0.07, 0.17], { ...LUCHT, g: 0.8, seg: [12, 6] }); b.ell(0xffffff, [0, 2.0, 0], 0.1, { ...LUCHT, seg: [8, 6] });
   return lijf(b, 2, { mouw: 0xff5a3a, trui: 0xff5a3a, strepen: 0xffe0a0, tand: 1, er: 0.162, pr: 0.38 }); };
 MAKE.ballon3 = (b) => { bol(b, 0x5ad0ff, -0.42, 2.62, 0.40); bol(b, 0xffd23a, 0.42, 2.66, 0.40); bol(b, 0xff7ac0, 0, 3.12, 0.44); return lijf(b, 3, { mouw: 0x9a5cff, trui: 0x9a5cff, tong: 1 }); };
+export { opp };
 const _geo = new Map();
 export function blubGeo(kind) {
-  if (!_geo.has(kind)) { const b = builder(); let g; const piv = detail(MENS[kind] ? 1 : 0.72, () => { const q = MAKE[kind](b); g = b.build(); return q; }); { const m = g.attributes.aMat.array, a = g.attributes.aO?.array; if (a) for (let i = 0; i < m.length; i += 3) if (Math.abs(m[i + 2] - GEENLIJN) < 1e-3) { a[i] = a[i + 1] = a[i + 2] = 0; m[i + 2] = 0; } } const w = MAKE[kind].bouw || [1, 1]; if (MAKE[kind].bouw) g.scale(w[0], w[1], w[0]); g.userData.piv = piv.map((p) => new THREE.Vector3(p[0] * w[0], p[1] * w[1], p[2] * w[0])); _geo.set(kind, g); }
+  if (!_geo.has(kind)) { const b = builder(); let g; const piv = detail(MENS[kind] ? 1 : 0.72, () => { const q = MAKE[kind](b); g = b.build(); return q; }); { const m = g.attributes.aMat.array, a = g.attributes.aO?.array; if (a) for (let i = 0; i < m.length; i += 3) if (Math.abs(m[i + 2] - GEENLIJN) < 1e-3) { a[i] = a[i + 1] = a[i + 2] = 0; m[i + 2] = 0; } else if (Math.abs(m[i + 2] - STEKELLIJN) < 1e-3) { const L = 0.8 / (Math.hypot(a[i], a[i + 1], a[i + 2]) || 1); a[i] *= L; a[i + 1] *= L; a[i + 2] *= L; m[i + 2] = 0; } } const w = MAKE[kind].bouw || [1, 1]; if (MAKE[kind].bouw) g.scale(w[0], w[1], w[0]); g.userData.piv = piv.map((p) => new THREE.Vector3(p[0] * w[0], p[1] * w[1], p[2] * w[0])); _geo.set(kind, g); }
   return _geo.get(kind);
 }
 
@@ -290,7 +305,8 @@ void main() {
   float br = 1.0 + 0.025 * sin(uTime * 5.0 + iB.w * 0.1); float sy = sq * br, sx = min(2.1, 1.0 / sqrt(max(sy, 0.05)));
   p.y *= sy; p.xz *= sx; n = normalize(vec3(n.x / sx, n.y / sy, n.z / sx));
   float c = cos(iD.y), s = sin(iD.y); vec2 q = vec2(p.x, p.y - 0.5 * sq); p.x = c * q.x - s * q.y; p.y = s * q.x + c * q.y + 0.5 * sq; n.xy = vec2(c * n.x - s * n.y, s * n.x + c * n.y);
-  p.x *= iB.x; n.x *= iB.x;
+  if (iB.x > 5.0) { float w = iB.x - 10.0, cw = cos(w), sw = sin(w); p.xz = vec2(cw * p.x + sw * p.z, cw * p.z - sw * p.x); n.xz = vec2(cw * n.x + sw * n.z, cw * n.z - sw * n.x); }      // tollen: echt om de eigen as
+  else { p.x *= iB.x; n.x *= iB.x; }
   vec4 w = modelMatrix * vec4(p * iA.w + iA.xyz, 1.0); vW = w.xyz; vN = mat3(modelMatrix) * n; vC = color; vM = aMat; vF = iD.z;
 #if STIJL > 0
   { vec2 o = (modelMatrix * vec4(iA.xyz, 1.0)).xy; vC = NAAR_INKT(vC); vFl = iB.x; w.xyz = smeer(w.xyz, vN, o + vec2(0.0, 0.6), iE); gl_Position = knalPos(w.xyz, vN, o, 0.0, 1.0); 
@@ -320,7 +336,7 @@ class Batch {
   put(b) {
     const i = this.n; if (i >= this.cap || b.hid) return; this.n++; const j = i * 4, [A, Bb, C, D] = this.a;
     let a = A.array; a[j] = b.x; a[j + 1] = b.y + b.hy; a[j + 2] = b.z; a[j + 3] = b.scale * b.vis;
-    a = Bb.array; a[j] = b.d; a[j + 1] = b.sq; a[j + 2] = b.wob; a[j + 3] = b.ph;
+    a = Bb.array; a[j] = b.tol ? 10 + b.tol % TAU : b.d; a[j + 1] = b.sq; a[j + 2] = b.wob; a[j + 3] = b.ph;
     a = C.array; a[j] = b.run; a[j + 1] = b.pan; a[j + 2] = b.lx; a[j + 3] = b.ly;
     a = D.array; a[j] = b.bl; a[j + 1] = b.rot; a[j + 2] = b.fl; a[j + 3] = b.mo;
     if (ST.n) { const e = this.aE.array, w = b.state === 'weg', k = w ? Math.max(0, 1 - b.st * 7) * 0.03 : 0; e[i * 2] = clamp(-b.vx * k, -0.6, 0.6); e[i * 2 + 1] = w ? clamp(-b.vy * k, -0.6, 0) : 0; }
@@ -336,7 +352,7 @@ class Blub {
     const s = this.seed = hash(_seed++);
     this.kind = kind; this.x = x; this.y = o.y || 0; this.z = o.z ?? (s - 0.5) * 1.3; this.vx = o.vx ?? 0; this.vy = 0; this.scale = (o.scale || 1) * (0.95 + 0.10 * hash(s * 91)) * (KS[kind] || 1);
     this.dir = o.dir || (this.vx < 0 ? -1 : 1); this.d = this.dir; this.state = o.state || (this.vx ? 'loop' : 'stil'); this.st = 0; this.alive = true; this.used = true; this.hid = false; this.opPlof = null; this.userData = o.data ?? null;
-    this.sq = 1; this.sqV = 0; this.wob = 0; this.wobV = 0; this.ph = s * TAU; this.run = 0; this.pan = 0; this.lx = 0; this.ly = 0; this.bl = 0; this.blT = s * 4; this.rot = 0; this.rotV = 0; this.fl = 0; this.mo = 0.1; this.vis = 1; this.pvx = this.vx; this.hy = 0; this.hv = 0; this.nb = 0; this.wie = kind.startsWith('zwam') ? +kind[5] : -1; this.kT = s * 2; this.kA = 0;
+    this.sq = 1; this.sqV = 0; this.wob = 0; this.wobV = 0; this.ph = s * TAU; this.run = 0; this.pan = 0; this.lx = 0; this.ly = 0; this.bl = 0; this.blT = s * 4; this.rot = 0; this.rotV = 0; this.fl = 0; this.mo = 0.1; this.vis = 1; this.pvx = this.vx; this.hy = 0; this.hv = 0; this.nb = 0; this.tol = 0; this.wie = kind.startsWith('zwam') ? +kind[5] : -1; this.kT = s * 2; this.kA = 0;
     return this;
   }
   set(state) { if (state !== this.state) { this.state = state; this.st = 0; } return this; }
@@ -355,6 +371,7 @@ class Blub {
       if (w === 2 && this.kA > 0) lx = -0.9;      // kijkt om
     }
     if (S === 'paniek') { run = 1; pan = 1; mo = 0.9; }
+    if (S === 'prik') { run = 1; pan = 1; mo = 1; lx = 0; ly = 0.9; rest = 0.93; }      // Snuf zit op zijn stekels: hollen en tollen (tol = draaihoek, gezet door game.js)
     if (S === 'kijk') { ly = 1; lx = 0.2; mo = 0.75; pan = 0.25 + 0.2 * Math.sin(t * 5 + this.seed * 9); rest = 0.94; }
     if (S === 'vrij' || S === 'kleef') { pan = S === 'kleef' ? 0 : 0.8; mo = 0.6; }
     if (S === 'juich') { pan = 1; mo = 0.8; this.y = Math.abs(Math.sin(t * 11 + this.seed * 7)) * 0.4; }

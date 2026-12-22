@@ -22,6 +22,7 @@ export const UPGRADES = [
   { id: 'neus', naam: 'Dashkracht', kort: 'Meer dashes en een hardere klap.', max: 10, base: 240, op: 900, groep: 'vlucht' },
   { id: 'laad', naam: 'Snellader', kort: 'Je dash laadt sneller op.', max: 8, base: 280, op: 1200, groep: 'vlucht' },
   { id: 'dreun', naam: 'Dreundash', kort: 'Een rake dash geeft meer vaart.', max: 8, base: 360, op: 1900, groep: 'vlucht' },
+  { id: 'veer', naam: 'Veerkracht', kort: 'Stuiterpaddenstoelen kaatsen je hoger en verder.', max: 8, base: 300, op: 1100, groep: 'vlucht' },
   { id: 'wolk', naam: 'Wolkenveer', kort: 'Wolken kaatsen je hoger.', max: 6, base: 340, op: 2500, groep: 'vlucht' },
   { id: 'meewind', naam: 'Meewind', kort: 'De lucht remt je minder af.', max: 8, base: 520, op: 3400, groep: 'vlucht' },
   // geld
@@ -39,7 +40,7 @@ export const UPGRADES = [
   { id: 'oog', naam: 'Lange Teugel', kort: 'Hulpjes nemen je verder mee.', max: 8, base: 300, op: 1300, groep: 'geluk' },
   { id: 'kussen', naam: 'Stuitkussen', kort: 'Je eerste klap op de grond is gratis.', max: 4, base: 420, op: 1700, groei: 2.1, groep: 'geluk' },
   { id: 'band', naam: 'Hulpjesvriend', kort: 'Hulpjes helpen je harder.', max: 8, base: 440, op: 2400, groep: 'geluk' },
-  { id: 'zolen', naam: 'Stalen Zolen', kort: 'Helmen remmen je minder.', max: 5, base: 460, op: 2900, groei: 1.8, groep: 'geluk' },
+  { id: 'zolen', naam: 'Stalen Zolen', kort: 'Stekelhelmen houden je korter vast en remmen minder.', max: 5, base: 460, op: 2900, groei: 1.8, groep: 'geluk' },
   { id: 'mand', naam: 'Eiermand', kort: 'Vaker een ei onderweg.', max: 5, base: 600, op: 3600, groei: 1.8, groep: 'geluk' },
   { id: 'boei', naam: 'Reddingsboei', kort: 'Eén keer per vlucht nog een sprong.', max: 5, base: 900, op: 4400, groei: 1.9, groep: 'geluk' },
 ];
@@ -86,6 +87,8 @@ export function diveRadius(l) { return 2.5 + 0.22 * l; }
 export function coinMult(l) { return 1 + 0.2 * l; }
 export function maxSpeed(l) { return 46 + 6.2 * l; }
 export function gatePower(l) { return 1 + 0.3 * l; }
+// stekelhelm: zo lang zit je vast (s) en zoveel van je vaart ben je kwijt, per niveau van Stalen Zolen
+export const prikTijd = l => 0.36 + 1.09 * (1 - l / 5), prikVerlies = l => 0.04 + 0.32 * (1 - l / 5);
 export function helperGap(l) { return Math.pow(0.945, l); }
 
 // ---------- poppetjes ----------
@@ -170,7 +173,7 @@ export function derive(upgrades = {}, helpers = {}, poppetje = 'snuf') {
     goudBreed: 1 + 0.12 * l('bril'), pijlTraag: 1 + 0.08 * l('pijl'), ram: 1 + 0.2 * l('ram'), startHoog: 1.3 * l('start'), stoot: 0.2 + 0.08 * l('stoot'), critV: 1.2 + 0.02 * l('vuist'), koGeld: 1 + 0.25 * l('beloning'),
     superstuit: 0.5 + 0.045 * l('stuit'), laad: 1 + 0.12 * l('laad'), dreun: 1 + 0.09 * l('dreun'), wolk: 2 * l('wolk'), lucht: Math.pow(0.95, l('meewind')),
     magneet: 0.5 * l('magneet'), sterWaarde: 1 + 0.25 * l('ster'), reis: 1 + 0.2 * l('reis'), kas: 1 + 0.15 * l('kas'), goudKans: 0.003 * l('goud'), bonusDeel: 0.25 + 0.04 * l('bonus'), schat: 1 + 0.25 * l('schat'),
-    oog: 1 + 0.06 * l('oog'), kussen: l('kussen'), band: 0.07 * l('band'), helm: 1 - 0.18 * l('zolen'), eiKans: 0.08 * l('mand'), boei: l('boei'),
+    oog: 1 + 0.06 * l('oog'), kussen: l('kussen'), band: 0.07 * l('band'), helm: 1 - 0.18 * l('zolen'), prikT: prikTijd(l('zolen')), prikV: prikVerlies(l('zolen')), veer: 1.5 * l('veer'), veerV: 0.8 * l('veer'), eiKans: 0.08 * l('mand'), boei: l('boei'),
     helpers: hl,
   };
 }

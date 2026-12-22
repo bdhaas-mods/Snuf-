@@ -20,7 +20,8 @@ import { ST, V2D, F2D, reg, hullMat, regHull, setStyle, STIJLEN } from './stijl.
 export { setStyle, STIJLEN };
 import { TAU, PI, clamp, lerp, damp, sst, fr, hash, back, U, SHADE, FS_HEAD, builder, blobGeo, lathe, sph, tubeGeo, eye, Rig } from './artkit.js';
 import { loadCharacterBase, createCharacter, lodReady } from './character.js';
-import { createBlub, createBlubField, BLUB_KINDS, BLUB_COLORS } from './blubs.js';
+import { createBlub, createBlubField, BLUB_KINDS, BLUB_COLORS, opp } from './blubs.js';
+import { VEREN } from './physics.js';
 import { loadBirds, Bird, _test as birdParts } from './firebird.js';
 export { createBlub, createBlubField, BLUB_KINDS, BLUB_COLORS };
 export const CENTER = 0.9;
@@ -61,6 +62,9 @@ const POSES = {
   bubbel(o, k, t) { const f = Math.sin(t * 24), g = Math.cos(t * 24); gL(o, -0.40, 0.72 + 0.06 * g, 0.12 - 0.34 * f, -1.0, 0, 0.2); gR(o, 0.40, 0.72 - 0.06 * g, 0.12 + 0.34 * f, -1.0, 0, -0.2); sL(o, 0, 0.20 * Math.max(0, g), 0.30 * f, -0.7 * f); sR(o, 0, 0.20 * Math.max(0, -g), -0.30 * f, 0.7 * f); o[I.lx] = 0.2; o[I.hrx] = -0.2; o[I.mo] = 0.1; o[I.eye] = 0.85; o[I.brow] = -0.025; o[I.yaw] = 0.98; o[I.udy] = 0.05 * Math.abs(f); },   // sprint op de plaats
   moe(o, k, t) {   // op één knie, vuist op de grond, zwaar ademen
     const b = Math.sin(t * 8), w = sst(0, 0.12, k); gL(o, -0.26, 0.14, 0.42, -0.2, 0, 0); gR(o, 0.30, 0.46, 0.30, -0.9, 0, -0.2); o[I.udy] = -0.17 * w; sL(o, -0.10, 0, 0.20); sR(o, 0.10, 0.0, -0.30, 0.8); o[I.lx] = 0.34 + 0.03 * b; o[I.hrx] = 0.06 + 0.05 * b; o[I.mo] = 0.5 + 0.4 * b; o[I.eye] = 0.55; o[I.brow] = -0.01; o[I.sq] = 1 + 0.022 * b; o[I.yaw] = 0.75;
+  },
+  geprikt(o, k, t) {   // zit vast op de stekels: benen wijd vooruit, armen maaien, ogen als schoteltjes
+    const f = Math.sin(t * 31), g = Math.cos(t * 27); gL(o, -0.80, 1.34 + 0.20 * f, 0.10 + 0.12 * g, 0, 0, 0.9); gR(o, 0.80, 1.34 - 0.20 * g, 0.10 + 0.12 * f, 0, 0, -0.9); sL(o, -0.24, 0.42 + 0.08 * g, 0.52, -1.0); sR(o, 0.24, 0.42 - 0.08 * g, 0.52, -1.0); o[I.lx] = -0.10; o[I.hrx] = -0.12 + 0.06 * f; o[I.hrz] = 0.10 * g; o[I.mo] = 1; o[I.eye] = 1.22; o[I.brow] = 0.03; o[I.yaw] = 0.9; o[I.sq] = 1 + 0.03 * f;
   },
   juich(o, k, t) { const h = Math.max(0, Math.sin(t * 10)); gL(o, -0.72, 1.62 + 0.20 * h, 0.22, 0, 0, 0.2); gR(o, 0.40, 0.70, 0.30, -1.1, 0, -0.3); o[I.udy] = 0.14 * h; sL(o, -0.12, 0.1 * h, 0.04); sR(o, 0.12, 0.1 * h, 0.04); o[I.sq] = 0.95 + 0.08 * h; o[I.mo] = 0.9; o[I.hrx] = -0.22; o[I.eye] = 0.95; o[I.brow] = -0.012; o[I.yaw] = 0.55; },   // vuist in de lucht
 };
@@ -491,6 +495,29 @@ const HELP = {
     return rigActor(new Rig(g, N), { start: 'idle', r: 0.8, cy: 0.6, anim(n, dt, t, k, s) { const h = s.action === 'geraakt' ? Math.exp(-k * 5) * Math.sin(k * 30) * 0.3 : 0; n.lijf.sy = 1 + 0.03 * Math.sin(t * 3) + h; n.lijf.sx = 1 - h * 0.5; n.eL.sy = n.eR.sy = fr(t / 2.7) > 0.95 ? 0.1 : 0.85; } });
   },
 };
+// STUITERPADDENSTOEL: staat stil langs de weg. Brede bolle hoed met lichtgevende rand en een pijl omhoog, stevige steel met een stalen veer eromheen.
+// .druk = zoveel meter is hij ingeveerd (game.js zet dit elke frame zolang Snuf erop staat); daarna veert hij vanzelf na.
+const PIJL = [[0, 0.62], [0.60, 0.0], [0.26, 0.0], [0.26, -0.52], [-0.26, -0.52], [-0.26, 0.0], [-0.60, 0.0]];
+const pijlRand = (s) => (t) => { const n = PIJL.length, u = ((t / TAU) % 1) * n, i = Math.floor(u) % n, k = u - Math.floor(u), A = PIJL[i], C = PIJL[(i + 1) % n]; return [-s * lerp(A[0], C[0], k), s * lerp(A[1], C[1], k)]; };
+function veerPaddo(m) {
+  const { hw: R, h: H } = VEREN[m], D = H * 0.47, Y = H - D, r = R * 0.34, N = { voet: [null, 0, 0, 0], steel: ['voet', 0, 0, 0], hoed: ['voet', 0, Y, 0] }, B = Rig.bones(N), c = 0x74e63a;
+  const g = geoOf('veer' + m, (b) => {
+    b.add(lathe([[r * 1.75, 0], [r * 1.5, 0.07 * H], [r * 1.06, 0.2 * H], [r * 0.94, 0.42 * H], [r * 1.02, Y + 0.05 * H]], 26), 0xffe6c8, { b: B.steel, g: 0.3 });
+    // stalen veer: dikke spiraal om de steel, met een ring onder en boven
+    const p = [], W = 3, n = W * 9; for (let i = 0; i <= n; i++) { const a = i / 9 * TAU; p.push([Math.cos(a) * r * 1.32, lerp(0.13 * H, Y - 0.02 * H, i / n), Math.sin(a) * r * 1.32, 0.055 * R]); } b.tube(0xc4cfe8, p, { b: B.steel, seg: 8, div: 1, g: 0.8 });
+    b.add(new THREE.TorusGeometry(r * 1.42, 0.075 * R, 8, 26), 0x6a7694, { b: B.steel, p: [0, 0.10 * H, 0], r: [PI / 2, 0, 0], g: 0.5 });
+    // hoed
+    const kap = opp([[0, H], [R * 0.38, H - D * 0.045], [R * 0.72, H - D * 0.22], [R * 0.95, H - D * 0.52], [R, H - D * 0.80]]); b.add(kap.geo(40, 12), c, { b: B.hoed, g: 0.3 }); b.add(kap.plak(PI / 2 + 0.62, 0.40, (t) => { const x = Math.cos(t) * R * 0.17, y = Math.sin(t) * R * 0.055; return [x * 0.92 - y * 0.39, x * 0.39 + y * 0.92]; }, 0.014, 18), 0xffffff, { b: B.hoed, gl: 0.6, g: 0 });
+    const onder = opp([[R * 0.98, H - D * 0.84], [R * 0.72, Y + D * 0.05], [r * 1.2, Y + D * 0.02], [0, Y + D * 0.04]]); b.add(onder.geo(40, 4), 0xffd9b0, { b: B.hoed, g: 0 });
+    b.add(new THREE.TorusGeometry(R * 0.985, 0.085 * R, 10, 44), 0xfff04a, { b: B.hoed, p: [0, H - D * 0.82, 0], r: [PI / 2, 0, 0], gl: 0.9, g: 0 });
+    b.add(kap.plak(PI / 2, 0.60, pijlRand(D * 0.62), 0.010, 49), 0x1d1240, { b: B.hoed, g: 0 }); b.add(kap.plak(PI / 2, 0.60, pijlRand(D * 0.48), 0.022, 49), 0xfffbe8, { b: B.hoed, gl: 0.5, g: 0 });
+    for (const [a, v, q] of [[0.80, 0.62, 0.13], [-0.80, 0.66, 0.13], [1.25, 0.44, 0.09], [-1.25, 0.44, 0.09]]) b.add(kap.plak(PI / 2 + a, v, (t) => [Math.cos(t) * R * q, Math.sin(t) * R * q], 0.010, 18), 0xfff6d8, { b: B.hoed, gl: 0.4, g: 0 });
+  });
+  let v = 0, los = 9; const self = rigActor(new Rig(g, N), { start: 'rust', r: R, cy: H / 2, anim(n, dt, t, k, s) {
+    if (s.druk > 0) { v = s.druk; los = 0; } else los += dt; const na = los * 1.0, d = s.druk > 0 ? s.druk : los < 1.2 ? -v * 0.62 * Math.exp(-na * 4.2) * Math.sin(na * 25) * (na < 0.03 ? na / 0.03 : 1) : 0, rust = Math.max(0, Math.sin(t * 3.4 + m)) ** 6;
+    const pl = clamp(d / H * 0.75, -0.16, 0.30), e = 0.025 * rust * (los > 1 ? 1 : 0); n.hoed.sy = 1 - pl + e; n.hoed.sx = n.hoed.sz = 1 + pl * 0.45 - e * 0.5; n.hoed.y = -(d - D * pl); const q = clamp((Y + n.hoed.y) / Y, 0.12, 1.5); n.steel.sy = q; n.steel.sx = n.steel.sz = clamp(1 / Math.sqrt(q), 0.86, 1.4);
+  } }); self.druk = 0; return self;
+}
 let _birdGeo = null;
 function vuurvogel() {
   if (!_birdGeo) _birdGeo = { g: birdParts.makeGeos(), m: birdParts.makeMats() };
@@ -505,6 +532,7 @@ function vuurvogel() {
 export const HELPER_KINDS = ['boembes', 'raketslak', 'vuurvogel', 'pluis', 'bubbel', 'gulle', 'plak', 'doornstruik'];
 export function createHelper(kind) {
   if (kind === 'vuurvogel') return vuurvogel(); if (kind === 'pluis') return pluis();
+  if (kind.startsWith('veer')) return veerPaddo(+kind[4]);
   if (HELP[kind]) return HELP[kind]();
   if (BLUB_KINDS.includes(kind)) { const b = createBlub(kind); b.r = 0.65; b.cy = 0.6; b.setAction('loop'); return b; }
   console.warn('createHelper: onbekend', kind); return HELP.boembes();
@@ -560,7 +588,7 @@ export function createEi() {
 let _keep = null;
 export async function prewarm({ renderer, scene, camera, world, fx, pause = true }) {
   if (_keep) return; _keep = new THREE.Group(); _keep.name = 'voorverwarmd'; scene.add(_keep); const wait = () => pause ? new Promise((r) => setTimeout(r, 0)) : null, x = camera.position.x, y = camera.position.y;
-  await loadActors(); const L = [() => createKnalpaddo(), () => createSnuf(), () => createPip(), () => createEi(), ...[0, 1, 2].map((i) => () => createPortier(i)), ...['boembes', 'raketslak', 'vuurvogel', 'pluis', 'bubbel', 'wolk', 'hemelpijl', 'feestkever', 'bommer', 'eenhoorn', 'spin', 'kanonkrab', 'schild'].map((k) => () => createHelper(k)), ...BLUB_KINDS.map((k) => () => createBlub(k))];
+  await loadActors(); const L = [() => createKnalpaddo(), () => createSnuf(), () => createPip(), () => createEi(), ...[0, 1, 2].map((i) => () => createPortier(i)), ...['boembes', 'raketslak', 'vuurvogel', 'pluis', 'bubbel', 'wolk', 'hemelpijl', 'feestkever', 'bommer', 'eenhoorn', 'spin', 'kanonkrab', 'schild', 'veer0', 'veer1', 'veer2'].map((k) => () => createHelper(k)), ...BLUB_KINDS.map((k) => () => createBlub(k))];
   for (const f of L) { const a = f(); a.root.position.set(x, y - 1, 0); a.root.traverse((m) => { m.frustumCulled = false; }); a.update(0.016, 0, { n: 3 }); _keep.add(a.root); await wait(); }
   const rt = new THREE.WebGLRenderTarget(32, 32), old = renderer.getRenderTarget(), un = world?.warm?.(true); fx?.warm?.(true);
   try { renderer.compile(scene, camera); renderer.setRenderTarget(rt); renderer.render(scene, camera); } finally { renderer.setRenderTarget(old); rt.dispose(); world?.warm?.(false); fx?.warm?.(false); _keep.visible = false; }
