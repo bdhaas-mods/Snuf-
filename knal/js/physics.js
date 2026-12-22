@@ -9,7 +9,7 @@ export const schotTijd = (v) => (PORTIER_X - 1.4) / v;
 const MAAT = 0.62, PIJL_T = 0.95, SLINGER = 1.7, LOOP = 1.4;      // ritmes van de uitdagingen
 const G_UP = 58, G_DOWN = 62, V_TERM = -62, DASH_V = 78, HOLD = 0.11;     // zwaar en direct; nergens zweeftijd
 const SPAWN_AHEAD = 66, DESPAWN = 14;
-const TAP_BUFFER = 0.22;
+const TAP_BUFFER = 0.22, VEER_MAX = 74;      // hoogste stuiter: ongeveer 47 m
 
 export function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
@@ -41,7 +41,7 @@ export const HELPER_DEF = {
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 // de menigte rent met de vlieger mee: zo blijft een groep lang genoeg in beeld om op te mikken
 const MEE = 0.70, MEE_LUCHT = 0.62;
-const LANG = [2.0, 1.75, 2.3, 1.75, 2.1];      // zo hoog zijn ze ook echt in beeld (Puntje, Bolle, Slungel, Ukkie, Stoer)
+const LANG = [2.0, 1.85, 2.2, 1.8, 2.1];      // zo hoog zijn ze ook echt in beeld (Puntje, Bolle, Slungel, Ukkie, Stoer)
 const PAD = 0.95;      // vergevende extra trefbreedte rond Snuf
 
 /**
@@ -100,7 +100,7 @@ export function createSim(cfg) {
       // ieder rent voor zich, met een eigen tempo; af en toe eentje met een helm
       if (x > 450 && r < 0.025 + z * 0.012) { add('blub', 'helm', x, 0, BLUBS.helm, BLUBS.helm.run).zn = z; nextBlub += 5 + R() * 2; continue; }
       const e = add('blub', 'gewoon', x, 0, BLUBS.gewoon, BLUBS.gewoon.run * (0.7 + R() * 0.7)); e.zn = z; e.wie = trek(wieZak, 5); e.h = LANG[e.wie]; if (st.goudKans && R2() < st.goudKans) { e.kind = 'gulle'; e.wie = undefined; e.h = BLUBS.gulle.h; e.hw = BLUBS.gulle.hw; } e.mee = 0.66 + R() * 0.54;
-      nextBlub += (1.3 + R() * 2.0) * (1 + Math.min(0.35, x / 30000));
+      nextBlub += (1.45 + R() * 1.65) * (1 + Math.min(0.35, x / 30000));
     }
     while (nextAir < lim) {       // ook boven de grond altijd iets te raken
       if (!nearGate(nextAir)) { const d = BLUBS.vlieger, y = 4.2 + R() * 11, m = R() < 0.4 ? 2 : 1; for (let i = 0; i < m; i++) add('blub', 'vlieger', nextAir + i * 2.6, y + i * 0.9, d, d.run).zn = trek(vlZak, 4); }
@@ -152,9 +152,9 @@ export function createSim(cfg) {
   // wie tijdens zo'n klap onder hem terechtkomt, spat ook uit elkaar
   function onderVoet() { for (let i = 0; i < ents.length; i++) { const e = ents[i]; if (e.alive && e.type === 'blub' && !e.fly && !BLUBS[e.kind].hard && Math.abs(e.x - s.x) < 1.25 && s.y < e.h * 0.9) { kill(e, 'stuiter'); meter(1 / 14); } } }
   function contact(vy, y, h) { s.voet = s.t; s.nextVy = vy; s.hold = h === undefined ? HOLD : h; s.holdY = y; s.y = y; s.vy = 0; s.apex = y; }
-  const PERFECT_R = 1.35;      // midden in een groepje van 3+ = perfecte timing
+  const PERFECT_R = 1.75;      // midden in een groepje van 3+ = perfecte timing
   function diveLand(blub) {
-    const auto = s.auto, spin = s.spin, drop = clamp(s.diveY - s.y, 0, 25);
+    const auto = s.auto, spin = s.spin, val = Math.max(0, s.diveY - s.y), drop = Math.min(val, 25);
     const r = st.diveRadius * (auto ? 1.25 : 1);
     let kern = 0; for (let i = 0; i < ents.length; i++) { const e = ents[i]; if (e.alive && e.type === 'blub' && Math.abs(e.x - s.x - 0.6) < PERFECT_R && Math.abs(e.y - (blub ? blub.y : 0)) < 2.5) kern++; }
     const n = killRadius(s.x + 0.6, r, 'duik', 3.2 + (blub ? blub.y : 0));
@@ -166,10 +166,12 @@ export function createSim(cfg) {
       // timing loont: elke rake dash op rij telt op, twee of meer tegelijk is 'perfect'
       if (!auto) { if (perfect) { s.chain++; res.perfect++; } else s.chain = 0; } const ch = Math.min(s.chain, 6);
       let g = (perfect ? (3.6 + 0.3 * Math.min(n, 7)) * (1 + 0.12 * (ch - 1)) : 0.1 + 0.25 * Math.min(n, 4)) / (0.7 + 0.3 * tough()) * (auto ? 0.5 : 1); g *= (1 + st.maxSpeed / 160) * st.dreun;
-      s.vx += g; s.maxVx = Math.max(s.maxVx, Math.min(st.maxSpeed * 1.15, s.vx + 1)); up = st.bounceVy + 7 + Math.min(n, 5) * 1.6 + drop * 0.22; meter(0.05 * n + (perfect ? 0.3 : 0)); if (s.turboT > 0 && !auto) s.turboT = Math.min(5.5, s.turboT + 0.8);
+      s.vx += g; s.maxVx = Math.max(s.maxVx, Math.min(st.maxSpeed * 1.15, s.vx + 1)); up = st.bounceVy + 7 + Math.min(n, 5) * 1.6 + drop * 0.22;
+      // van hoog op een poppetje: je krijgt je hoogte terug (en met Superstuit steeds meer), dus elke dash kan hoger dan de vorige
+      if (!auto) up = Math.min(VEER_MAX, Math.max(up, Math.sqrt(2 * G_UP * val * st.superstuit) + 8 + Math.min(n, 4) * 0.8)); meter(0.05 * n + (perfect ? 0.3 : 0)); if (s.turboT > 0 && !auto) s.turboT = Math.min(5.5, s.turboT + 0.8);
     } else { s.chain = 0; if (auto) s.vx *= 1 - 0.05 * st.groundLoss; else s.vx += 0.6; up = st.bounceVy * 0.95 + drop * 0.12; }      // dash op kale grond: geen vaart kwijt
     contact(up, blub && blub.fly ? blub.y : 0, blub && blub.fly ? 0.05 : HOLD);
-    ev('duikraak', { n, perfect, chain: s.chain, kind: blub ? blub.kind : '', auto, spin, r, drop, kracht: clamp(0.55 + drop / 16 + n * 0.07, 0.55, 1.8) });
+    ev('duikraak', { hoog: n && up > 38 ? (up * up) / (2 * G_UP) : 0, n, perfect, chain: s.chain, kind: blub ? blub.kind : '', auto, spin, r, drop, kracht: clamp(0.55 + drop / 16 + n * 0.07, 0.55, 1.8) });
   }
   function bounceBlub(e) {
     const d = BLUBS[e.kind], turbo = s.turboT > 0;
@@ -396,7 +398,7 @@ export function createSim(cfg) {
           if (e.type === 'blub' || e.type === 'wolk' || (e.type === 'hulp' && !e.fly && e.vx > 0)) { const m = e.type === 'wolk' ? 0.35 : e.type === 'hulp' ? 0.66 : e.fly ? MEE_LUCHT : MEE, want = e.x > grens ? 0 : clamp(v * m * e.mee * (e.wie !== undefined ? 1 + 0.10 * Math.sin(s.t * 1.3 + e.ph) : 1), Math.min(e.run, v * 0.8 + 1), 80); if (e.vx > -1) e.vx += (want - e.vx) * glad; }
           const rust = e.type === 'hulp' && e.x > grens;
           if (e.type === 'hulp' && s.t > 0.5 && e.vx > 0) { const m = Math.max(5, s.vx * 0.6); if (e.vx > m) e.vx = m; }
-          if (e.wie !== undefined && !idle) for (let j = 0; j < ents.length; j++) { const q = ents[j]; if (q !== e && q.wie !== undefined && q.alive) { const d = e.x - q.x; if (d > -0.75 && d < 0.75) e.x += (d < 0 || (d === 0 && e.id < q.id) ? -1 : 1) * 0.9 * dt; } }      // niet precies in elkaar lopen
+          if (e.wie !== undefined && !idle) for (let j = 0; j < ents.length; j++) { const q = ents[j]; if (q !== e && q.wie !== undefined && q.alive) { const d = e.x - q.x; if (d > -1.5 && d < 1.5) e.x += (d < 0 || (d === 0 && e.id < q.id) ? -1 : 1) * 2.2 * dt; } }      // niet precies in elkaar lopen
           if (!rust) e.x += e.vx * dt; if (e === bij) e.x += clamp(lx - e.x, -9 * dt, 9 * dt);
           if (e.type === 'hulp' && s.mode === 'vlieg') {
             const ahead = e.x - s.x;

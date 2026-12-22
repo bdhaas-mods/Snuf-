@@ -358,3 +358,6 @@ h1,h2,h3,p{margin:0}
 
 /* vijf tabbladen */
 #s-winkel .tabs{gap:.3rem;min-width:0;flex:1}#s-winkel .tabs .knop{font-size:1.1rem;padding:0 .75rem .3rem}#s-winkel .kop{gap:.55rem}#s-winkel .kop>.knop:last-child{padding-left:.9rem;padding-right:.9rem}
+
+/* meer dan acht krachten: opzij schuiven, met een stukje van de volgende kaart in beeld */
+.rek.breed{grid-template-columns:none!important;grid-auto-flow:column;grid-auto-columns:23.2%;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;scroll-snap-type:x proximity;scrollbar-width:none;padding:.15rem .15rem .4rem}.rek.breed::-webkit-scrollbar{display:none}.rek.breed .kaart{scroll-snap-align:start}

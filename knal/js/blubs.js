@@ -165,7 +165,7 @@ const TYPE = [
     return piv;
   },
 ];
-const BOUW = [[1, 1], [1.38, 0.86], [0.86, 1.30], [0.84, 0.74], [1.04, 1.02]];      // breed, hoog
+const BOUW = [[1, 1], [1.10, 0.97], [1.04, 1.12], [0.82, 0.80], [1.03, 1.02]];      // breed, hoog
 for (const k of VOLK) { MAKE[k] = (b) => TYPE[k[5]](b, BLUB_COLORS[k]); MAKE[k].bouw = BOUW[k[5]]; }
 MAKE.goud = zwam(0xffd23a, 0xf08a1a, 0xffc23a, { goud: 1, broek: 0xc8701a });
 const LUCHT = { b: B.sp }, lijf = (b, i, o) => { if (i !== 2) dome(b, VKL[i], [-0.04, 1.30, 0], [0.56, 0.44, 0.54], { c2: new THREE.Color(VKL[i]).multiplyScalar(0.6).getHex(), gy: [1.26, 1.62] }); if (i !== 2) { b.add(new THREE.CylinderGeometry(0.54, 0.22, 0.10, 18, 1, true), 0xffe4cc, { p: [-0.04, 1.27, 0] }); stip(b, 0xfffaf0, [[1.1, 0.42, 0.12], [0.3, 0.6, 0.09], [2.0, 0.6, 0.1]], 0.555, 0.44, 1.30); } return mens(b, { broek: 0x3a2f8a, laars: 0xe05a3a, hand: 0xfff0d8, riem: 0x2a1610, wenk: 0x1a0b18, er: 0.18, eq: 0.85, mw: 1.4, blos: 1, sp: [0, 1.7, 0], ...o }); };
@@ -210,7 +210,7 @@ void main() {
   else if (id == 10) { float a = -iB.z * 1.3 - run * 0.16 * sin(ph * 2.0); p = rod(p, vec3(0.0, 0.0, 1.0), a); n = rod(n, vec3(0.0, 0.0, 1.0), a); }
   else if (id == 11) { p.y += 0.10 * pan - 0.015 * run; }
   p += pv; if (!leg) p.y += uLift; p.y += bob * (leg ? 0.8 : 1.0);
-  float yy = max(0.0, p.y); p.x += yy * 0.20 * run; p.x += (sin(yy * 4.2 - uTime * 17.0 + ph) * 0.35 + 0.65) * iB.z * yy * 0.42;
+  float yy = max(0.0, p.y); if (uMens < 0.5) { p.x += yy * 0.20 * run; p.x += (sin(yy * 4.2 - uTime * 17.0 + ph) * 0.35 + 0.65) * iB.z * yy * 0.42; }      // alleen gelei trekt scheef; het volk leunt als geheel (iD.y)
   float br = 1.0 + 0.025 * sin(uTime * 5.0 + iB.w * 0.1); float sy = sq * br, sx = min(2.1, 1.0 / sqrt(max(sy, 0.05)));
   p.y *= sy; p.xz *= sx; n = normalize(vec3(n.x / sx, n.y / sy, n.z / sx));
   float c = cos(iD.y), s = sin(iD.y); vec2 q = vec2(p.x, p.y - 0.5 * sq); p.x = c * q.x - s * q.y; p.y = s * q.x + c * q.y + 0.5 * sq; n.xy = vec2(c * n.x - s * n.y, s * n.x + c * n.y);
@@ -243,7 +243,7 @@ class Batch {
     a = Bb.array; a[j] = b.d; a[j + 1] = b.sq; a[j + 2] = b.wob; a[j + 3] = b.ph;
     a = C.array; a[j] = b.run; a[j + 1] = b.pan; a[j + 2] = b.lx; a[j + 3] = b.ly;
     a = D.array; a[j] = b.bl; a[j + 1] = b.rot; a[j + 2] = b.fl; a[j + 3] = b.mo;
-    if (ST.n) { const e = this.aE.array, w = b.state === 'weg', k = w ? Math.max(0, 1 - b.st * 5.5) * 0.085 : b.state === 'plat' && b.st < 0.07 ? 0.05 : 0; e[i * 2] = clamp(-b.vx * k, -2.2, 2.2); e[i * 2 + 1] = w ? clamp(-b.vy * k, -2.2, 0) : 0; }
+    if (ST.n) { const e = this.aE.array, w = b.state === 'weg', k = w ? Math.max(0, 1 - b.st * 7) * 0.03 : 0; e[i * 2] = clamp(-b.vx * k, -0.6, 0.6); e[i * 2 + 1] = w ? clamp(-b.vy * k, -0.6, 0) : 0; }
   }
   flush() { this.geo.instanceCount = this.hull.geometry.instanceCount = this.n; this.mesh.visible = this.n > 0; if (this.n) { for (const a of this.a) a.needsUpdate = true; if (ST.n) this.aE.needsUpdate = true; } this.n = 0; }
   dispose() { this.mesh.parent?.remove(this.mesh); dropHull(this.hull); this.hull.material.dispose(); this.geo.dispose(); this.mat.dispose(); }
@@ -269,8 +269,8 @@ class Blub {
     const near = h && S !== 'plat' && S !== 'weg' && S !== 'vrij';
     if (S === 'loop') { run = 1; mo = 0.35; if (jui) { pan = 1; mo = 0.9; } }
     if (S === 'loop' && this.wie >= 0) {      // elk typetje rent op zijn eigen manier
-      const w = this.wie; this.kT -= dt; if (this.kT < 0) { this.kT = 0.9 + 2.2 * hash(t + this.seed * 3); this.kA = 0.55; if (this.y < 0.1 && this.hy <= 0 && w !== 1) { this.hv = w === 0 ? 11 : 8; this.hy = 0.01; } } this.kA -= dt;
-      this.rot = damp(this.rot, w === 1 ? Math.sin(this.ph) * 0.20 : w === 2 ? -0.16 + Math.sin(this.ph) * 0.06 : w === 4 ? 0.10 * Math.sin(this.ph * 0.5) : 0, 20, dt);
+      const w = this.wie, v0 = Math.abs(this.vx); this.kT -= dt; if (this.kT < 0) { this.kT = 0.9 + 2.2 * hash(t + this.seed * 3); this.kA = 0.55; if (this.y < 0.1 && this.hy <= 0 && w !== 1) { this.hv = w === 0 ? 11 : 8; this.hy = 0.01; } } this.kA -= dt;
+      this.rot = damp(this.rot, (w === 1 ? Math.sin(this.ph) * 0.14 : w === 2 ? Math.sin(this.ph) * 0.05 : w === 4 ? 0.07 * Math.sin(this.ph * 0.5) : 0) - Math.min(0.17, 0.05 + v0 * 0.003), 14, dt);
       if (w === 3) { pan = 0.85; mo = 0.95; } else if (w === 1) mo = 0.6; else if (this.kA > 0) { mo = 0.9; if (w === 0) pan = 0.8; }
       if (w === 2 && this.kA > 0) lx = -0.9;      // kijkt om
     }
@@ -290,12 +290,12 @@ class Blub {
     // drillen: veren op plat en zijwaarts
     if (S !== 'plat') { this.sqV += ((rest - this.sq) * 620 - this.sqV * 24) * dt; this.sq = clamp(this.sq + this.sqV * dt, 0.3, 1.7); }
     const ax = (this.vx - this.pvx) * 0.35; this.pvx = this.vx;
-    this.wobV += (-this.wob * 420 - this.wobV * 15) * dt - ax * 4; this.wob = clamp(this.wob + this.wobV * dt, -0.6, 0.6);
+    this.wobV += (-this.wob * 420 - this.wobV * 15) * dt - ax * (hum ? 1 : 4); this.wob = clamp(this.wob + this.wobV * dt, hum ? -0.22 : -0.6, hum ? 0.22 : 0.6); if (hum && S === 'loop') this.sq = clamp(this.sq, 0.88, 1.10);
 if (S === 'plat') {   // pannenkoek: in één klap plat, trilt kort en spat weg (0,26 s)
       const k = this.st; this.sq = k < 0.03 ? lerp(this.sq, 0.13, 0.8) : 0.13 + 0.05 * Math.sin(k * 95) * Math.exp(-k * 14); this.bl = 0; this.ly = 0.9; this.mo = 0.3; this.x += this.vx * dt * Math.exp(-k * 9);
       if (k > 0.19) this.vis = Math.max(0, 1 - (k - 0.19) / 0.07); if (k > 0.26) this.used = false;
     } else if (S === 'weg') {   // weggeslingerd: zwaartekracht, tollen, stuitert één of twee keer na
-      this.vy -= 46 * dt; this.x += this.vx * dt; this.y += this.vy * dt; this.rot += this.rotV * dt; this.pan = 1; this.mo = 1; this.sq = clamp(1 + Math.abs(this.vy) * 0.012, 1, 1.3);
+      this.vy -= 46 * dt; this.x += this.vx * dt; this.y += this.vy * dt; this.rot += this.rotV * dt; this.pan = 1; this.mo = 1; this.sq = clamp(1 + Math.abs(this.vy) * 0.005, 1, 1.1);
       if (this.y < 0 && this.vy < 0) { if (this.nb++ > 1 || this.vy > -7) { this.set('plof'); this.y = 0; } else { this.y = 0; this.vy *= -0.42; this.vx *= 0.62; this.rotV *= 0.7; } } if (this.st > 2.5) this.used = false; if (this.state === 'plof' && this.opPlof) this.opPlof(this);
     } else if (S === 'plof') { const k = this.st / 0.08; this.vis = k < 1 ? 1 + k * 0.35 : 0; this.fl = 1; if (k >= 1) this.used = false; } else if (S !== 'vrij' && S !== 'kleef') { this.x += this.vx * dt; if (this.vx) this.dir = this.vx < 0 ? -1 : 1; }
   }

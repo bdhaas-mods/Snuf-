@@ -182,7 +182,7 @@ function kaartInh(def, hulp) {
 function winkel(s, d = {}) {
   const eerst = !(meta.state.hulp.raketslak > 0) && meta.canBuy('raketslak'); if (d.tab === 'krachten') d.tab = 'knal'; if (d.tab) tab = d.tab; else if (eerst) tab = 'hulpjes'; const hulp = tab === 'hulpjes', lijst = lijstVan(tab);
   $$('.tabs .knop', s).forEach((k) => { const n = k.dataset.doe.slice(4); k.classList.toggle('aan', n === tab); const kan = lijstVan(n).some((u) => meta.canBuy(u.id)); $('.bol', k)?.remove(); if (n !== tab && kan) k.insertAdjacentHTML('beforeend', '<i class="bol">!</i>'); });
-  const r = $('.rek', s); r.className = 'rek' + (hulp ? ' vier hulp' : ' vier');
+  const r = $('.rek', s); const wisselt = r._tab !== tab; r._tab = tab; r.className = 'rek' + (hulp ? ' vier hulp' : ' vier') + (!hulp && lijst.length > 8 ? ' breed' : ''); if (wisselt) r.scrollLeft = 0;
   r.innerHTML = lijst.map((u) => { const [c, h] = kaartInh(u, hulp); return `<button type="button" class="${c}" data-doe="koop:${u.id}">${h}${hulp && eerst && u.id === 'raketslak' ? `<div class="wijs">${A.hand()}</div>` : ''}</button>`; }).join('');
   if (hulp) { const k = B.HELPERS.find((h) => !(meta.level(h.id) > 0) && !meta.dicht(h.id)), e = k && $(`[data-doe="koop:${k.id}"]`, r); r.scrollLeft = e ? Math.max(0, e.offsetLeft - (r.clientWidth - e.offsetWidth) / 2) : 0; }      // wat je nu kunt halen staat in het midden
   sfx.music('winkel');

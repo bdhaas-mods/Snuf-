@@ -223,6 +223,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
         // KLAP: alles schaalt met valhoogte en het aantal geraakte rakkers
         const K = e.kracht; burst('duikklap', e.x, 0.05, { power: clamp(K * 1.35, 0.6, 2.4), n: e.n }); bump(0.2 + K * 0.4); dreun = -0.14 - K * 0.16;
         play('inslag', { p: clamp(K / 1.8, 0, 1) }); if (e.n) play('plet', { combo: s.combo, vol: 0.6 });
+        if (e.hoog) { play('sprong'); burst('ring', e.x, 1, { power: 1.2 + e.hoog / 30 }); tril(e.hoog > 25 ? [20, 20, 50] : 25); if (e.hoog > 20) pop(e.hoog > 34 ? 'Naar de maan!' : 'Boing!', 'super'); }
         if (e.perfect) { burst('voltreffer', e.x + 1, 1.2, { power: 0.5 + Math.min(e.chain, 6) * 0.1 }); play('hulp'); if (e.chain >= 3 && e.chain % 3 === 0) pop('Reeks ' + e.chain + '!', 'super'); }
         break; }
       case 'lading': play('meter'); burst('lading', s.x, s.y + 1); break;
