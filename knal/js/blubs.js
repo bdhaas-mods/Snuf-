@@ -94,20 +94,89 @@ const MAKE = {
     return common(b, { foot: 0x1b7a52, arm: [0.5, 0.36], stance: 1.4, er: 0.19, eu: 0.2, ey: 0.62, ed: 0.36, my: 0.31, md: 0.59, mw: 0.2, white: 0xfff09a, lid: 0x2b8a48, lidT: 0.12, pr: 0.42, sp: [0, 0.8, 0] });
   },
 };
-// ---- paddenstoelvolk: romp, hoed, armen met gebogen elleboog, echte benen ----
+// ======================= STRAK VOLK: gladde vormen, stippen en tanden liggen precies óp het oppervlak =======================
+const GEENLIJN = 0.777;   // onderdelen met deze j krijgen geen inktlijn (stippen, tanden, strepen, glans)
+const HOEDLIJN = 0.3;     // de lijn van de hoed ligt iets naar achteren: wel om de hoed heen, nooit over het gezicht
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+// rond oppervlak uit een doorsnede [[r, y], …] (gladde kromme) met een vervorming; P(a, v) geeft elk punt erop
+function opp(prof, vorm = null) {
+  const c = new THREE.SplineCurve(prof.map(([r, y]) => new THREE.Vector2(r, y))), q = new THREE.Vector2();
+  const P = (a, v) => { c.getPoint(clamp(v, 0, 1), q); const r = Math.max(0, q.x), p = V3(Math.cos(a) * r, q.y, Math.sin(a) * r); return vorm ? vorm(p) : p; };
+  const N = (a, v) => { v = clamp(v, 0.004, 0.996); const e = 0.003, A = P(a + e, v).sub(P(a - e, v)), B2 = P(a, v + e).sub(P(a, v - e)); return A.cross(B2).normalize().multiplyScalar(c.getPoint(0).y > c.getPoint(1).y ? 1 : -1); };
+  const geo = (na, nv, v0 = 0, v1 = 1, uit = 0) => {
+    const pos = [], nor = [], idx = []; for (let i = 0; i <= nv; i++) for (let j = 0; j <= na; j++) { const v = v0 + (v1 - v0) * i / nv, a = j / na * TAU, n = N(a, v), p = P(a, v).addScaledVector(n, uit); pos.push(p.x, p.y, p.z); nor.push(n.x, n.y, n.z); }
+    for (let i = 0; i < nv; i++) for (let j = 0; j < na; j++) { const a = i * (na + 1) + j, b = a + na + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); return g;
+  };
+  // plakker: een platte vorm (rand(t) → [x, y]) die precies met het oppervlak meebuigt
+  const plak = (a0, v0, rand, uit = 0.010, n = 18, rot = 0) => {
+    const C = P(a0, v0), nn = N(a0, v0), e = 0.004, Ta = P(a0 + e, v0).sub(P(a0 - e, v0)).multiplyScalar(0.5 / e), Tv = P(a0, v0 + e).sub(P(a0, v0 - e)).multiplyScalar(0.5 / e), e1 = Ta.clone().normalize(), e2 = V3(0, 0, 0).crossVectors(nn, e1).normalize(); if (e2.y < 0) e2.negate();
+    if (e1.dot(V3(FR[0], 0, FR[2])) < 0) e1.negate(); const la = Ta.lengthSq(), lv = Tv.lengthSq(), pos = [], nor = [], idx = [], cr = Math.cos(rot), sr = Math.sin(rot), R3 = 2;
+    const punt = (x, y) => { const o = e1.clone().multiplyScalar(x * cr - y * sr).addScaledVector(e2, x * sr + y * cr), T = C.clone().add(o); let a = a0 + o.dot(Ta) / la, v = v0 + o.dot(Tv) / lv; for (let k = 0; k < 3; k++) { const d = T.clone().sub(P(a, v)); d.addScaledVector(nn, -d.dot(nn)); a += d.dot(Ta) / la; v = clamp(v + d.dot(Tv) / lv, 0.002, 0.998); } const m = N(a, v), p = P(a, v).addScaledVector(m, uit); pos.push(p.x, p.y, p.z); nor.push(m.x, m.y, m.z); };
+    punt(0, 0); for (let k = 1; k <= R3; k++) for (let j = 0; j < n; j++) { const [x, y] = rand(j / n * TAU); punt(x * k / R3, y * k / R3); }
+    for (let j = 0; j < n; j++) { const b = 1 + (j + 1) % n; idx.push(0, 1 + j, b); for (let k = 0; k < R3 - 1; k++) { const p = 1 + k * n + j, q2 = 1 + k * n + (j + 1) % n; idx.push(p, p + n, q2, q2, p + n, q2 + n); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); return g;
+  };
+  return { P, N, geo, plak };
+}
+const ovaal = (x, y = x) => (t) => [Math.cos(t) * x, Math.sin(t) * y], blok = (x, y, k = 4) => (t) => { const c = Math.cos(t), s = Math.sin(t); return [Math.sign(c) * Math.pow(Math.abs(c), 2 / k) * x, Math.sign(s) * Math.pow(Math.abs(s), 2 / k) * y]; };
+const lach = (x, y) => (t) => { const c = Math.cos(t), s = Math.sin(t); return [Math.sign(c) * Math.pow(Math.abs(c), 0.62) * x, Math.sign(s) * Math.pow(Math.abs(s), 0.62) * y + 0.16 * x * (c * c)]; };
+const PL = (bone) => ({ b: bone, j: GEENLIJN, g: 0, gl: 0.25 });
+/** hoed: prof = buitenkant van top naar rand; stippen = [hoek t.o.v. gezicht, v, straal]; kantel = achterover */
+function hoed(b, kleur, prof, { bot = B.sp, p = [0, 1.3, 0], kantel = 0.1, vorm = null, stippen = [], stip = 0xfffaf0, na = 28, nv = 10, glansV = 0.42, glansA = 0.95 } = {}) {
+  const c = Math.cos(kantel), s = Math.sin(kantel), zet = (q) => { if (vorm) q = vorm(q); return V3(q.x * c - q.y * s + p[0], q.x * s + q.y * c + p[1], q.z + p[2]); };
+  const [R, y0] = prof[prof.length - 1], rand = [[R * 1.0, y0 - 0.045], [R * 0.955, y0 - 0.085], [R * 0.86, y0 - 0.085]], buiten = opp([...prof, ...rand], zet);
+  const dicht = opp([[R * 0.875, y0 - 0.0855], [R * 0.66, y0 - 0.03], [R * 0.3, y0 + 0.01], [0, y0 + 0.02]], zet);
+  const vR = (v) => v * (prof.length - 1) / (prof.length + 2);   // v telt van top (0) tot rand (1)
+  b.add(buiten.geo(na, nv + 2), kleur, { b: bot, g: 0.4, j: HOEDLIJN }); b.add(dicht.geo(na, 2), 0xffe4cc, { ...PL(bot), gl: 0 });
+  for (const [a, v, r, ry] of stippen) b.add(buiten.plak(FA - a, vR(v), ovaal(r, ry || r)), stip, PL(bot));
+  b.add(buiten.plak(FA + glansA, vR(glansV), ovaal(R * 0.17, R * 0.07), 0.012, 14, 0.5), 0xffffff, { ...PL(bot), gl: 0.6 });
+  return buiten;
+}
+const kopP = [[0, 1.40], [0.17, 1.375], [0.275, 1.27], [0.302, 1.13], [0.300, 1.02], [0.262, 0.915], [0.17, 0.86], [0, 0.845]];
+const rompP = [[0, 0.95], [0.15, 0.925], [0.215, 0.84], [0.25, 0.70], [0.283, 0.55], [0.292, 0.44], [0.255, 0.385], [0, 0.37]];
 function mens(b, o) {
-  const piv = [[0, 0, 0]], hip = 0.44, skin = o.skin || 0xffd9b8;
-  for (const [k, sd] of [[B.fL, 1], [B.fR, -1]]) { const z = 0.13 * sd; piv[k] = [0, hip, z]; b.tube(o.broek, [[0, hip + 0.04, z, 0.115], [0.01, hip * 0.55, z, 0.09], [0, 0.14, z, 0.08]], { b: k, seg: 7, div: 2, g: 0.3 }); b.ell(o.laars, [0.07, 0.085, z], [0.20, 0.10, 0.115], { b: k, g: 0.8, seg: [10, 7] }); b.add(new THREE.CylinderGeometry(0.105, 0.1, 0.11, 9), o.laars, { b: k, p: [0, 0.17, z], g: 0.7 }); }
-  for (const [k, sd] of [[B.aL, 1], [B.aR, -1]]) { const z = 0.27 * sd; piv[k] = [0, 0.84, z]; if (o.lief) { b.tube(o.mouw, [[0, 0.85, z, 0.085], [0, 0.58, z + 0.06 * sd, 0.07], [0, 0.32, z + 0.10 * sd, 0.06]], { b: k, seg: 7, div: 2, g: 0.3 }); b.ell(o.hand, [0, 0.27, z + 0.11 * sd], [0.10, 0.10, 0.10], { b: k, g: 0.6, seg: [9, 7] }); continue; } b.tube(o.mouw, [[0, 0.85, z, 0.085], [-0.05, 0.66, z + 0.04 * sd, 0.075], [0.12, 0.60, z + 0.03 * sd, 0.065], [0.2, 0.64, z, 0.06]], { b: k, seg: 7, div: 2, g: 0.3 }); b.ell(o.hand, [0.27, 0.67, z], [0.105, 0.10, 0.095], { b: k, g: 0.6, seg: [9, 7] }); }
-  b.add(lathe([[0, 0.38], [0.24, 0.40], [0.29, 0.56], [0.26, 0.78], [0.18, 0.92], [0, 0.95]], 16), o.trui, { g: 0.35, paint: o.strepen ? (x, y) => [new THREE.Color(o.strepen), Math.sin(y * 42) > 0 ? 1 : 0] : null });
-  b.add(new THREE.TorusGeometry(0.272, 0.04, 5, 16), o.riem, { p: [0, 0.54, 0], r: [PI / 2, 0, 0], g: 0.5 }); { const p = face(0, 0.54, 0.3); b.add(new THREE.BoxGeometry(0.12, 0.1, 0.05), 0xffc93a, { p, r: [0, PI / 2 - FA, 0], g: 1, gl: 0.2 }); }
-  b.add(lathe([[0.20, 0.86], [0.27, 0.98], [0.28, 1.12], [0.24, 1.30], [0, 1.34]], 16), skin, { g: 0.4, c2: 0xc88a78, gy: [0.85, 1.1] });
-  const er = o.er || 0.145, eu = o.eu || 0.14, ey = o.ey || 1.135, ed = 0.19;
-  for (const [w, q, sd] of [[B.eL, B.pL, -1], [B.eR, B.pR, 1]]) { const p = face(eu * sd, ey, ed); piv[w] = p; piv[q] = p; eye(b, { p, r: er * (sd < 0 ? 1 : o.eq || 1), dir: [FD[0] + FR[0] * sd * 0.1, 0, FD[2] + FR[2] * sd * 0.1], bw: w, bp: q, pr: o.pr || 0.46, white: o.oog || 0xffffff }); }
-  { const p = face(0, 0.955, 0.262), ry = PI / 2 - FA; piv[B.mo] = p; const mw = o.mw || 1; b.ell(0x3a0a2a, p, [0.125 * mw, 0.06 * mw, 0.04], { b: B.mo, r: [0, ry, 0.0], g: 0.3, seg: [10, 6] }); if (o.tong) b.ell(0xff5f86, face(0.03, 0.90, 0.30), [0.06, 0.085, 0.035], { b: B.mo, r: [0, ry, 0], gl: 0.15, seg: [9, 6] }); if (o.tand) b.add(new THREE.BoxGeometry(0.10, 0.10, 0.04), 0xfffbe8, { b: B.mo, p: face(0.02, 0.965, 0.29), r: [0, ry, 0], gl: 0.3 }); else for (let i = -2; i <= 2; i++) b.add(new THREE.BoxGeometry(0.044, 0.045, 0.03), i === 1 && !o.lief ? 0xffc93a : 0xfffbe8, { b: B.mo, p: face(i * 0.046 * mw, 0.980 + 0.012 * (mw - 1), 0.285), r: [0, ry, 0], gl: 0.3 }); }
-  piv[B.br] = face(0, ey + 0.1, ed + 0.1); for (const q of [-1, 1]) b.tube(o.wenk, [[...face(q * 0.03, ey + (o.lief ? 0.15 : 0.045), ed + 0.14), 0.028], [...face(q * 0.13, ey + (o.lief ? 0.165 : 0.095), ed + 0.13), 0.036], [...face(q * 0.25, ey + 0.14, ed + 0.05), 0.018]], { b: B.br, seg: 5, div: 2 });
-  b.ell(o.neus || 0xff9a7a, face(0, 1.03, 0.31), [0.05, 0.045, 0.05], { g: 0.6, seg: [8, 6] });
-  if (o.blos) for (const q of [-1, 1]) b.ell(0xff8fa0, face(q * 0.25, 1.0, 0.17), [0.065, 0.045, 0.05], { gl: 0.2, seg: [8, 5] });
+  const piv = [[0, 0, 0]], hip = 0.44, skin = o.skin || 0xffd9b8, don = (c, k) => new THREE.Color(c).multiplyScalar(k).getHex(), ry = PI / 2 - FA;
+  // benen en laarzen (zool, neus, schacht, omslag)
+  for (const [k, sd] of [[B.fL, 1], [B.fR, -1]]) {
+    const z = 0.13 * sd; piv[k] = [0, hip, z]; b.tube(o.broek, [[0, hip + 0.05, z, 0.118], [0.008, 0.34, z, 0.106], [0.004, 0.25, z, 0.096], [0, 0.17, z, 0.09]], { b: k, seg: 10, div: 1, g: 0.2 });
+    b.add(blobGeo((x, y, q) => [0.055 + (x > 0 ? x * 0.225 : x * 0.135), 0.032 + (y > 0 ? y * (0.125 - 0.022 * x) : y * 0.012), z + q * (0.108 + 0.016 * x)], 20, 12), o.laars, { b: k, g: 0.7 });
+    b.add(blobGeo((x, y, q) => [0.055 + (x > 0 ? x * 0.236 : x * 0.142), 0.014 + clamp(y * 3, -1, 1) * 0.022, z + q * (0.115 + 0.016 * x)], 14, 4), don(o.laars, 0.45), { b: k, g: 0.1 });
+    b.add(lathe([[0.098, 0.07], [0.100, 0.15], [0.106, 0.215]], 11), o.laars, { b: k, p: [-0.008, 0, z], g: 0.4 }); b.add(new THREE.TorusGeometry(0.103, 0.026, 5, 13), don(o.laars, 0.72), { b: k, p: [-0.008, 0.215, z], r: [PI / 2, 0, 0], g: 0.3 });
+  }
+  // armen: schouder → elleboog → vuist, met manchet en duim
+  for (const [k, sd] of [[B.aL, 1], [B.aR, -1]]) {
+    const z = 0.262 * sd; piv[k] = [0, 0.84, z];
+    if (o.lief) { b.tube(o.mouw, [[0, 0.86, z, 0.090], [-0.01, 0.70, z + 0.035 * sd, 0.082], [0, 0.53, z + 0.065 * sd, 0.074], [0.01, 0.38, z + 0.085 * sd, 0.070]], { b: k, seg: 10, div: 2, g: 0.2 }); b.add(new THREE.TorusGeometry(0.066, 0.022, 5, 12), don(o.mouw, 0.7), { b: k, p: [0.01, 0.37, z + 0.087 * sd], r: [PI / 2, 0, 0], g: 0.2 }); b.ell(o.hand, [0.015, 0.275, z + 0.095 * sd], [0.098, 0.102, 0.088], { b: k, g: 0.4, seg: [11, 8] }); b.ell(o.hand, [0.09, 0.30, z + 0.11 * sd], [0.05, 0.036, 0.036], { b: k, g: 0.4, seg: [8, 6], r: [0, 0, 0.5] }); continue; }
+    b.tube(o.mouw, [[0, 0.86, z, 0.092], [-0.045, 0.745, z + 0.035 * sd, 0.085], [-0.035, 0.645, z + 0.045 * sd, 0.080], [0.06, 0.60, z + 0.04 * sd, 0.075], [0.155, 0.625, z + 0.02 * sd, 0.072]], { b: k, seg: 10, div: 2, g: 0.2 });
+    b.add(new THREE.TorusGeometry(0.068, 0.022, 5, 12), don(o.mouw, 0.7), { b: k, p: [0.168, 0.63, z + 0.018 * sd], r: [0, PI / 2, 0.25], g: 0.2 });
+    b.ell(o.hand, [0.262, 0.665, z + 0.008 * sd], [0.105, 0.098, 0.092], { b: k, g: 0.4, seg: [11, 8] }); b.ell(o.hand, [0.235, 0.752, z + 0.005], [0.036, 0.055, 0.04], { b: k, g: 0.4, seg: [8, 6], r: [0, 0, 0.45] });
+  }
+  // romp: trui met rechte banen, boord, riem en gesp
+  const romp = opp(rompP); b.add(romp.geo(22, 9), o.trui, { g: 0.2 });
+  if (o.strepen) for (const [a, c] of [[0.24, 0.31], [0.38, 0.45], [0.62, 0.69]]) b.add(romp.geo(22, 1, a, c, 0.007), o.strepen, PL(0));
+  b.add(romp.geo(22, 1, 0.500, 0.578, 0.022), o.riem, { g: 0.4 });
+  { const a = FA, q = romp.P(a, 0.54), v = romp.N(a, 0.54); const g = new THREE.Shape(), w = 0.068, h = 0.052, r = 0.018; g.moveTo(-w + r, -h); g.lineTo(w - r, -h); g.quadraticCurveTo(w, -h, w, -h + r); g.lineTo(w, h - r); g.quadraticCurveTo(w, h, w - r, h); g.lineTo(-w + r, h); g.quadraticCurveTo(-w, h, -w, h - r); g.lineTo(-w, -h + r); g.quadraticCurveTo(-w, -h, -w + r, -h);
+    b.add(new THREE.ExtrudeGeometry(g, { depth: 0.03, bevelEnabled: false, curveSegments: 4 }), 0xffc93a, { p: [q.x + v.x * 0.022, q.y, q.z + v.z * 0.022], r: [0, ry, 0], g: 0.4, gl: 0.1 }); }
+  // hoofd en gezicht
+  const kop = opp(kopP), vy = (y) => { let a = 0, c = 1; for (let i = 0; i < 18; i++) { const m = (a + c) / 2; if (kop.P(0, m).y > y) a = m; else c = m; } return (a + c) / 2; };
+  b.add(kop.geo(22, 9), skin, { g: 0.2 });
+  const er = o.er || 0.135, eu = o.eu || er * 0.98, ey = o.ey || 1.135;
+  for (const [w, q, sd] of [[B.eL, B.pL, -1], [B.eR, B.pR, 1]]) {
+    const r = er * (sd < 0 ? 1 : o.eq || 1), u = eu * sd * (sd > 0 ? (o.eq || 1) : 1), p = face(u, ey - (er - r) * 0.6, 0.235), a = FA - u / 0.42, d = [Math.cos(a), 0, Math.sin(a)], rr = [0, PI / 2 - a, 0]; piv[w] = p; piv[q] = p; const op = (k) => [p[0] + d[0] * k, p[1], p[2] + d[2] * k];
+    if (o.geenOog) continue;
+    b.ell(o.oog || 0xffffff, p, [r, r * 1.06, r * 0.62], { b: w, r: rr, g: 0.2, gl: 0.6, seg: [16, 10] }); const pr = r * (o.pr || 0.46); b.ell(0x1d1240, op(r * 0.44), [pr, pr * 1.14, r * 0.27], { b: q, r: rr, g: 0, j: GEENLIJN, seg: [12, 7] });
+    const h = op(r * 0.70); b.ell(0xffffff, [h[0] - FR[0] * pr * 0.32, h[1] + pr * 0.42, h[2] - FR[2] * pr * 0.32], [pr * 0.30, pr * 0.30, r * 0.05], { b: q, r: rr, gl: 1, g: 0, j: GEENLIJN, seg: [10, 6] });
+  }
+  { const y = o.my || 0.962, mw = 0.122 * (o.mw || 1), v = vy(y), p = kop.P(FA, v); piv[B.mo] = [p.x, p.y, p.z]; const at = (u) => FA - u / 0.29;
+    b.add(kop.plak(FA, v, lach(mw, 0.046 + 0.010 * (o.mw || 1)), 0.008, 22), 0x3a0a2a, PL(B.mo));
+    if (o.tand) { b.add(kop.plak(at(0.02), vy(y + 0.026), blok(0.052, 0.042, 5), 0.016, 14), 0xfffbe8, { ...PL(B.mo), gl: 0.6 }); }
+    else { const n = o.mw > 1.3 ? 6 : 5, w = mw * 1.62 / n; for (let i = 0; i < n; i++) { const u = (i - (n - 1) / 2) * w, k = Math.abs(u) / mw; b.add(kop.plak(at(u), vy(y + 0.024 + 0.030 * k * k * (mw / 0.135)), blok(w * 0.445, 0.030 - 0.006 * k, 5), 0.015, 10), i === n - 2 && !o.lief ? 0xffc93a : 0xfffbe8, { ...PL(B.mo), gl: 0.6 }); } }
+    if (o.tong) { const q = face(0.045, y - 0.055, 0.315); b.add(blobGeo((x, y2, z) => [x * 0.050, y2 * 0.075 + 0.0, z * 0.026], 14, 10), 0xff5f86, { b: B.mo, p: q, r: [0, ry, 0], g: 0.3, gl: 0.1 }); }
+  }
+  // wenkbrauwen: twee stevige, gladde halen
+  piv[B.br] = face(0, ey + er * 0.9, 0.33); const wy = ey + er * (o.lief || o.hoog ? 1.10 : 0.62), wh = o.lief || o.hoog ? 0.045 : 0.105; if (!o.geenOog) for (const q of [-1, 1]) b.tube(o.wenk, [[...face(q * 0.028, wy, 0.345), 0.030], [...face(q * eu * 0.85, wy + wh * 0.42, 0.345), 0.036], [...face(q * eu * 1.95, wy + wh, 0.235), 0.017]], { b: B.br, seg: 7, div: 3, g: 0 });
+  b.ell(o.neus || 0xff9a7a, face(0, 1.045, 0.345), [0.062, 0.054, 0.058], { g: 0.7, seg: [11, 8] });
   piv[B.sp] = o.sp || [-0.2, 1.1, 0]; return piv;
 }
 const dome = (b, c, p, sc, o = {}) => b.add(new THREE.SphereGeometry(1, o.w || 18, o.h || 7, 0, TAU, 0, PI * 0.54), c, { p, s: sc, g: 0.8, ...o });
@@ -131,56 +200,63 @@ MAKE.juicher = (b) => {   // dorpeling die meerent en juicht met een vaantje
   b.tube(0x8a5a30, [[0, 0.40, -0.40, 0.025], [0, -0.42, -0.40, 0.022]], { b: B.aR, seg: 5, div: 1 }); { const f = new THREE.Shape(); f.moveTo(0, 0); f.lineTo(-0.5, 0.13); f.lineTo(0, 0.28); b.add(new THREE.ExtrudeGeometry(f, { depth: 0.02, bevelEnabled: false }), 0xff5a3a, { b: B.aR, p: [0, -0.42, -0.41], r: [0, PI, 0], gl: 0.2 }); }
   return mens(b, { broek: 0x3a4a8a, laars: 0xb8602a, mouw: 0xffb52e, hand: 0xfff0d8, trui: 0xffb52e, riem: 0x7a3a1a, wenk: 0x5a2a1a, lief: 1 });
 };
-// het volk: overal hetzelfde paddenstoeltje, alleen de kleur van de hoed hoort bij het gebied
-const zwam = (hoed, rand, trui, o = {}) => (b) => {
-  dome(b, hoed, [-0.04, 1.30, 0], [0.62, 0.50, 0.60], { c2: rand, gy: [1.26, 1.62] }); b.add(new THREE.CylinderGeometry(0.60, 0.22, 0.10, 18, 1, true), 0xffe4cc, { p: [-0.04, 1.27, 0] }); stip(b, 0xfffaf0, [[1.1, 0.42, 0.13], [0.3, 0.6, 0.095], [2.0, 0.6, 0.105], [1.5, 0.9, 0.09], [2.9, 0.4, 0.09]], 0.615, 0.50, 1.30);
-  if (o.ballon) { b.add(blobGeo((x, y, z) => [x * 0.62, 2.95 + y * (y < 0 ? 0.86 : 0.74), z * 0.62], 16, 12), 0xff4f5e, { b: B.sp, g: 1, j: 0.4, gl: 0.08 }); b.tube(0xfff0d0, [[0, 2.1, 0, 0.03], [0, 1.75, 0, 0.03]], { b: B.sp, seg: 5, div: 1 }); }
-  if (o.goud) for (const [u, y, d, r] of [[-0.5, 1.95, 0, 0.1], [0.45, 2.02, 0.1, 0.13], [0, 2.18, 0, 0.09]]) b.add(new THREE.OctahedronGeometry(r, 0), 0xfff6b0, { b: B.sp, p: face(u, y, d), gl: 0.9 });
-  return mens(b, { broek: o.broek || 0x3a2f6a, laars: 0x6a3a1e, mouw: trui, hand: 0xfff0d8, trui, riem: 0x2a1610, wenk: 0x1a0b18, sp: [0, 1.7, 0] });
-};
+const donker = (c, k) => new THREE.Color(c).multiplyScalar(k).getHex();
 // vijf typetjes, elk met een eigen hoed, gezicht en bouw. De hoed zit los op het hoofd en flappert mee met het rennen.
-const HP = [0, 1.24, 0], LOS = { b: B.sp }, donker = (c, k) => new THREE.Color(c).multiplyScalar(k).getHex(), rand = (b, r, y, x = -0.03) => b.add(new THREE.CylinderGeometry(r, 0.22, 0.10, 18, 1, true), 0xffe4cc, { ...LOS, p: [x, y, 0] });
+const HP = [0, 1.26, 0], LOS = { b: B.sp };
+const bolP = (R, h, k = 0.9) => [[0, h], [R * 0.34, h * 0.955], [R * 0.66, h * 0.78], [R * 0.90, h * 0.46], [R, h * 0.12], [R * 1.01, 0]];
 const TYPE = [
   (b, c) => {   // Puntje: lange slappe punthoed met een pompon; huppelt
-    const g = lathe([[0.56, 0], [0.50, 0.10], [0.40, 0.30], [0.29, 0.56], [0.18, 0.86], [0.08, 1.12], [0, 1.2]], 18), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const k = Math.max(0, P.getY(i) - 0.35); P.setX(i, P.getX(i) - k * k * 0.85); P.setY(i, P.getY(i) - k * k * 0.42); } g.computeVertexNormals();
-    b.add(g, c, { ...LOS, p: [0, 1.24, 0], g: 0.8, c2: donker(c, 0.62), gy: [1.24, 1.9] }); rand(b, 0.55, 1.23); b.ell(0xffffff, [-0.66, 2.05, 0], 0.15, { ...LOS, gl: 0.2, seg: [10, 8] }); for (const [u, y, d] of [[-0.22, 1.42, 0.40], [0.20, 1.50, 0.36], [0.0, 1.72, 0.20]]) b.ell(0xfffaf0, face(u, y, d), [0.075, 0.075, 0.05], { ...LOS, seg: [8, 5] });
-    return mens(b, { broek: 0x3a2f8a, laars: 0xe05a3a, mouw: 0xfff0d0, hand: 0xfff0d8, trui: 0xfff0d0, strepen: donker(c, 0.8), riem: 0x2a1610, wenk: 0x1a0b18, er: 0.175, eq: 0.82, mw: 1.35, blos: 1, sp: HP });
+    const buig = (q) => { const k = Math.max(0, q.y - 0.30); return V3(q.x - k * k * 0.80, q.y - k * k * 0.34, q.z); };
+    const h = hoed(b, c, [[0, 1.24], [0.075, 1.17], [0.16, 0.92], [0.27, 0.62], [0.385, 0.34], [0.50, 0.12], [0.565, 0]], { p: [0, 1.40, 0], kantel: 0.06, vorm: buig, nv: 15, glansV: 0.55, stippen: [[0.10, 0.78, 0.085], [0.95, 0.62, 0.066], [-0.75, 0.72, 0.074], [0.45, 0.50, 0.052], [2.2, 0.7, 0.07]] });
+    const t = h.P(0, 0); b.ell(0xffffff, [t.x - 0.05, t.y + 0.02, 0], 0.145, { ...LOS, gl: 0.3, g: 0.2, seg: [14, 9] });
+    return mens(b, { broek: 0x3a2f8a, laars: 0xe05a3a, mouw: 0xfff0d0, hand: 0xfff0d8, trui: 0xfff0d0, strepen: c, riem: 0x6a3a1e, wenk: 0x1a0b18, er: 0.150, eq: 0.86, mw: 1.15, sp: HP });
   },
   (b, c) => {   // Bolle: rond en breed, platte pet van een hoed, tong uit zijn mond; waggelt
-    dome(b, c, [-0.16, 1.39, 0], [0.66, 0.38, 0.64], { ...LOS, c2: donker(c, 0.62), gy: [1.36, 1.66] }); rand(b, 0.64, 1.38, -0.16); stip(b, 0xfffaf0, [[1.1, 0.45, 0.13], [0.2, 0.55, 0.10], [2.1, 0.5, 0.12], [1.5, 0.92, 0.10]].map(([a, h, q]) => [a + 0.25, h, q]), 0.62, 0.38, 1.39, LOS); b.ell(donker(c, 0.62), [-0.16, 1.78, 0], [0.09, 0.07, 0.09], { ...LOS, seg: [8, 6] });
-    return mens(b, { broek: 0x7a4a2a, laars: 0x3a2f55, mouw: 0xff9a4a, hand: 0xfff0d8, trui: 0xff9a4a, strepen: 0xffe0a0, riem: 0x5a2a10, wenk: 0x1a0b18, er: 0.15, mw: 1.5, tong: 1, blos: 1, sp: HP });
+    const h = hoed(b, c, bolP(0.69, 0.35), { p: [-0.10, 1.44, 0], kantel: 0.12, na: 28, stippen: [[0.05, 0.62, 0.125], [0.95, 0.64, 0.10], [-0.85, 0.66, 0.105], [0.3, 0.28, 0.085], [2.1, 0.55, 0.10], [-2.0, 0.5, 0.1]] }), t = h.P(0, 0); b.ell(donker(c, 0.6), [t.x, t.y + 0.01, 0], [0.10, 0.055, 0.10], { ...LOS, g: 0.3, seg: [14, 9] });
+    return mens(b, { broek: 0x7a4a2a, laars: 0x3a2f55, mouw: 0xff9a4a, hand: 0xfff0d8, trui: 0xff9a4a, strepen: 0xffe0a0, riem: 0x6a3a1e, wenk: 0x1a0b18, er: 0.135, mw: 1.35, tong: 1, sp: HP });
   },
   (b, c) => {   // Slungel: lang en dun, mini-hoedje met een sprietje, wijd open ogen; grote stappen
-    dome(b, c, [-0.02, 1.29, 0], [0.38, 0.34, 0.38], { ...LOS, c2: donker(c, 0.62), gy: [1.26, 1.5] }); rand(b, 0.37, 1.28); stip(b, 0xfffaf0, [[1.1, 0.4, 0.09], [0.1, 0.6, 0.07], [2.1, 0.6, 0.08]], 0.38, 0.34, 1.29, LOS); b.tube(0x3fae4a, [[0, 1.60, 0, 0.03], [-0.05, 1.76, 0, 0.025], [-0.02, 1.86, 0, 0.02]], { ...LOS, seg: 5, div: 2 }); for (const q of [-1, 1]) b.ell(0x7af05a, [-0.02 + q * 0.13, 1.90, 0], [0.15, 0.05, 0.08], { ...LOS, r: [0, 0, q * 0.5], gl: 0.15, seg: [8, 5] });
-    return mens(b, { broek: 0x2f6a8a, laars: 0xffc23a, mouw: 0x9a5cff, hand: 0xfff0d8, trui: 0x9a5cff, riem: 0x2a1610, wenk: 0x1a0b18, er: 0.19, eq: 0.72, pr: 0.34, mw: 1.1, tand: 1, sp: HP });
+    const h = hoed(b, c, bolP(0.405, 0.36), { p: [-0.02, 1.36, 0], kantel: 0.10, na: 28, stippen: [[0.02, 0.62, 0.080], [1.0, 0.60, 0.064], [-0.95, 0.66, 0.068], [0.45, 0.28, 0.050]] }), t = h.P(0, 0);
+    b.tube(0x3fae4a, [[t.x, t.y - 0.03, 0, 0.030], [t.x - 0.03, t.y + 0.12, 0, 0.026], [t.x - 0.01, t.y + 0.24, 0, 0.022]], { ...LOS, seg: 9, div: 4 });
+    for (const q of [-1, 1]) b.add(blobGeo((x, y, z) => { const w = Math.sqrt(Math.max(0, 1 - x * x)); return [(x + 1) * 0.145, y * 0.028 * w + 0.07 * Math.sin((x + 1) * 1.2), z * 0.085 * (0.5 + 0.5 * w)]; }, 16, 10), 0x7af05a, { ...LOS, p: [t.x - 0.01, t.y + 0.235, 0], r: [0.5, q < 0 ? PI : 0, 0.18], ro: 'YXZ', g: 0.3, gl: 0.1 });
+    return mens(b, { broek: 0x2f6a8a, laars: 0xffc23a, mouw: 0x9a5cff, hand: 0xfff0d8, trui: 0x9a5cff, riem: 0x6a3a1e, wenk: 0x1a0b18, er: 0.162, eq: 0.76, pr: 0.38, mw: 1.0, tand: 1, sp: HP });
   },
   (b, c) => {   // Ukkie: klein mannetje onder een veel te grote hoed; rent gillend met zijn armen omhoog
-    dome(b, c, [-0.22, 1.37, 0], [0.80, 0.76, 0.78], { ...LOS, w: 22, h: 9, c2: donker(c, 0.62), gy: [1.35, 1.95] }); rand(b, 0.78, 1.36, -0.22); stip(b, 0xfffaf0, [[1.1, 0.35, 0.19], [0.25, 0.5, 0.15], [2.0, 0.5, 0.16], [1.4, 0.8, 0.16], [2.9, 0.4, 0.14], [-0.4, 0.3, 0.12]].map(([a, h, q]) => [a + 0.3, h, q]), 0.72, 0.76, 1.37, LOS);
-    return mens(b, { broek: 0xe0527a, laars: 0x2f6a8a, mouw: 0x3fd0c0, hand: 0xfff0d8, trui: 0x3fd0c0, riem: 0x2a1610, wenk: 0x1a0b18, lief: 1, er: 0.21, eu: 0.17, ey: 1.12, mw: 1.7, tong: 1, blos: 1, sp: [0, 1.18, 0] });
+    hoed(b, c, bolP(0.80, 0.70), { p: [-0.10, 1.47, 0], kantel: 0.13, na: 32, nv: 11, glansV: 0.40, glansA: 0.35, stippen: [[0.10, 0.62, 0.165], [0.88, 0.70, 0.11], [-0.95, 0.66, 0.13], [0.50, 0.33, 0.105], [-0.75, 0.36, 0.09], [1.9, 0.55, 0.14], [-1.8, 0.55, 0.15]] });
+    return mens(b, { broek: 0xe0527a, laars: 0x2f6a8a, mouw: 0x3fd0c0, hand: 0xfff0d8, trui: 0x3fd0c0, riem: 0x6a3a1e, wenk: 0x1a0b18, lief: 0, hoog: 1, er: 0.165, ey: 1.16, mw: 1.3, tong: 1, my: 0.945, sp: [0, 1.30, 0] });
   },
   (b, c) => {   // Stoer: hoed scheef met een bloem, zonnebril op en brede grijns
-    dome(b, c, [-0.05, 1.31, 0], [0.60, 0.50, 0.58], { ...LOS, c2: donker(c, 0.62), gy: [1.26, 1.62], r: [0, 0, 0.20] }); rand(b, 0.57, 1.28); for (let i = 0; i < 5; i++) { const a = i / 5 * TAU; const p = face(0.30 + Math.cos(a) * 0.12, 1.60 + Math.sin(a) * 0.12, 0.30); b.ell(0xffffff, p, 0.075, { ...LOS, seg: [8, 6] }); } b.ell(0xffc23a, face(0.30, 1.60, 0.37), 0.07, { ...LOS, gl: 0.3, seg: [8, 6] });
-    const piv = mens(b, { broek: 0x2a2148, laars: 0xffffff, mouw: 0x2a2148, hand: 0xfff0d8, trui: 0xff4f6e, strepen: 0xffffff, riem: 0xffc23a, wenk: 0x1a0b18, er: 0.13, mw: 1.55, sp: HP });
-    const ry = PI / 2 - FA; for (const q of [-1, 1]) { b.add(new THREE.BoxGeometry(0.25, 0.17, 0.06), 0x120a22, { p: face(q * 0.145, 1.13, 0.345), r: [0, ry + q * 0.22, 0], g: 1 }); b.add(new THREE.BoxGeometry(0.09, 0.035, 0.02), 0xbfe8ff, { p: face(q * 0.145 - 0.04, 1.165, 0.385), r: [0, ry + q * 0.22, 0.5], gl: 0.6 }); } b.add(new THREE.BoxGeometry(0.64, 0.045, 0.05), 0x120a22, { p: face(0, 1.205, 0.33), r: [0, ry, 0] });
+    const h = hoed(b, c, bolP(0.60, 0.47), { p: [-0.05, 1.40, 0], kantel: 0.17, na: 28, stippen: [[-0.30, 0.66, 0.110], [-1.15, 0.64, 0.085], [0.05, 0.30, 0.075], [2.2, 0.5, 0.1]] });
+    { const p = h.P(FA - 0.62, 0.36), n = h.N(FA - 0.62, 0.36), t = V3(0, 1, 0).cross(n).normalize(), u = V3(0, 0, 0).crossVectors(n, t), e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(V3(0, 0, 1), n)); for (let i = 0; i < 5; i++) { const a = i / 5 * TAU + 0.3, q = p.clone().addScaledVector(n, 0.03).addScaledVector(t, Math.cos(a) * 0.085).addScaledVector(u, Math.sin(a) * 0.085); b.ell(0xffffff, [q.x, q.y, q.z], [0.062, 0.062, 0.03], { ...LOS, r: [e.x, e.y, e.z], gl: 0.4, g: 0, seg: [9, 5] }); } p.addScaledVector(n, 0.055); b.ell(0xffc23a, [p.x, p.y, p.z], [0.052, 0.052, 0.035], { ...LOS, r: [e.x, e.y, e.z], gl: 0.4, g: 0, seg: [9, 5] }); }
+    const piv = mens(b, { broek: 0x2a2148, laars: 0xffffff, mouw: 0x2a2148, hand: 0xfff0d8, trui: 0xff4f6e, strepen: 0xffffff, riem: 0xffc23a, wenk: 0x1a0b18, geenOog: 1, mw: 1.35, sp: HP });
+    // zonnebril: twee gladde glazen met één strakke glans, een brug en pootjes
+    const gl = new THREE.Shape(); gl.moveTo(-0.125, 0.068); gl.lineTo(0.125, 0.068); gl.quadraticCurveTo(0.138, 0.0, 0.10, -0.052); gl.quadraticCurveTo(0.06, -0.085, -0.02, -0.08); gl.quadraticCurveTo(-0.125, -0.072, -0.125, 0.068);
+    for (const q of [-1, 1]) { const a = FA - q * 0.42, p = [Math.cos(a) * 0.318, 1.145, Math.sin(a) * 0.318], g = new THREE.ExtrudeGeometry(gl, { depth: 0.035, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.010, bevelSegments: 1, curveSegments: 5 }); if (q > 0) g.scale(-1, 1, 1); b.add(g, 0x1a0b18, { p, r: [0, PI / 2 - a, 0], g: 0.3 }); const s = new THREE.Shape(); s.moveTo(-0.075, 0.045); s.lineTo(-0.030, 0.045); s.lineTo(-0.062, -0.035); s.lineTo(-0.092, -0.010); s.closePath(); b.add(new THREE.ShapeGeometry(s), 0xbfe8ff, { ...PL(0), p: [p[0] + Math.cos(a) * 0.050, p[1], p[2] + Math.sin(a) * 0.050], r: [0, PI / 2 - a, 0], gl: 0.8 }); b.tube(0x1a0b18, [[Math.cos(a - q * 0.40) * 0.325, 1.19, Math.sin(a - q * 0.40) * 0.325, 0.018], [Math.cos(a - q * 1.1) * 0.312, 1.185, Math.sin(a - q * 1.1) * 0.312, 0.016]], { seg: 7, div: 3 }); }
+    { const p = face(0, 1.185, 0.345); b.ell(0x1a0b18, p, [0.05, 0.018, 0.02], { r: [0, ry0, 0], seg: [10, 6] }); }
     return piv;
   },
 ];
+const ry0 = PI / 2 - FA;
 const BOUW = [[1, 1], [1.10, 0.97], [1.04, 1.12], [0.82, 0.80], [1.03, 1.02]];      // breed, hoog
 for (const k of VOLK) { MAKE[k] = (b) => TYPE[k[5]](b, BLUB_COLORS[k]); MAKE[k].bouw = BOUW[k[5]]; }
-MAKE.goud = zwam(0xffd23a, 0xf08a1a, 0xffc23a, { goud: 1, broek: 0xc8701a });
-const LUCHT = { b: B.sp }, lijf = (b, i, o) => { if (i !== 2) dome(b, VKL[i], [-0.04, 1.30, 0], [0.56, 0.44, 0.54], { c2: new THREE.Color(VKL[i]).multiplyScalar(0.6).getHex(), gy: [1.26, 1.62] }); if (i !== 2) { b.add(new THREE.CylinderGeometry(0.54, 0.22, 0.10, 18, 1, true), 0xffe4cc, { p: [-0.04, 1.27, 0] }); stip(b, 0xfffaf0, [[1.1, 0.42, 0.12], [0.3, 0.6, 0.09], [2.0, 0.6, 0.1]], 0.555, 0.44, 1.30); } return mens(b, { broek: 0x3a2f8a, laars: 0xe05a3a, hand: 0xfff0d8, riem: 0x2a1610, wenk: 0x1a0b18, er: 0.18, eq: 0.85, mw: 1.4, blos: 1, sp: [0, 1.7, 0], ...o }); };
+MAKE.goud = (b) => {   // Gouden Zwam: glimmende gouden hoed met vonken
+  hoed(b, 0xffd23a, bolP(0.64, 0.50), { p: [-0.04, 1.38, 0], kantel: 0.10, stip: 0xfff6b0, stippen: [[0.05, 0.62, 0.12], [0.95, 0.64, 0.10], [-0.85, 0.66, 0.105], [0.4, 0.30, 0.08], [2.1, 0.55, 0.1]] });
+  for (const [u, y, d, r] of [[-0.55, 2.05, 0, 0.09], [0.50, 2.12, 0.1, 0.12], [0, 2.30, 0, 0.08]]) b.add(new THREE.OctahedronGeometry(r, 0), 0xfff6b0, { b: B.sp, p: face(u, y, d), gl: 0.9 });
+  return mens(b, { broek: 0xc8701a, laars: 0x8a4a28, mouw: 0xffc23a, hand: 0xfff0d8, trui: 0xffc23a, strepen: 0xf08a1a, riem: 0x6a3a1e, wenk: 0x1a0b18, mw: 1.2, sp: HP });
+};
+const LUCHT = { b: B.sp }, lijf = (b, i, o) => { if (i !== 2) hoed(b, VKL[i], bolP(0.57, 0.44), { bot: 0, p: [-0.04, 1.38, 0], stippen: [[0.05, 0.62, 0.105], [0.95, 0.64, 0.085], [-0.85, 0.66, 0.09], [0.4, 0.30, 0.07]] }); return mens(b, { broek: 0x3a2f8a, laars: 0xe05a3a, hand: 0xfff0d8, riem: 0x2a1610, wenk: 0x1a0b18, er: 0.150, eq: 0.86, mw: 1.25, sp: [0, 1.7, 0], ...o }); };
 const bol = (b, c, x, y, r) => { b.add(blobGeo((X, Y, Z) => [x + X * r, y + Y * r * (Y < 0 ? 1.36 : 1.18), Z * r], 16, 12), c, { ...LUCHT, g: 1, j: 0.4, gl: 0.08 }); b.tube(0xfff0d0, [[x, y - r * 1.36, 0, 0.026], [x * 0.3, 1.72, 0, 0.026]], { ...LUCHT, seg: 5, div: 1 }); };
 MAKE.ballon0 = (b) => { bol(b, 0xff4f5e, 0, 2.95, 0.62); return lijf(b, 0, { mouw: 0xfff0d0, trui: 0xfff0d0, strepen: 0xff9a2e }); };
 MAKE.ballon1 = (b) => {      // hangt aan een veel te grote paraplu
   for (let i = 0; i < 8; i++) b.add(new THREE.SphereGeometry(1, 4, 7, i / 8 * TAU, TAU / 8, 0, PI * 0.5), i % 2 ? 0xffffff : 0xff5a8a, { ...LUCHT, p: [0, 2.55, 0], s: [1.05, 0.62, 1.05], g: 0.7 }); b.tube(0x5a3520, [[0, 3.3, 0, 0.035], [0, 1.7, 0, 0.035]], { ...LUCHT, seg: 6, div: 1 }); b.ell(0xffd23a, [0, 3.3, 0], 0.08, { ...LUCHT, seg: [8, 6] });
   return lijf(b, 1, { mouw: 0xffc23a, trui: 0xffc23a, tong: 1 }); };
 MAKE.ballon2 = (b) => {      // propellerpet op volle kracht
-  dome(b, 0xb0f03a, [-0.02, 1.26, 0], [0.42, 0.38, 0.42], { c2: 0x3fae4a, gy: [1.22, 1.5] }); b.ell(0xff5a3a, face(0, 1.27, 0.40), [0.24, 0.05, 0.22], { g: 0.7 }); b.tube(0x5a6480, [[0, 1.6, 0, 0.045], [0, 1.95, 0, 0.045]], { ...LUCHT, seg: 6, div: 1 }); for (const q of [-1, 1]) b.ell(q < 0 ? 0xff5a3a : 0xffd23a, [q * 0.52, 1.98, 0], [0.54, 0.07, 0.17], { ...LUCHT, g: 0.8, seg: [12, 6] }); b.ell(0xffffff, [0, 2.0, 0], 0.1, { ...LUCHT, seg: [8, 6] });
-  return lijf(b, 2, { mouw: 0xff5a3a, trui: 0xff5a3a, strepen: 0xffe0a0, tand: 1, er: 0.21, pr: 0.32 }); };
+  hoed(b, 0xb0f03a, bolP(0.42, 0.36), { bot: 0, p: [-0.02, 1.35, 0], na: 30 }); b.ell(0xff5a3a, face(0, 1.36, 0.42), [0.24, 0.035, 0.20], { g: 0.4, seg: [18, 8], r: [0, PI / 2 - FA, 0] }); b.tube(0x5a6480, [[0, 1.6, 0, 0.045], [0, 1.95, 0, 0.045]], { ...LUCHT, seg: 6, div: 1 }); for (const q of [-1, 1]) b.ell(q < 0 ? 0xff5a3a : 0xffd23a, [q * 0.52, 1.98, 0], [0.54, 0.07, 0.17], { ...LUCHT, g: 0.8, seg: [12, 6] }); b.ell(0xffffff, [0, 2.0, 0], 0.1, { ...LUCHT, seg: [8, 6] });
+  return lijf(b, 2, { mouw: 0xff5a3a, trui: 0xff5a3a, strepen: 0xffe0a0, tand: 1, er: 0.162, pr: 0.38 }); };
 MAKE.ballon3 = (b) => { bol(b, 0x5ad0ff, -0.42, 2.62, 0.40); bol(b, 0xffd23a, 0.42, 2.66, 0.40); bol(b, 0xff7ac0, 0, 3.12, 0.44); return lijf(b, 3, { mouw: 0x9a5cff, trui: 0x9a5cff, tong: 1 }); };
 const _geo = new Map();
 export function blubGeo(kind) {
-  if (!_geo.has(kind)) { const b = builder(); let g; const piv = detail(MENS[kind] ? 0.78 : 0.72, () => { const q = MAKE[kind](b); g = b.build(); return q; }); const w = MAKE[kind].bouw || [1, 1]; if (MAKE[kind].bouw) g.scale(w[0], w[1], w[0]); g.userData.piv = piv.map((p) => new THREE.Vector3(p[0] * w[0], p[1] * w[1], p[2] * w[0])); _geo.set(kind, g); }
+  if (!_geo.has(kind)) { const b = builder(); let g; const piv = detail(MENS[kind] ? 1 : 0.72, () => { const q = MAKE[kind](b); g = b.build(); return q; }); { const m = g.attributes.aMat.array, a = g.attributes.aO?.array; if (a) for (let i = 0; i < m.length; i += 3) if (Math.abs(m[i + 2] - GEENLIJN) < 1e-3) { a[i] = a[i + 1] = a[i + 2] = 0; m[i + 2] = 0; } } const w = MAKE[kind].bouw || [1, 1]; if (MAKE[kind].bouw) g.scale(w[0], w[1], w[0]); g.userData.piv = piv.map((p) => new THREE.Vector3(p[0] * w[0], p[1] * w[1], p[2] * w[0])); _geo.set(kind, g); }
   return _geo.get(kind);
 }
 
@@ -217,7 +293,11 @@ void main() {
   p.x *= iB.x; n.x *= iB.x;
   vec4 w = modelMatrix * vec4(p * iA.w + iA.xyz, 1.0); vW = w.xyz; vN = mat3(modelMatrix) * n; vC = color; vM = aMat; vF = iD.z;
 #if STIJL > 0
-  { vec2 o = (modelMatrix * vec4(iA.xyz, 1.0)).xy; vC = NAAR_INKT(vC); vFl = iB.x; w.xyz = smeer(w.xyz, vN, o + vec2(0.0, 0.6), iE); gl_Position = knalPos(w.xyz, vN, o, 0.0, 1.0); }
+  { vec2 o = (modelMatrix * vec4(iA.xyz, 1.0)).xy; vC = NAAR_INKT(vC); vFl = iB.x; w.xyz = smeer(w.xyz, vN, o + vec2(0.0, 0.6), iE); gl_Position = knalPos(w.xyz, vN, o, 0.0, 1.0); 
+#ifdef HULL
+  if (aMat.z > 0.29 && aMat.z < 0.31) gl_Position.z += 0.0034;   // HOEDLIJN
+#endif
+  }
 #else
   gl_Position = projectionMatrix * viewMatrix * w;
 #endif
@@ -271,7 +351,7 @@ class Blub {
     if (S === 'loop' && this.wie >= 0) {      // elk typetje rent op zijn eigen manier
       const w = this.wie, v0 = Math.abs(this.vx); this.kT -= dt; if (this.kT < 0) { this.kT = 0.9 + 2.2 * hash(t + this.seed * 3); this.kA = 0.55; if (this.y < 0.1 && this.hy <= 0 && w !== 1) { this.hv = w === 0 ? 11 : 8; this.hy = 0.01; } } this.kA -= dt;
       this.rot = damp(this.rot, (w === 1 ? Math.sin(this.ph) * 0.14 : w === 2 ? Math.sin(this.ph) * 0.05 : w === 4 ? 0.07 * Math.sin(this.ph * 0.5) : 0) - Math.min(0.17, 0.05 + v0 * 0.003), 14, dt);
-      if (w === 3) { pan = 0.85; mo = 0.95; } else if (w === 1) mo = 0.6; else if (this.kA > 0) { mo = 0.9; if (w === 0) pan = 0.8; }
+      if (w === 3) mo = 0.95; else if (w === 1) mo = 0.6; else if (this.kA > 0) { mo = 0.9; if (w === 0) pan = 0.8; }
       if (w === 2 && this.kA > 0) lx = -0.9;      // kijkt om
     }
     if (S === 'paniek') { run = 1; pan = 1; mo = 0.9; }
