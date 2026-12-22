@@ -1,0 +1,14 @@
+// Snuf Knalt!-app: eerst de nieuwste versie (updates komen vanzelf), zonder internet de bewaarde bestanden.
+const CACHE = 'knal-v1';
+const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./js/actors.js", "./js/artkit.js", "./js/balance.js", "./js/birds_model.js", "./js/blubs.js", "./js/character.js", "./js/creatures.js", "./js/firebird.js", "./js/fx.js", "./js/game.js", "./js/keuze.js", "./js/lod.js", "./js/main.js", "./js/meta.js", "./js/model.js", "./js/model_lod.js", "./js/physics.js", "./js/reward.js", "./js/sfx.js", "./js/stijl.js", "./js/ui.js", "./js/ui_art.js", "./js/world.js", "./css/knal.woff", "./css/tekst.woff", "./css/ui.css", "./three/examples/jsm/loaders/GLTFLoader.js", "./three/examples/jsm/utils/BufferGeometryUtils.js", "./three/build/three.module.js", "./audio/m_C_arp.mp3", "./audio/m_C_basis.mp3", "./audio/m_C_gitaar.mp3", "./audio/m_C_laag.mp3", "./audio/m_C_lead.mp3", "./audio/m_C_riff.mp3", "./audio/m_menu.mp3", "./audio/m_menulead.mp3"];
+self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
+// alleen eigen oude versies opruimen: andere Snuf-spellen staan op hetzelfde adres
+self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('knal-') && n !== CACHE).map(n => caches.delete(n)))).then(() => self.clients.claim())));
+self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  e.respondWith(caches.open(CACHE).then(c => {
+    const oud = () => c.match(e.request, { ignoreSearch: true });
+    if (/\/(audio|three)\//.test(e.request.url)) return oud().then(h => h || fetch(e.request).then(r => { if (r.status === 200) c.put(e.request, r.clone()); return r; }));
+    return fetch(e.request, { cache: 'no-cache' }).then(r => { if (r.status === 200) c.put(e.request, r.clone()); return r; }).catch(oud);
+  }));
+});

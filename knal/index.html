@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1d1240">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Snuf Knalt!</title>
+<meta name="description" content="Schiet Snuf weg met de Knalpaddo, stuiter over de Blubs, ram dwars door de Knoestwal en haal het gouden ei terug.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M30 50h40l4 42H26z' fill='%23ffd9b0' stroke='%231d1240' stroke-width='6'/%3E%3Cpath d='M6 54C6 20 30 8 50 8s44 12 44 46c-10 8-78 8-88 0z' fill='%23ee2b3b' stroke='%231d1240' stroke-width='6'/%3E%3Ccircle cx='35' cy='32' r='7' fill='%23fff'/%3E%3Ccircle cx='64' cy='28' r='8' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preload" href="css/knal.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="css/ui.css">
+<script type="importmap">{"imports":{"three":"./three/build/three.module.js","three/addons/":"./three/examples/jsm/"}}</script>
+<script>
+(function () {
+  // vangnet: laat zien wat er misgaat in plaats van eeuwig laden
+  window.knalFout = function (t) {
+    var l = document.getElementById('laad'); if (!l || l.dataset.klaar) return;
+    l.classList.add('fout'); document.getElementById('laadtekst').textContent = t || 'Oeps, er ging iets mis bij het laden.';
+    document.getElementById('laadknop').hidden = false;
+  };
+  addEventListener('error', function (e) { if (e.message) knalFout('Oeps, er ging iets mis bij het laden.'); });
+  addEventListener('unhandledrejection', function () { knalFout('Oeps, er ging iets mis bij het laden.'); });
+})();
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui"></div>
+<div id="laad">
+  <div id="laadlogo"></div>
+  <div id="laadbalk"><i></i><b></b></div>
+  <div id="laadtekst">De Blubs worden wakker…</div>
+  <button id="laadknop" type="button" hidden onclick="location.reload()">Opnieuw proberen</button>
+</div>
+<div id="draai"><div class="telefoon"></div><h2>Draai je telefoon</h2><p>Snuf vliegt liever breeduit.</p></div>
+<script type="module" src="js/main.js" onerror="knalFout('Een stukje van het spel wilde niet laden. Heb je internet?')"></script>
+<script>if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(g=>g.update()).catch(()=>{}));</script>
+</body>
+</html>

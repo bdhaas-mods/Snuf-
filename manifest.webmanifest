@@ -2,7 +2,7 @@
  "name": "Snuf en de Reuzenvogel",
  "short_name": "Snuf",
  "start_url": "./index.html",
- "scope": "./",
+ "scope": "./index.html",
  "display": "fullscreen",
  "orientation": "landscape",
  "background_color": "#0d1033",

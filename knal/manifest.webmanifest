@@ -1,0 +1,31 @@
+{
+ "id": "./index.html",
+ "name": "Snuf Knalt!",
+ "short_name": "Snuf Knalt!",
+ "description": "Knal Snuf weg, stuiter over de paddenstoeltjes en ram door de Knoestwal.",
+ "lang": "nl",
+ "start_url": "./index.html",
+ "scope": "./",
+ "display": "fullscreen",
+ "display_override": [
+  "fullscreen",
+  "standalone"
+ ],
+ "orientation": "landscape",
+ "background_color": "#1d1240",
+ "theme_color": "#1d1240",
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any maskable"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any maskable"
+  }
+ ]
+}
