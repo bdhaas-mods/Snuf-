@@ -12,7 +12,7 @@
 //   sfx.wind(0..1)            wind bij snelheid · sfx.pause(bool) · sfx.mute = bool · sfx.setMute({effect,muziek}) (true = aan)
 //   sfx.unlock()              gaat vanzelf bij de eerste aanraking; stopt vanzelf op de achtergrond.  sfx.slowmo() is vervallen (doet niets).
 import { keuze } from './keuze.js';
-const FXV = 1.25, MUV = 0.72;
+const FXV = 0.8, MUV = 0.72;
 let ctx = null, master, busFx, busMu, duckMu, rev, noiseBuf, buf = {}, windG, windF;
 let muted = false, onFx = true, onMu = true, paused = false, want = null, inten = 0, wind = 0;
 const last = {}; let voices = 0;
@@ -35,16 +35,21 @@ function maakBufs() {
   buf.hat = hat(0.07, 70); buf.open = hat(0.3, 13); buf.crash = mk(1.7, (d, n) => { for (let i = 0; i < n; i++) { const t = i / sr; let s = 0; for (const m of metaal) s += Math.sign(Math.sin(t * 6.2832 * 317 * m * 1.07)); d[i] = (s * 0.09 + R() * 0.7) * (X(-t * 3) * 0.8 + X(-t * 25)); } zaag(d, n, 0.6); }, 0.8);
   buf.tom = mk(0.4, (d, n) => { let ph = 0; for (let i = 0; i < n; i++) { const t = i / sr; ph += (92 + 90 * X(-t * 22)) / sr; d[i] = Math.tanh(1.9 * Math.sin(ph * 6.2832) * X(-t * 9)) + 0.25 * R() * X(-t * 110); } });
   // grote inslag: sub-val, krak en puin
-  buf.dreun = mk(1.3, (d, n) => { let ph = 0, lp = 0; for (let i = 0; i < n; i++) { const t = i / sr; ph += (31 + 120 * X(-t * 13)) / sr; const r = R(); lp += (r - lp) * (0.05 + 0.5 * X(-t * 14)); d[i] = Math.tanh(2.8 * Math.sin(ph * 6.2832) * X(-t * 4.2)) + 1.5 * lp * X(-t * 7) + 0.7 * r * X(-t * 95); } });
-  buf.klap = mk(0.3, (d, n) => { let ph = 0, lp = 0; for (let i = 0; i < n; i++) { const t = i / sr; ph += (52 + 190 * X(-t * 32)) / sr; const r = R(); lp += (r - lp) * 0.33; d[i] = Math.tanh(2.4 * Math.sin(ph * 6.2832) * X(-t * 13)) + 0.9 * lp * X(-t * 34) + 0.35 * r * X(-t * 260); } });
-  buf.krak = mk(0.24, (d, n) => { let e = 0, lp = 0; for (let i = 0; i < n; i++) { const t = i / sr; if (Math.random() < 0.007 * X(-t * 7)) e = 1; e *= 0.985; lp += (R() * e - lp) * 0.5; d[i] = lp + 0.5 * R() * X(-t * 130); } });
+  buf.dreun = mk(1.3, (d, n) => { let ph = 0, lp = 0; for (let i = 0; i < n; i++) { const t = i / sr; ph += (70 + 130 * X(-t * 13)) / sr; const r = R(); lp += (r - lp) * (0.05 + 0.5 * X(-t * 14)); d[i] = Math.sin(ph * 6.2832) * X(-t * 5) + 1.1 * lp * X(-t * 8) + 0.12 * r * X(-t * 95); } });
+  buf.klap = mk(0.3, (d, n) => { let ph = 0, lp = 0; for (let i = 0; i < n; i++) { const t = i / sr; ph += (105 + 190 * X(-t * 32)) / sr; const r = R(); lp += (r - lp) * 0.33; d[i] = Math.sin(ph * 6.2832) * X(-t * 15) + 0.6 * lp * X(-t * 34) + 0.06 * r * X(-t * 260); } });
+  buf.krak = mk(0.2, (d, n) => { let l1 = 0, l2 = 0; for (let i = 0; i < n; i++) { const t = i / sr, a = Math.min(1, t * 300) * (X(-t * 30) + 0.35 * X(-Math.pow((t - 0.06) * 60, 2)) + 0.2 * X(-Math.pow((t - 0.11) * 60, 2))); l1 += (R() * a - l1) * 0.16; l2 += (l1 - l2) * 0.3; d[i] = l2; } }, 0.6);      // zachte brokkel, geen losse pieken
+  // eierschaal: elke breuk is een tikje dat de dunne harde schaal (2–7 kHz) en de holle binnenkant (± 900 Hz) laat klinken
+  const schaal = (sec, breuken) => mk(sec, (d, n) => { for (const [t0, v] of breuken()) { const i0 = Math.floor(t0 * sr), M = 4, f = Array.from({ length: M }, () => 1500 + 3300 * Math.random()), k = f.map(() => 260 + 520 * Math.random()), hol = 760 + 380 * Math.random(), len = Math.min(n - i0, Math.floor(sr * 0.05)); for (let i = 0; i < len; i++) { const t = i / sr; let x = R() * X(-t * 900) * 0.5; for (let m = 0; m < M; m++) x += 0.55 * Math.sin(6.2832 * f[m] * t) * X(-t * k[m]); d[i0 + i] += v * (x + 0.55 * Math.sin(6.2832 * hol * t) * X(-t * 95)); } } });
+  const tikken = (t0, duur, n, v) => Array.from({ length: n }, () => { const u = Math.random(); return [t0 + duur * u * u, v * Math.pow(Math.random(), 1.6) * (1 - 0.6 * u)]; });
+  buf.schil = [0, 1, 2].map((q) => schaal(0.34, () => [[0, 1], [0.012 + 0.01 * Math.random(), 0.7], ...tikken(0.02, 0.17, 16 + q * 7, 0.6)]));      // knak + nakraken
+  buf.splijt = schaal(0.95, () => [[0, 0.6], ...Array.from({ length: 26 }, (_, i) => [0.03 + 0.24 * Math.pow(i / 26, 0.8) + 0.006 * Math.random(), 0.18 + 0.45 * (i / 26) * Math.random()]), [0.29, 1.25], [0.302, 1], [0.318, 0.8], ...tikken(0.33, 0.22, 26, 0.6), ...tikken(0.45, 0.4, 13, 0.32)]);      // scheurt open, breekt, scherven vallen
 }
 function build(c) {
   ctx = c;
-  const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -12; comp.ratio.value = 4; comp.attack.value = 0.006; comp.release.value = 0.14; comp.knee.value = 8;
-  const lim = ctx.createWaveShaper(), cv = new Float32Array(1025); for (let i = 0; i < 1025; i++) { const x = (i - 512) / 512 * 2, a = Math.abs(x); cv[i] = Math.sign(x) * (a < 0.6 ? a : 0.6 + 0.36 * Math.tanh((a - 0.6) / 0.36)); } lim.curve = cv;
+  const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5; comp.attack.value = 0.006; comp.release.value = 0.14; comp.knee.value = 8;
+  const lim = ctx.createWaveShaper(), cv = new Float32Array(1025); for (let i = 0; i < 1025; i++) { const x = (i - 512) / 512 * 2, a = Math.abs(x); cv[i] = Math.sign(x) * (a < 0.8 ? a : 0.8 + 0.18 * Math.tanh((a - 0.8) / 0.18)); } lim.curve = cv;
   master = G(muted ? 0 : 0.9); lijn(master, comp, G(0.5), lim, ctx.destination);
-  busFx = G(onFx ? FXV : 0); busFx.connect(master);
+  busFx = G(onFx ? FXV : 0); { const c2 = ctx.createDynamicsCompressor(); c2.threshold.value = -24; c2.ratio.value = 5; c2.attack.value = 0.002; c2.release.value = 0.12; c2.knee.value = 10; lijn(busFx, F('highpass', 125, 0.7), F('highpass', 125, 0.7), F('highshelf', 4200, 0.7, -6), c2, G(0.46), master); }
   busMu = G(muVol()); duckMu = G(1); lijn(busMu, duckMu, master);
   const n = Math.floor(ctx.sampleRate * 0.9), ir = ctx.createBuffer(2, n, ctx.sampleRate);
   for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); let lp = 0; for (let i = 0; i < n; i++) { lp += ((Math.random() * 2 - 1) * Math.pow(1 - i / n, 4) - lp) * 0.35; d[i] = lp; } }
@@ -121,13 +126,13 @@ const FX = {
   tel(t, o) { const f = 1100 + 900 * clamp(o.p ?? 0); T('square', t, f, f, 0.012, 0.09, { lp: 5000 }); },
   ster(t, o) { FX.munt(t); T('sawtooth', t, hz(64 + TOON[Math.round(clamp(o.p ?? 0) * 4)]), hz(64 + TOON[Math.round(clamp(o.p ?? 0) * 4)]), 0.07, 0.07, { lp: 3000 }); },
   record(t) { [[0, 40], [0.14, 40], [0.28, 43], [0.42, 45], [0.62, 52]].forEach(([d, m], i) => { vijf(t + d, m, i === 4 ? 1.1 : 0.11, 0.15, { rev: 0.3 }); B('kick', t + d, 0.7); if (i > 2) B('snare', t + d, 0.5); }); B('crash', t + 0.62, 0.5); B('dreun', t + 0.62, 0.7); },
-  ei_tik(t, o) { const p = clamp(o.p ?? 0.3); B('krak', t, 0.7, { r: 1.1 + 0.4 * p }); B('klap', t, 0.3 + 0.35 * p, { r: 1.3 }); },
-  ei_open(t) { FX.boem(t); vijf(t + 0.05, 52, 0.7, 0.12, { rev: 0.4 }); N('highpass', t, 4000, 7000, 0.4, 0.18); },
+  ei_tik(t, o) { const p = clamp(o.p ?? 0.3), B1 = (dt, v, r) => { buf.schilNu = buf.schil[(Math.random() * 3) | 0]; B('schilNu', t + dt, v, { r }); }; bukMuziek(0.35, 0.12); B1(0, 0.62, 1.0 - 0.18 * p + 0.08 * Math.random()); if (p > 0.45) B1(0.07 + 0.03 * Math.random(), 0.24 + 0.2 * p, 0.88); if (p > 0.9) B1(0.17, 0.4, 0.78); },
+  ei_open(t) { bukMuziek(0.6, 0.35); B('splijt', t, 0.72, { r: 0.9, rev: 0.08 }); vijf(t + 0.42, 52, 0.7, 0.07, { rev: 0.4 }); },
   kaart(t, o) { N('bandpass', t, 900, 5000, 0.07, 0.45, { a: 0.02 }); B('klap', t + 0.08, 0.6, { r: 1.2 }); vijf(t + 0.08, 52 + TOON[Math.round(clamp(o.p ?? 0) * 3)], 0.2, 0.08); },
 };
 const ALIAS = { duik: 'dash', stretch: 'rek', launch: 'knal', bounce: 'stuiter', ground: 'grond', dive: 'dash', splat: 'plet', impact: 'inslag', klap: 'vleugel', explosion: 'boem', explosie: 'boem', ontploffing: 'boem', boembes: 'boem', coin: 'munt', munten: 'munt', crit: 'voltreffer', gate: 'poort', gateBreak: 'poortdoor', poortDoor: 'poortdoor', gateCrack: 'poort',
   firework: 'vuurwerk', raketslak: 'slak', vuurvogel: 'vogel', flap: 'vleugel', vleugelslag: 'vleugel', click: 'klik', back: 'terug', buy: 'koop', deny: 'niet', egg: 'ei_tik', eggOpen: 'ei_open', card: 'kaart', tired: 'moe', portier: 'tik_portier', hit: 'tik_portier', helper: 'hulp', hop: 'sprong', plakblub: 'plak', reservevuur: 'doorstart' };
-const GAP = { munt: 0.05, rek: 0.07, tel: 0.045, poort: 0.05, stuiter: 0.05, plet: 0.07, inslag: 0.09, krak: 0.05, boem: 0.12 };
+const GAP = { munt: 0.05, rek: 0.07, tel: 0.045, poort: 0.05, stuiter: 0.05, plet: 0.07, inslag: 0.09, krak: 0.05, ei_tik: 0.05, boem: 0.12 };
 
 // ================= muziek =================
 // "Knoestbreker": eigen compositie, e-mineur, 146 bpm. Gecomponeerd en gesynthetiseerd in tests/muziek.js, vooraf gerenderd tot

@@ -49,7 +49,7 @@ const later = (f, ms) => { const t = setTimeout(f, ms); timers.push(t); return t
 const her = (n, c) => { n.classList.remove(c); void n.offsetWidth; n.classList.add(c); };
 const knop = (doe, inh, cls = '', extra = '') => `<button type="button" class="knop ${cls}" data-doe="${doe}" ${extra}>${inh}</button>`;
 const hoedknop = (doe, t, cls = '') => `<button type="button" class="hk ${cls}" data-doe="${doe}">${A.hoed()}<span class="k">${t}</span></button>`;
-const stof = () => `<div class="stof t" aria-label="Sterrenstof">${ic('ster')}<b class="mt">0</b></div>`;
+const stof = () => `<div class="stof t" aria-label="Geld">${ic('ster')}<b class="mt">0</b></div>`;
 const blad = `${A.bladeren('onder')}${A.bladeren('onder').replace('blad onder', 'blad onder sp')}`;
 
 // ================= deeltjes (sterren, confetti) op een eigen canvasje =================
@@ -63,7 +63,7 @@ function fxLoop(t) {
     if (q.naar) { const e = k * k, u = 1 - e; q.x = q.x0 * u + q.naar.x * e + Math.sin(k * Math.PI) * q.vx; q.y = q.y0 * u + q.naar.y * e + Math.sin(k * Math.PI) * q.vy; } else { q.vy += q.gr * dt; q.vx *= 1 - 1.2 * dt; q.x += q.vx * dt; q.y += q.vy * dt; }
     q.a += q.va * dt; const s = q.s * (q.naar ? 1 : Math.min(1, (1 - k) * 3));
     g.save(); g.translate(q.x, q.y); g.rotate(q.a); g.fillStyle = q.c;
-    if (q.ster) { g.scale(s, s); g.lineWidth = 0.42; g.lineJoin = 'round'; g.strokeStyle = A.INK; g.stroke(STER); g.fill(STER); } else { g.scale(1, Math.cos(q.l * 9 + q.a)); g.fillRect(-s * 0.6, -s * 0.4, s * 1.2, s * 0.8); }
+    if (q.ster) { g.scale(s * 1.25, s * 1.25 * (0.35 + 0.65 * Math.abs(Math.cos(q.l * 7 + q.x0 || 0)))); g.lineJoin = 'round'; g.lineWidth = 0.34; g.strokeStyle = A.INK; g.strokeRect(-1, -0.56, 2, 1.12); g.fillStyle = '#5fcf83'; g.fillRect(-1, -0.56, 2, 1.12); g.fillStyle = '#fff3cf'; g.beginPath(); g.arc(0, 0, 0.3, 0, 7); g.fill(); g.fillStyle = '#ffd23a'; g.fillRect(0.5, -0.56, 0.24, 1.12); } else { g.scale(1, Math.cos(q.l * 9 + q.a)); g.fillRect(-s * 0.6, -s * 0.4, s * 1.2, s * 0.8); }
     g.restore();
   }
   if (fx.p.length) fx.raf = requestAnimationFrame(fxLoop); else { fx.raf = 0; g.clearRect(0, 0, fx.w, fx.h); }
@@ -139,7 +139,7 @@ function uitslag(s, d) {
   const kopIc = `<div class="me">${A.icoon('poppetjes')}</div>`, rP = routeP(d.oudRecord);
   $('.bord', s).innerHTML = `<div class="uk"><div class="k kopt">${kop}</div><b class="k af"><span class="a">0</span> m</b></div>
     <div class="route"><div class="lijn"></div><div class="af"></div>${B.GATES.map((g, i) => `<div class="ding" style="left:${routeP(g.x) * 100}%;${meta.poortHp(i) <= 0 ? 'opacity:.55' : ''}">${A.icoon('knoest')}</div>`).join('')}<div class="ding" style="left:100%">${A.ei(0)}</div>${d.oudRecord > 0 ? `<div class="vlag ${rP > 0.8 ? 'om' : ''}" style="left:${rP * 100}%"><b>${nl(d.oudRecord)}</b></div>` : ''}${kopIc}</div>
-    <div class="cijfers">${cel('blubs', `<span class="ic">${A.zwam()}</span>`, 'b', 'geplet')}${cel('combo', ic('laarzen'), 'c', 'combo')}${cel('voltreffer', ic('voltreffer'), 'v', 'voltreffer')}<div class="cf st">${ic('ster')}<div><b class="m">0</b><small>sterrenstof</small></div></div></div>
+    <div class="cijfers">${cel('blubs', `<span class="ic">${A.zwam()}</span>`, 'b', 'geplet')}${cel('combo', ic('laarzen'), 'c', 'combo')}${cel('voltreffer', ic('voltreffer'), 'v', 'voltreffer')}<div class="cf st">${ic('ster')}<div><b class="m">0</b><small>geld</small></div></div></div>
     <div class="opd">${d.opdrachten.map((o) => `<div class="opdracht"><span>${o.tekst}</span><div class="balk" style="--p:${o.was / o.doel}"><i></i></div><div class="stempel">${ic('ster')}+${nl(o.prijs)}</div></div>`).join('')}</div>`;
   const n = meta.affordable().length, e = meta.state.eieren;
   $('.ukn', s).innerHTML = `<div class="links">${knop('home', ic('huis'), 'rond', 'aria-label="Naar het begin"')}${e > 0 ? knop('naar:ei', `${ic('ei')}Ei<i class="bol">${e}</i>`, 'turq') : ''}</div>${knop('naar:winkel', `${ic('winkel')}Winkel${n ? '<i class="bol">!</i>' : ''}`, 'goud')}${hoedknop('play', 'Nog een keer')}`;
@@ -190,7 +190,7 @@ function winkel(s, d = {}) {
 function koop(id, k) {
   const s = el.winkel, hulp = meta.isHelper(id);
   if (meta.dicht(id)) { sfx.play('niet'); her(k, 'nee'); ui.toast(meta.dicht(id).startsWith('P') ? 'Ram eerst door de eerste Knoestwal' : `Vlieg eerst ${meta.dicht(id)} ver`, 'knoest'); return; }
-  if (!meta.buy(id)) { sfx.play('niet'); her(k, 'nee'); const p = meta.price(id); if (p !== null) ui.toast(`Nog ${nl(p - meta.state.munten)} sterrenstof sparen`, 'ster'); return; }
+  if (!meta.buy(id)) { sfx.play('niet'); her(k, 'nee'); const p = meta.price(id); if (p !== null) ui.toast(`Nog ${nl(p - meta.state.munten)} geld nodig`, 'ster'); return; }
   const l = meta.level(id), defs = hulp ? B.HELPERS : B.UPGRADES, max = hulp ? B.HELPER_MAX : defs.find((x) => x.id === id).max;
   vliegSter($('.stof .ic', s), $('.ic', k), 6); sfx.play('koop', { p: l / max }); munten(true);
   for (const c of $$('.kaart', s)) { const cid = c.dataset.doe.slice(5), [cls, h] = kaartInh(defs.find((x) => x.id === cid), hulp); c.className = cls; c.innerHTML = h; }
@@ -232,7 +232,7 @@ function proef() { clearTimeout(proefT); sfx.music('vlucht', 0.9); proefT = setT
 function proefStop() { if (proefT) { clearTimeout(proefT); proefT = 0; if (inst) sfx.music('menu'); } }
 function pauze(s, d = {}) {
   if (d.instellingen !== undefined || !d.zelfde) inst = !!d.instellingen; const g = meta.state.geluid, sch = (k, i, t) => knop('zet:' + k, `${ic(i)}${t}<span class="st_">${g[k] ? 'aan' : 'uit'}</span>`, 'scha' + (g[k] ? '' : ' uit'), `aria-pressed="${g[k]}"`);
-  $('.pp', s).innerHTML = d.wis ? `<h2>Alles wissen?</h2><p class="vraag">Je sterrenstof, krachten, eieren en record zijn dan weg. Dat kan niet terug.</p><div class="twee">${knop('wisnee', 'Nee, houden', 'turq')}${knop('wisja', 'Ja, wissen', 'rood')}</div>`
+  $('.pp', s).innerHTML = d.wis ? `<h2>Alles wissen?</h2><p class="vraag">Je geld, krachten, eieren en record zijn dan weg. Dat kan niet terug.</p><div class="twee">${knop('wisnee', 'Nee, houden', 'turq')}${knop('wisja', 'Ja, wissen', 'rood')}</div>`
     : `<h2>${inst ? 'Instellingen' : 'Pauze'}</h2><div class="twee">${sch('effect', g.effect ? 'geluid' : 'stil', 'Geluid')}${sch('muziek', 'noot', 'Muziek')}</div>${inst ? `<div class="twee">${knop('stijl', `Stijl <span class="st_">${keuze.stijl} ${STIJLNAAM[keuze.stijl]}</span>`, 'scha')}${knop('lied', `Vlucht <span class="st_">${keuze.lied} ${LIEDNAAM[keuze.lied].replace('&', '&amp;')}</span>`, 'scha')}</div>${knop('terug', 'Klaar', 'goud')}<button type="button" class="wis" data-doe="wis">Alles wissen en opnieuw beginnen</button>` : `${knop('resume', `${ic('speel')}Verder`, 'goud')}<div class="twee">${knop('home', `${ic('huis')}Stoppen`)}${knop('restart', 'Opnieuw', 'turq')}</div>`}`;
 }
 
