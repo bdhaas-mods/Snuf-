@@ -428,7 +428,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
 
   function reasonText(r) {
     const g = G.sim.gates[G.sim.s.gate], s = G.sim.res;
-    if (r === 'wal') { const m = Math.max(1, Math.ceil(g.hp)); if (G.sim.s.inHuid) return `Te langzaam! Je ging ${G.sim.s.traag} km/u, voor deze zwam heb je er ${g.nodig} nodig.`; return g.open ? 'Uitgerold! Deze gang was nog niet af, maar wat je at blijft open.' : `Uitgerold! Nog ${m} m Reuzenzwam (${Math.max(1, Math.ceil(m / g.max * 100))}%). Je gang blijft open.`; }
+    if (r === 'wal') { const m = Math.max(1, Math.ceil(g.hp)); if (G.sim.s.inHuid) return `Te langzaam! Je ging ${G.sim.s.traag} km/u, voor deze zwam heb je er ${g.nodig} nodig.`; return g.open ? 'Uitgerold! Deze gang was nog niet af, maar wat je at blijft open.' : `Uitgerold! Nog ${m} m Reuzenzwam. Je gang blijft open.`; }
     if (r === 'plak') return 'Een Plakblub hield je tegen. Dash om hem los te slaan!';
     if (G.sim.s.lastHit === 'grond') return s.grond > s.blubs * 0.4 ? 'Te vaak op de kale grond. Mik op de zwammetjes!' : 'Op de grond geklapt: je vaart was op.';
     return 'Je vaart was op.';

@@ -40,7 +40,7 @@ const vanHex = (t, i) => { const g = new Uint32Array(B.kolommen(i)); if (typeof 
 // maakt van WAT dan ook (kapotte opslag, oude versie, null) een geldige stand
 export function clean(raw) {
   const r = obj(raw), now = Date.now(), s = {};
-  s.v = 3;       // v2: alle bedragen twee keer zo groot, dus ook wat je al gespaard had · v3: Reuzenzwammen met een blijvende gang
+  s.v = 4;       // v2: alle bedragen twee keer zo groot, dus ook wat je al gespaard had · v3: Reuzenzwammen met een blijvende gang · v4: alle zwammen weer helemaal dicht (nieuwe regels)
   s.munten = int(r.munten, 0, 9e9) * (r.v === 1 ? 2 : 1);
   s.upgrades = {}; for (const u of B.UPGRADES) s.upgrades[u.id] = int(obj(r.upgrades)[u.id], 0, u.max);
   s.hulp = {}; for (const h of B.HELPERS) s.hulp[h.id] = int(obj(r.hulp)[h.id], h.start, B.HELPER_MAX);
@@ -60,7 +60,7 @@ export function clean(raw) {
     const f = typeof p[i] === 'number' && isFinite(p[i]) ? Math.max(0, Math.min(1, 1 - p[i] / OUD_HP[i])) : 0;
     return { open: f >= 1, gang: naarHex(B.gangVan(i, 0.6 * f)) };
   });
-  vrij(s);
+  vrij(s); if (!(r.v >= 4)) for (const q of s.zwam) { q.open = false; q.gang = ''; }      // oude gangen kwamen uit versies waarin je er zo doorheen gleed: alleen wat je nu zelf vreet telt
   const po = obj(r.portier); s.portier = { n: int(po.n, 0, 999), hp: null };
   if (typeof po.hp === 'number' && po.hp > 0) s.portier.hp = Math.min(po.hp, B.portierHp(s.portier.n));
   s.missies = [];
@@ -162,7 +162,7 @@ export const meta = {
     while (uit.length < 3) {
       const k = bak.splice(Math.floor(rnd() * bak.length), 1)[0];
       if (k === 'sterrenstof') uit.push({ soort: k, naam: 'Geld', aantal: stof(), tekst: 'Nog een handje extra.' });
-      else if (k === 'korting') { if (s.kortingen < 9) uit.push({ soort: k, naam: 'Korting', aantal: 1, tekst: '30% korting op je volgende aankoop.' }); }
+      else if (k === 'korting') { if (s.kortingen < 9) uit.push({ soort: k, naam: 'Korting', aantal: 1, tekst: 'Korting op je volgende aankoop.' }); }
       else uit.push({ soort: k, aantal: 1, ...KAART_INFO[k] });
     }
     for (const u of uit) { if (u.soort === 'sterrenstof') s.munten += u.aantal; else if (u.soort === 'korting') s.kortingen++; else s.kaarten[u.soort]++; }

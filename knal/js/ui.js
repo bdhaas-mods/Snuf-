@@ -174,22 +174,6 @@ function nieuwKaart(s, id) {
 const OUDE_TAB = { krachten: 'lancering', knal: 'lancering', vlucht: 'stuiter', geluk: 'hulpjes' };
 let tab = 'lancering'; const isH = (u) => !!u.prijzen, maxVan = (u) => isH(u) ? B.HELPER_MAX : u.max, defVan = (id) => B.HELPERS.find((x) => x.id === id) || B.UPGRADES.find((x) => x.id === id);
 const lijstVan = (t) => [...B.UPGRADES.filter((u) => u.groep === t), ...(t === 'hulpjes' ? B.HELPERS : [])], tabVan = (u) => isH(u) ? 'hulpjes' : u.groep;
-// wat een niveau doet, in echte getallen uit het spel: [woord, waarde bij niveau l, eenheid]. d = derive() met alleen dit niveau anders.
-const km = (v) => Math.round(v * 3.6), g1 = (v) => (Math.round(v * 10) / 10).toLocaleString('nl-NL'), x = (v) => '×' + (Math.round(v * 100) / 100).toLocaleString('nl-NL'), hoogte = (v) => g1(v * v / 116);
-const DOET = {
-  steel: ['Schot', (d) => km(d.launchSpeed), 'km/u'], bril: ['Goudvak', (d) => x(d.goudBreed)], pijl: ['Mikrust', (d) => x(d.pijlTraag)], ram: ['Schade', (d) => x(d.ram)], start: ['Omhoog', (d) => '+' + km(d.startHoog), 'km/u'], stoot: ['Op schild', (d) => x(d.stoot)], vuist: ['Vaart', (d) => x(d.critV)], beloning: ['Per K.O.', (d) => nl(B.koCoins(meta.portier().n) * d.koGeld), 'geld'],
-  laarzen: ['Stuiter', (d) => hoogte(d.bounceVy), 'm'], stuit: ['Terugkaats', (d) => x(d.superstuit)], veer: ['Omhoog', (d) => '+' + km(d.veer), 'km/u'], kussen: ['Gratis', (d) => d.kussen, 'klappen'], wolk: ['Kaats', (d) => hoogte(38 + d.wolk), 'm'], boei: ['Sprong', (d) => d.boei ? km(15 + 3 * d.boei) : 'geen', 'km/u'],
-  sjaal: ['Top', (d) => km(d.maxSpeed), 'km/u'], neus: ['Voorraad', (d) => d.maxDives, 'dashes'], muts: ['Glijdt', (d) => x(1 / d.groundLoss)], laad: ['Laadt', (d) => x(d.laad)], wortel: ['Vreten', (d) => x(d.gatePower)], dreun: ['Vaart', (d) => x(d.dreun)], zolen: ['Vast', (d) => g1(d.prikT), 'sec'], meewind: ['Glijdt', (d) => x(1 / d.lucht)],
-  smulzak: ['Geld', (d) => x(d.coinMult)], magneet: ['Bereik', (d) => g1(1.7 + d.magneet), 'm'], ster: ['Waarde', (d) => x(d.sterWaarde)], reis: ['Geld', (d) => nl(1000 / 22 * Math.sqrt(d.coinMult) * d.reis), 'per km'], kas: ['Combo', (d) => x(d.kas)], goud: ['Goud', (d) => Math.round(1000 * d.goudKans), 'per 1.000'], bonus: ['Bonus', (d) => Math.round(100 * d.bonusDeel), 'per 100'], schat: ['Buit', (d) => x(d.schat)],
-  klaver: ['Zo vaak', (d) => x(1 / d.helperGap)], oog: ['Rit', (d) => x(d.oog)], band: ['Kracht', (d) => x(1 + d.band)], mand: ['Kans', (d) => x((0.3 + d.eiKans) / 0.3)],
-};
-const kr = (l) => x(1 + 0.18 * (l - 1)), HDOET = { geldkar: ['Rit', (l) => g1(B.karTijd(l)), 'sec'], gulle: ['Buit', (l) => B.gulleCoins(l), 'geld'], hemelpijl: ['Hoogte', (l) => B.hemelTop(l), 'm'], eenhoorn: ['Rit', (l) => g1(3.3 + 0.35 * l), 'sec'], pluis: ['Turbo', (l) => g1(3 + 0.6 * l), 'sec'], vuurvogel: ['Vlucht', (l) => g1(2.8 + 0.5 * l), 'sec'], bubbel: ['Rolt', (l) => g1(2.6 + 0.3 * l), 'sec'], feestkever: ['Buit', (l) => x(B.feestBuit(l))] };
-function effect(u) {
-  const l = meta.level(u.id), h = isH(u), top = l >= maxVan(u); if (h && !l) return '';
-  let [w, f, e = ''] = (h ? HDOET : DOET)[u.id] || ['Kracht', kr]; const st = meta.state, bij = (n) => h ? f(n) : f(B.derive({ ...st.upgrades, [u.id]: n }, st.hulp, st.figuur));
-  if (u.id === 'neus' && !top && bij(l) === bij(l + 1)) { w = 'Klap'; f = (d) => g1(d.diveRadius); e = 'm'; }      // dit niveau geeft geen extra dash maar wel een bredere klap
-  return `<div class="ef"><em>${w}</em><span><b>${bij(l)}</b>${top ? '' : `<i></i><u>${bij(l + 1)}</u>`}${e ? ' ' + e : ''}</span></div>`;
-}
 // beste koop: eerst je eerste figuur, dan een nieuw figuur, dan de kracht die voor zijn prijs het meest doet
 const KERN = { steel: 1.6, laarzen: 1.6, sjaal: 1.4, neus: 1.5, smulzak: 1.5, stuit: 1.2, wortel: 1.2 };
 function besteKoop() {
@@ -202,7 +186,7 @@ function kaartInh(u, beste) {
   const l = meta.level(u.id), max = maxVan(u), p = meta.price(u.id), vol = meta.fullPrice(u.id), kan = meta.canBuy(u.id), h = isH(u);
   const cls = `kaart hout${h ? ' fig' : ''}${p === null ? ' max' : kan ? ' kan' : ''}${h && !l ? ' dicht' : ''}`;
   const prijs = p === null ? '<div class="prijs"><span>Max!</span></div>' : `<div class="prijs" style="--p:${clamp(meta.state.munten / p)}">${ic('ster')}<span>${nl(p)}</span></div>`;
-  return [cls, `${upIc(u.id)}<div class="nm k">${u.naam}</div><div class="kt">${u.kort}</div>${effect(u)}<div class="vt"><div class="pips" aria-label="Niveau ${l} van ${max}">${Array.from({ length: max }, (_, i) => `<i class="${i < l ? 'aan' : ''}"></i>`).join('')}</div>${prijs}</div>${p !== null && p < vol ? `<div class="korting">${A.icoon('korting')}</div>` : ''}${beste && kan ? '<div class="beste t">Beste koop</div>' : ''}`];
+  return [cls, `${upIc(u.id)}<div class="nm k">${u.naam}</div><div class="kt">${u.kort}</div><div class="vt"><div class="pips" aria-label="Niveau ${l} van ${max}">${Array.from({ length: max }, (_, i) => `<i class="${i < l ? 'aan' : ''}"></i>`).join('')}</div>${prijs}</div>${p !== null && p < vol ? `<div class="korting">${A.icoon('korting')}</div>` : ''}${beste && kan ? '<div class="beste t">Beste koop</div>' : ''}`];
 }
 const stippen = (s) => $$('.tabs .knop', s).forEach((k) => { const n = k.dataset.doe.slice(4); k.classList.toggle('aan', n === tab); k.classList.toggle('kan', n !== tab && lijstVan(n).some((u) => meta.canBuy(u.id))); });
 function winkel(s, d = {}) {
