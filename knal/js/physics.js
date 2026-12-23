@@ -115,7 +115,6 @@ export function createSim(cfg) {
     eigen(add('hulp', k, x, d.air ? VLIEG_LAAG + R3() * (VLIEG_HOOG - VLIEG_LAAG) : 0, d, tempo(s.vx)), begin);
   }
   const helperAhead = () => { for (let i = 0; i < ents.length; i++) { const e = ents[i]; if (e.alive && e.eigen && e.kind !== 'ei' && e.x > s.x && e.x < s.x + 30) return true; } return false; };
-  let groep = 3, groepV = 1;
   function spawn() {
     const lim = s.x + SPAWN_AHEAD;
     while (nextBlub < lim) {
@@ -123,9 +122,8 @@ export function createSim(cfg) {
       const z = x < GATES[0].x ? 0 : x < GATES[1].x ? 1 : 2, r = R();
       // ieder rent voor zich, met een eigen tempo; af en toe eentje met een helm
       if (x > 450 && r < 0.012 + z * 0.012) { add('blub', 'helm', x, 0, BLUBS.helm, BLUBS.helm.run).zn = z; nextBlub += 5 + R() * 2; continue; }
-      const e = add('blub', 'gewoon', x, 0, BLUBS.gewoon, BLUBS.gewoon.run * (groepV + R() * 0.12)); e.zn = z; e.wie = trek(wieZak, 5); e.h = LANG[e.wie]; if (st.goudKans && R2() < st.goudKans) { e.kind = 'gulle'; e.wie = undefined; e.h = BLUBS.gulle.h; e.hw = BLUBS.gulle.hw; } e.mee = 0.66 + R() * 0.54;
-      // groepjes van 2 tot 5 met lege baan ertussen: zo wordt richten met je dash een keuze
-      if (--groep > 0) nextBlub += 1.0 + R() * 0.35; else { groep = 2 + Math.floor(R() * 4); groepV = 0.72 + R() * 0.55; nextBlub += (3.8 + R() * 2.6) * (1 + Math.min(0.35, x / 30000)); }
+      const e = add('blub', 'gewoon', x, 0, BLUBS.gewoon, BLUBS.gewoon.run * (0.7 + R() * 0.7)); e.zn = z; e.wie = trek(wieZak, 5); e.h = LANG[e.wie]; if (st.goudKans && R2() < st.goudKans) { e.kind = 'gulle'; e.wie = undefined; e.h = BLUBS.gulle.h; e.hw = BLUBS.gulle.hw; } e.mee = 0.66 + R() * 0.54;
+      nextBlub += (1.45 + R() * 1.65) * (1 + Math.min(0.35, x / 30000));
     }
     while (nextAir < lim) {       // ook boven de grond altijd iets te raken
       if (!nearGate(nextAir)) { const d = BLUBS.vlieger, y = 4.2 + R() * 11, m = R() < 0.4 ? 2 : 1; for (let i = 0; i < m; i++) add('blub', 'vlieger', nextAir + i * 2.6, y + i * 0.9, d, d.run).zn = trek(vlZak, 4); }
