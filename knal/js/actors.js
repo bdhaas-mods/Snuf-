@@ -308,6 +308,20 @@ function rigActor(rig, o) {
   self.update(0.016, 0); return self;
 }
 const NONE = {};
+// wielweb: spaken, doorhangende vangdraden, lange ankerdraden naar buiten beeld en een paar dauwdruppels (platte linten, zonder inktrand)
+let _wg = null, _wm = null; const webMat = () => _wm || (_wm = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.86, depthWrite: false, toneMapped: false }));
+function webGeo() {
+  if (_wg) return _wg; const P = [], C = [], D = new THREE.Color(0xf4f0ff), Z = new THREE.Color(0xb9a8ec), W = new THREE.Color(0xffffff);
+  const tri = (a, b, c, k) => { P.push(...a, 0, ...b, 0, ...c, 0); for (let i = 0; i < 3; i++) C.push(k.r, k.g, k.b); };
+  const lint = (x0, y0, x1, y1, w, k) => { const L = Math.hypot(x1 - x0, y1 - y0) || 1, nx = -(y1 - y0) / L * w / 2, ny = (x1 - x0) / L * w / 2, a = [x0 + nx, y0 + ny], b = [x0 - nx, y0 - ny], c = [x1 + nx, y1 + ny], d = [x1 - nx, y1 - ny]; tri(a, b, c, k); tri(c, b, d, k); };
+  const n = 15, A = [], R = []; for (let i = 0; i < n; i++) { A.push(-PI / 2 + i / n * TAU + (i ? 0.16 * (hash(i * 3 + 1) - 0.5) : 0)); R.push(2.35 + 0.5 * hash(i * 7 + 2)); }
+  const pt = (i, r) => { const k = ((i % n) + n) % n; return [Math.cos(A[k]) * r, Math.sin(A[k]) * r]; };
+  for (let i = 0; i < n; i++) { const up = Math.sin(A[i]), ver = i === 0 ? 1.2 : i === 5 || i === 7 || i === 8 || i === 10 ? 24 : R[i] + 0.12; lint(0, 0, ...pt(i, ver), 0.05, D); }
+  for (let q = 0; q < 10; q++) for (let i = 0; i < n; i++) { const f = q < 2 ? 0.07 + q * 0.05 : 0.22 + (q - 2) * 0.108, r0 = f * R[i], r1 = f * R[(i + 1) % n]; if (q > 2 && hash(q * 31 + i * 5) < 0.05) continue;
+    const a = pt(i, r0), c = pt(i + 1, r1), m = [(a[0] + c[0]) / 2 * 0.90, (a[1] + c[1]) / 2 * 0.90]; let v = a; for (let u = 1; u <= 4; u++) { const t = u / 4, z = [(1 - t) * (1 - t) * a[0] + 2 * t * (1 - t) * m[0] + t * t * c[0], (1 - t) * (1 - t) * a[1] + 2 * t * (1 - t) * m[1] + t * t * c[1]]; lint(...v, ...z, 0.036, q % 2 ? Z : D); v = z; }
+    if (q > 2 && hash(q * 17 + i * 11) < 0.20) { const o = 0.05 + 0.035 * hash(q + i), x = (a[0] + c[0]) / 2 * 0.95, y = (a[1] + c[1]) / 2 * 0.95 - o * 0.4; for (let u = 0; u < 7; u++) tri([x, y], [x + Math.cos(u / 7 * TAU) * o, y + Math.sin(u / 7 * TAU) * o], [x + Math.cos((u + 1) / 7 * TAU) * o, y + Math.sin((u + 1) / 7 * TAU) * o], W); } }
+  _wg = new THREE.BufferGeometry(); _wg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); _wg.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); return _wg;
+}
 const HELP = {
   boembes() {   // bosbes-bom: lont als steeltje, kroonblaadjes, rode laarsjes
     const Y = 0.88, N = { lijf: [null, 0, 0, 0], eL: ['lijf', ...face(-0.22, Y + 0.12, 0.5)], eR: ['lijf', ...face(0.22, Y + 0.12, 0.5)], pL: ['eL', ...face(-0.22, Y + 0.12, 0.5)], pR: ['eR', ...face(0.22, Y + 0.12, 0.5)], mond: ['lijf', ...face(0, Y - 0.17, 0.62)], lont: ['lijf', 0, Y + 0.62, 0], vonk: ['lont', -0.22, Y + 1.13, 0], aL: ['lijf', ...face(-0.62, Y - 0.05, 0.05)], aR: ['lijf', ...face(0.62, Y - 0.05, 0.05)], fL: [null, 0, 0.42, 0.22], fR: [null, 0, 0.42, -0.22] }, B = Rig.bones(N);
@@ -455,36 +469,42 @@ const HELP = {
       n.lijf.y = 0.09 * q + 0.16 * om; n.lijf.rz = 0.07 * Math.sin(w * 0.5) + 0.10 * om; n.lijf.sx = r ? 1.04 + 0.04 * q : 1; n.b1.rz = (r ? 1.0 : 0.8) * q + (r ? 0.35 : 0); n.b2.rz = (r ? 1.0 : 0.8) * Math.sin(w + 0.7) + (r ? 0.35 : 0); n.b3.rz = -(r ? 1.0 : 0.8) * q - (r ? 0.35 : 0); n.b4.rz = -(r ? 1.0 : 0.8) * Math.sin(w + 0.7) - (r ? 0.35 : 0);
       n.st.rz = 0.2 * Math.sin(t * 7) + (r ? 0.12 : 0); n.kop.rz = 0.07 * Math.sin(w - 0.6) - (r ? 0.12 : 0) + 0.2 * om; n.eL.sy = fr(t / 2.9) > 0.95 ? 0.1 : 1; n.mond.sx = r ? 1.6 : 1; } });
   },
-  spin() {   // tuinspin: achterlijf boven, kop met kaken naar beneden, acht gelede poten; haalt met zijn voorpoten de draad in
+  spin() {   // kruisspin: achterlijf boven, kop met kaken naar beneden, acht gelede poten; haalt met zijn voorpoten de draad in
     const N = { lijf: [null, 0, 1.5, 0], abd: ['lijf', 0, 1.7, 0], kL: ['lijf', -0.16, 0.86, 0.2], kR: ['lijf', 0.16, 0.86, 0.2] };
     const P = [[[0.30, 0.86], [1.02, 0.52], [0.72, -0.12], [0.16, -0.42]], [[0.40, 1.02], [1.42, 1.02], [1.86, 0.30], [1.92, -0.40]], [[0.42, 1.22], [1.42, 1.78], [2.10, 1.52], [2.46, 0.92]], [[0.34, 1.42], [1.02, 2.42], [1.62, 2.98], [1.76, 3.62]]];
     for (let i = 0; i < 4; i++) for (const q of [-1, 1]) N['p' + i + (q < 0 ? 'L' : 'R')] = ['lijf', q * P[i][0][0], P[i][0][1], 0.1]; const B = Rig.bones(N), BR = 0xa4582c, LI = 0xf2c98a, DO = 0x4a2018;
     const g = geoOf('spin', (b) => {
-      b.tube(0xffffff, [[0, 3.2, 0, 0.045], [0, 8, 0, 0.045], [0, 26, 0, 0.045]], { b: B.lijf, seg: 5, div: 1, gl: 0.4 });
-      // achterlijf: druppelvorm met een licht kruis en donkere zijstrepen
-      b.add(blobGeo((x, y, z) => [x * 0.86 * (1 - 0.22 * y), 2.42 + y * 0.98, z * 0.8 * (1 - 0.2 * y)], 26, 18), 0xd9742c, { b: B.abd, g: 0.5, c2: 0x9c4320, gy: [1.5, 2.9] });
+      // achterlijf: druppelvorm met een roestbruin blad, lichte rand en het kruis van de kruisspin
+      const C = (h) => new THREE.Color(h), KL = { roest: C(0x7a2412), diep: C(0xb4551c), licht: C(0xffb44e) }, blad = (w) => 0.60 * Math.pow(Math.max(0, 1 - w * w), 0.62) * (0.84 + 0.16 * Math.cos(w * 15 + 0.6));
+      b.add(blobGeo((x, y, z) => [x * 0.86 * (1 - 0.22 * y), 2.42 + y * 0.98, z * 0.8 * (1 - 0.2 * y)], 72, 48), 0xef8f2c, { b: B.abd, g: 0.8, paint: (x, y, z) => { const w = (y - 2.42) / 0.98, d = Math.abs(x) - blad(w); if (z < 0) return [KL.diep, 0.6]; return d < 0 ? [KL.roest, 1] : [KL.licht, 0.35 * sst(1.9, 3.0, y)]; } });
       const V = (x, y) => { const w = (y - 2.42) / 0.98, k = 1 - 0.21 * w, r = Math.max(0, 1 - w * w - (x / (0.86 * k)) ** 2); return [x, y, 0.8 * k * Math.sqrt(r) + 0.01]; };
-      for (const [x, y, r] of [[0, 3.02, 0.11], [0, 2.80, 0.14], [0, 2.52, 0.13], [0, 2.26, 0.10], [-0.25, 2.62, 0.11], [0.25, 2.62, 0.11]]) b.ell(0xfff0cc, V(x, y), [r, r * 1.15, 0.05], { b: B.abd, gl: 0.15 });
-      for (const q of [-1, 1]) for (let i = 0; i < 3; i++) { const y = 2.72 - i * 0.33; b.tube(DO, [[...V(q * 0.36, y - 0.02), 0.045], [...V(q * 0.52, y + 0.07), 0.06], [...V(q * 0.66, y + 0.04), 0.035]], { b: B.abd, seg: 6, div: 2 }); }
+      // strakke lichte rand om het blad en vlammetjes op de flank
+      for (const q of [-1, 1]) { b.tube(0xffe2a4, Array.from({ length: 22 }, (_, i) => { const w = -0.90 + i / 21 * 1.80, p = V(q * Math.min(blad(w), 0.80 * (1 - 0.21 * w) * Math.sqrt(1 - w * w)), 2.42 + 0.98 * w); return [...p, 0.036]; }), { b: B.abd, seg: 6, div: 2, gl: 0.1 }); for (const [y, a, c] of [[2.78, 0.60, 0.72], [2.50, 0.66, 0.80], [2.22, 0.64, 0.80], [1.96, 0.56, 0.72]]) b.tube(0xa8400f, [[...V(q * a, y - 0.03), 0.012], [...V(q * (a + c) / 2, y + 0.03), 0.045], [...V(q * c, y + 0.03), 0.02]], { b: B.abd, seg: 6, div: 2 }); }
+      // het kruis: druppels die naar buiten kleiner worden
+      for (const [x, y, rx, ry] of [[0, 3.04, 0.075, 0.10], [0, 2.83, 0.095, 0.12], [0, 2.60, 0.115, 0.13], [0, 2.36, 0.085, 0.13], [0, 2.12, 0.065, 0.11], [0, 1.92, 0.05, 0.07], [-0.20, 2.63, 0.105, 0.075], [0.20, 2.63, 0.105, 0.075], [-0.36, 2.68, 0.06, 0.05], [0.36, 2.68, 0.06, 0.05]]) b.ell(0xfff4d6, V(x, y), [rx, ry, 0.04], { b: B.abd, gl: 0.2 });
+      b.ell(0xffffff, V(-0.38, 3.04), [0.10, 0.05, 0.03], { b: B.abd, r: [0, -0.4, 0.75], gl: 0.6 }); b.ell(0xffffff, V(-0.56, 2.80), [0.035, 0.05, 0.03], { b: B.abd, gl: 0.6 });
+      b.ell(DO, [0, 3.38, 0.02], [0.15, 0.14, 0.15], { b: B.abd, g: 0.5 }); for (const q of [-1, 1]) b.ell(BR, [q * 0.09, 3.47, 0.06], [0.05, 0.10, 0.05], { b: B.abd, r: [0, 0, -q * 0.3] });
       // kopborststuk
-      b.ell(BR, [0, 1.14, 0.02], [0.47, 0.52, 0.42], { b: B.lijf, g: 0.5, c2: DO, gy: [0.7, 1.3], seg: [20, 14] }); b.ell(LI, [0, 1.30, 0.40], [0.09, 0.2, 0.05], { b: B.lijf });
+      b.ell(BR, [0, 1.14, 0.02], [0.47, 0.52, 0.42], { b: B.lijf, g: 0.5, c2: DO, gy: [0.7, 1.3], seg: [20, 14] }); b.ell(LI, [0, 1.36, 0.385], [0.07, 0.15, 0.05], { b: B.lijf }); for (const q of [-1, 1]) for (const [a, c] of [[0.10, 1.50], [0.20, 1.36]]) b.tube(LI, [[q * a, c - 0.06, 0.40 - a * 0.25, 0.022], [q * (a + 0.16), c + 0.01, 0.32 - a * 0.35, 0.03]], { b: B.lijf, seg: 6, div: 1 });
       // acht glimmende oogjes: twee grote, zes kleine
-      for (const [x, y, r] of [[-0.14, 0.95, 0.125], [0.14, 0.95, 0.125], [-0.33, 1.0, 0.07], [0.33, 1.0, 0.07], [-0.10, 1.14, 0.06], [0.10, 1.14, 0.06], [-0.26, 1.15, 0.05], [0.26, 1.15, 0.05]]) { const z = 0.42 * Math.sqrt(Math.max(0.1, 1 - (x / 0.47) ** 2 - ((y - 1.14) / 0.52) ** 2)) + 0.03; b.ell(0x140a1c, [x, y, z], r, { b: B.lijf, g: 1 }); b.ell(0xffffff, [x + r * 0.3, y + r * 0.35, z + r * 0.85], r * 0.3, { b: B.lijf, gl: 1, seg: [7, 5] }); }
+      for (const [x, y, r] of [[-0.14, 0.95, 0.125], [0.14, 0.95, 0.125], [-0.33, 1.0, 0.07], [0.33, 1.0, 0.07], [-0.10, 1.14, 0.06], [0.10, 1.14, 0.06], [-0.26, 1.15, 0.05], [0.26, 1.15, 0.05]]) { const z = 0.42 * Math.sqrt(Math.max(0.1, 1 - (x / 0.47) ** 2 - ((y - 1.14) / 0.52) ** 2)) + 0.03; if (r > 0.1) b.ell(0xffa62e, [x, y, z - 0.035], r * 1.22, { b: B.lijf, g: 0.8 }); b.ell(0x140a1c, [x, y, z], r, { b: B.lijf, g: 1 }); b.ell(0xffffff, [x + r * 0.3, y + r * 0.35, z + r * 0.85], r * 0.3, { b: B.lijf, gl: 1, seg: [7, 5] }); }
       // kaken met gifhaken
       for (const q of [-1, 1]) { const k = B[q < 0 ? 'kL' : 'kR']; b.ell(DO, [q * 0.16, 0.66, 0.26], [0.15, 0.25, 0.16], { b: k, g: 0.7 }); b.tube(0x1c0c18, [[q * 0.17, 0.50, 0.30, 0.085], [q * 0.20, 0.32, 0.32, 0.06], [q * 0.08, 0.17, 0.32, 0.012]], { b: k, seg: 8, g: 1 }); }
+      for (const q of [-1, 1]) b.tube(LI, [[q * 0.30, 0.80, 0.28, 0.07], [q * 0.46, 0.58, 0.36, 0.075], [q * 0.36, 0.32, 0.38, 0.055]], { b: B[q < 0 ? 'kL' : 'kR'], seg: 8 });      // tasters
       // poten: dij, knie, geringd scheenbeen, dunne voet
       for (let i = 0; i < 4; i++) for (const q of [-1, 1]) { const k = B['p' + i + (q < 0 ? 'L' : 'R')], z = 0.1 + 0.05 * (1.5 - i), p = P[i].map(([x, y]) => [q * x, y, z]), m = (a, c, t) => a.map((v, j) => lerp(v, c[j], t));
         b.tube(BR, [[...p[0], 0.12], [...m(p[0], p[1], 0.5), 0.145], [...p[1], 0.10]], { b: k, seg: 9 }); b.ell(DO, p[1], 0.125, { b: k });
         b.tube(LI, [[...p[1], 0.10], [...p[2], 0.08]], { b: k, seg: 8, div: 1 }); for (const t of [0.30, 0.72]) b.tube(BR, [[...m(p[1], p[2], t - 0.10), 0.112], [...m(p[1], p[2], t + 0.10), 0.106]], { b: k, seg: 8, div: 1 });
+        for (const [a, c, u, w] of [[p[0], p[1], 0.45, 0.13], [p[0], p[1], 0.78, 0.115], [p[1], p[2], 0.18, 0.10], [p[1], p[2], 0.52, 0.09], [p[1], p[2], 0.88, 0.08]]) { const o = m(a, c, u), L = Math.hypot(c[0] - a[0], c[1] - a[1]), dx = (c[0] - a[0]) / L, dy = (c[1] - a[1]) / L; for (const v of [-1, 1]) b.tube(DO, [[o[0] - dy * v * w * 0.7, o[1] + dx * v * w * 0.7, z, 0.022], [o[0] - dy * v * (w + 0.10) + dx * 0.07, o[1] + dx * v * (w + 0.10) + dy * 0.07, z, 0.004]], { b: k, seg: 4, div: 1 }); }      // haartjes
         b.ell(DO, p[2], 0.095, { b: k }); b.tube(BR, [[...p[2], 0.075], [...p[3], 0.03]], { b: k, seg: 7, div: 1 }); }
     });
-    return rigActor(new Rig(g, N), { start: 'zweef', r: 1.2, cy: 1.3, anim(n, dt, t, k, s, q) {
+    const S = rigActor(new Rig(g, N), { start: 'zweef', r: 1.2, cy: 1.3, anim(n, dt, t, k, s, q) {
       const haal = s.action === 'zwaai', eet = s.action === 'hap', los = s.action === 'los', hap = haal ? q.hap || 0 : 0;
       s.ph = (s.ph || 0) + dt * (haal ? 9 + 9 * hap : 2.4); n.lijf.y = haal ? 0.05 * Math.sin(s.ph * 2) : eet ? -0.22 * Math.exp(-k * 5) + 0.06 * Math.sin(t * 26) : los ? 0.4 * Math.exp(-k * 4) * Math.sin(k * 20) : 0.14 * Math.sin(t * 2.2);
-      n.abd.sx = n.abd.sz = 1 + 0.03 * Math.sin(t * 3) + (eet ? 0.10 * Math.sin(Math.min(1, k * 2.5) * PI) : 0); n.abd.rz = 0.04 * Math.sin(t * 1.7);
+      const w = s.web; if (w) { const v = haal ? 0.018 + 0.02 * hap : 0.008; w.rotation.z = v * Math.sin(s.ph * 1.0); w.scale.set(1 - v * Math.sin(s.ph * 2), 1 + v * 1.4 * Math.sin(s.ph * 2), 1); w.position.y = 4.55 + n.lijf.y * 0.5; } n.abd.sx = n.abd.sz = 1 + 0.03 * Math.sin(t * 3) + (eet ? 0.10 * Math.sin(Math.min(1, k * 2.5) * PI) : 0); n.abd.rz = 0.04 * Math.sin(t * 1.7);
       const open = haal ? 0.10 + 0.55 * hap : eet ? 0.30 + 0.30 * Math.sin(t * 26) : los ? 0.5 * Math.exp(-k * 3) : 0.06 + 0.05 * Math.sin(t * 2.6); n.kL.rz = -open; n.kR.rz = open;
       for (let i = 0; i < 4; i++) for (const z of [-1, 1]) { const p = n['p' + i + (z < 0 ? 'L' : 'R')]; if (!i && haal) { const w = Math.sin(s.ph + (z > 0 ? PI : 0)); p.y = 0.16 * w; p.rz = z * (0.10 - 0.16 * w); } else p.rz = z * ((haal ? 0.05 : 0.07) * Math.sin(t * (haal ? 5 : 1.9) + i * 1.7 + z) + (eet ? -0.16 + 0.06 * Math.sin(t * 20 + i) : 0) + (los ? 0.35 * Math.exp(-k * 3) : 0)); }
-    } });
+    } }); S.web = new THREE.Mesh(webGeo(), webMat()); S.web.position.set(0, 4.55, -1.2); S.web.renderOrder = -1; S.web.frustumCulled = false; S.root.add(S.web); return S;
   },
   vuurvogel() {   // onze vuurvogel, in de stijl van de rest: glad lijf en een paar grote veren
     const N = { lijf: [null, 0, 1.25, 0], kop: ['lijf', 0.72, 1.72, 0], bek: ['kop', 1.32, 2.0, 0.05], vN: ['lijf', 0.12, 1.62, 0.34], tN: ['vN', -0.18, 2.62, 0.34], vV: ['lijf', 0.12, 1.62, -0.34], tV: ['vV', -0.18, 2.62, -0.34], s1: ['lijf', -0.85, 1.0, 0], s2: ['lijf', -0.85, 1.0, 0], s3: ['lijf', -0.85, 1.0, 0], poot: ['lijf', 0.05, 0.8, 0] }, B = Rig.bones(N), RO = 0xe8402c, OR = 0xff8a22, GO = 0xffcc3a, BL = 0x2f86f0, PA = 0x3a46c0;
