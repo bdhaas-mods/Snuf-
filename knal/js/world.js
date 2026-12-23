@@ -638,7 +638,7 @@ function sign(lines, w, h) {
 
 // =====================================================================================================================
 export function createWorld(scene, opts = {}) {
-  const DIK = [90, 130, 180], poort = (g, i) => (typeof g === 'number' ? { x: g, dik: DIK[i] } : { x: g.x, dik: g.dik >= 20 ? g.dik : DIK[i] }), gx = (opts.gates || [1000, 2400, 4200]).map(poort), root = new THREE.Group(); root.name = 'wereld'; scene.add(root); platteCamera(scene);
+  const DIK = [190, 280, 400], poort = (g, i) => (typeof g === 'number' ? { x: g, dik: DIK[i] } : { x: g.x, dik: g.dik >= 20 ? g.dik : DIK[i] }), gx = (opts.gates || [1000, 2400, 4200]).map(poort), root = new THREE.Group(); root.name = 'wereld'; scene.add(root); platteCamera(scene);
   const W = { gates: gx.map((g) => ({ ...g, shake: 0, huid: [null, null], vers: new THREE.Vector3() })), zoneAt: (x) => (x < W.gates[0].x + W.gates[0].dik / 2 ? 0 : x < W.gates[1].x + W.gates[1].dik / 2 ? 1 : 2) };
   const lights = [new THREE.HemisphereLight(0xc8ccff, 0x4a2090, 1.15), new THREE.DirectionalLight(0xfff0de, 3.0), new THREE.DirectionalLight(0x8ad4ff, 2.6)]; lights[1].position.set(-4.2, 7.8, 5.6); lights[2].position.set(5, 4, -8); for (const l of lights) { root.add(l); if (l.target) root.add(l.target); }
   const sky = makeSky(); root.add(sky.root); const ground = makeGround(); root.add(ground.root); const clouds = makeClouds(14); root.add(clouds.mesh); const flies = makeFlies(44); root.add(flies.mesh);

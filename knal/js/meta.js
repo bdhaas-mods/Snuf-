@@ -42,7 +42,7 @@ const oudNiveau = (l) => l < 1 ? 0 : l < 3 ? 1 : l < 5 ? 2 : l < 7 ? 3 : 4;
 // maakt van WAT dan ook (kapotte opslag, oude versie, null) een geldige stand
 export function clean(raw) {
   const r = obj(raw), now = Date.now(), s = {};
-  s.v = 5;       // v2: alle bedragen twee keer zo groot, dus ook wat je al gespaard had · v3: Reuzenzwammen met een blijvende gang · v4: alle zwammen weer helemaal dicht (nieuwe regels) · v5: prijzen op grote schaal, zie oudNiveau
+  s.v = 6;       // v6: alle afstanden twee keer zo groot · v2: alle bedragen twee keer zo groot, dus ook wat je al gespaard had · v3: Reuzenzwammen met een blijvende gang · v4: alle zwammen weer helemaal dicht (nieuwe regels) · v5: prijzen op grote schaal, zie oudNiveau
   const oud = !(r.v >= 5), groot = obj(r.zwam && r.zwam[2]).open ? 400 : obj(r.zwam && r.zwam[1]).open ? 60 : obj(r.zwam && r.zwam[0]).open ? 12 : 3;
   s.munten = int(r.munten, 0, 9e14) * (r.v === 1 ? 2 : 1); if (oud) s.munten = Math.round(s.munten * groot);
   s.upgrades = {}; for (const u of B.UPGRADES) { const l = int(obj(r.upgrades)[u.id], 0, 10); s.upgrades[u.id] = Math.min(u.max, oud ? oudNiveau(l) : l); }
@@ -58,7 +58,7 @@ export function clean(raw) {
   s.kaarten = {}; s.gekozen = {};
   for (const k of KAARTEN) { s.kaarten[k] = int(obj(r.kaarten)[k], 0, 99); s.gekozen[k] = s.kaarten[k] > 0 && obj(r.gekozen)[k] === true; }
   s.kortingen = int(r.kortingen, 0, 9);
-  s.record = int(r.record, 0, 1e7); s.beste = int(r.beste, 0, 9e14); s.rondes = int(r.rondes, 0, 1e7);
+  const ver = r.v >= 6 ? 1 : 2; s.record = int(r.record, 0, 1e7) * ver; s.beste = int(r.beste, 0, 9e14); s.rondes = int(r.rondes, 0, 1e7);
   s.totaal = {}; for (const t of TELLERS) s.totaal[t] = int(obj(r.totaal)[t], 0, 9e9);
   const p = Array.isArray(r.poorten) ? r.poorten : [], z = Array.isArray(r.zwam) ? r.zwam : null;
   s.zwam = B.GATES.map((g, i) => {
@@ -73,7 +73,7 @@ export function clean(raw) {
   s.missies = [];
   for (const m of Array.isArray(r.missies) ? r.missies : []) {
     const d = B.MISSIONS.find((x) => x.id === obj(m).id); if (!d || s.missies.length >= 3 || s.missies.some((x) => x.id === d.id)) continue;
-    s.missies.push({ id: d.id, stand: int(m.stand, 0, 9e9) });
+    s.missies.push({ id: d.id, stand: int(m.stand, 0, 9e9) * (d.id === 'afstand' && !(r.v >= 6) ? 2 : 1) });
   }
   s.trap = {}; for (const m of B.MISSIONS) s.trap[m.id] = int(obj(r.trap)[m.id], 0, 200);
   s.rij = int(r.rij, 0, 1e6);
