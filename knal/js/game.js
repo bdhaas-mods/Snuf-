@@ -4,7 +4,6 @@
 import * as THREE from 'three';
 import { createSim, STEP, VEREN, LAUNCH_Y, PORTIER_X, schotTijd, HELPER_DEF, SPIN_OP, distanceCoins } from './physics.js';
 import { GATES, ZONES, PORTIERS } from './balance.js';
-import { tekenBiljet } from './fx_blad.js';
 import { maakAarde, AARDE_Z } from './world.js';
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, k) => a + (b - a) * k;
@@ -40,16 +39,23 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
   const HOPT = { vx: 0, vy: 0, speed: 0 }, POPT = {}, hero2 = { x: 0, y: 0 }, spil = { x: 0, y: 0 }, HAND = 2.55, FH = { x: 0, y: 0, vx: 0, vy: 0 };
 
   // ---------- geld: bundels biljetten in de lucht, losse wapperende biljetten uit wat je kapot maakt ----------
-  const geldT = { value: 0 };
-  // stapeltje biljetten, één keer getekend: drie scheve biljetten op elkaar met een papieren band eromheen
-  const bundelMat = () => {
-    const c = document.createElement('canvas'); c.width = 384; c.height = 288; const x = c.getContext('2d'), K = ['#1a7a56', '#3fc062', '#bdf0a8', '#fff1cf', '#ff4a3d', '#1d1240', '#ffffff'], leg = (dx, dy, a, l) => { x.save(); x.translate(192 + dx, 144 + dy); x.rotate(a); x.translate(-150, -88); tekenBiljet(x, 300, 176, K, l); x.restore(); };
-    leg(10, 34, 0.10, 0); leg(-6, 18, -0.07, 0); leg(4, 6, 0.045, 0); leg(-2, -10, -0.015, 1);
-    x.translate(104, 134); x.rotate(-0.015); x.lineJoin = 'round'; const band = () => { x.beginPath(); x.moveTo(-19, -94); x.quadraticCurveTo(2, -100, 21, -95); x.quadraticCurveTo(26, 0, 22, 90); x.lineTo(20, 126); x.quadraticCurveTo(0, 131, -17, 125); x.lineTo(-18, 90); x.quadraticCurveTo(-13, 0, -19, -94); x.closePath(); }; band(); x.fillStyle = K[3]; x.fill(); x.save(); x.clip(); x.fillStyle = '#e3b98a'; x.fillRect(9, -110, 30, 260); x.fillRect(-40, 84, 80, 60); x.restore(); band(); x.lineWidth = 11; x.strokeStyle = K[5]; x.stroke();
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 2; const m = new THREE.MeshBasicMaterial({ map: t, alphaTest: 0.5, side: THREE.DoubleSide, toneMapped: false });
-    m.onBeforeCompile = (s) => { s.uniforms.uT = geldT; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed.y += 0.045 * sin(position.x * 3.2 - uT * 7.0 + instanceMatrix[3].x * 0.9);`); }; m.customProgramCacheKey = () => 'bundel'; return m;
+  // eigen ontwerp: groen papier, crème band of ovaal met een paddenstoel erop, dikke inktrand (een net iets grotere, dunnere plaat)
+  const geldGeo = (bundel) => {
+    const P = [], C = [], c = new THREE.Color(), W = 1.16, H = 0.68, D = bundel ? 0.24 : 0.05, bocht = bundel ? 0.10 : 0.34, INKT = 0x1d1240;
+    const plus = (g, hex) => { g = g.index ? g.toNonIndexed() : g; const p = g.attributes.position.array; c.set(hex); for (let i = 0; i < p.length; i += 3) { const x = p[i]; P.push(x, p[i + 1], p[i + 2] - bocht * (x * x - 0.12)); C.push(c.r, c.g, c.b); } };
+    const plaat = (w, h, d, hex, x = 0, y = 0) => plus(new THREE.BoxGeometry(w, h, d, 8, 1, 1).translate(x, y, 0), hex);
+    const vorm = (sh, d, hex) => plus(new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: false, curveSegments: 7 }).translate(0, 0, -d / 2), hex);
+    const zwam = (k, y0) => { const s = new THREE.Shape(); s.moveTo(-0.23 - k, y0 - k); s.absellipse(0, y0, 0.23 + k, 0.21 + k, Math.PI, 0, true); s.lineTo(0.23 + k, y0 - k); s.lineTo(0.09 + k, y0 - k); s.lineTo(0.10 + k, y0 - 0.21 - k); s.lineTo(-0.10 - k, y0 - 0.21 - k); s.lineTo(-0.09 - k, y0 - k); s.closePath(); return s; };
+    const cap = (y0) => { const s = new THREE.Shape(); s.absellipse(0, y0, 0.23, 0.21, 0, Math.PI, false); s.closePath(); return s; };
+    plaat(W + 0.16, H + 0.16, D * 0.7, INKT); plaat(W, H, D, 0x3fbf62); plaat(W - 0.14, H - 0.14, D + 0.012, 0xbdf0a8); plaat(W - 0.22, H - 0.22, D + 0.022, 0x58cf72);
+    if (bundel) { plaat(0.62, H + 0.17, D + 0.03, INKT); plaat(0.52, H + 0.05, D + 0.07, 0xfff1cf); }
+    else { const o = new THREE.Shape(); o.absellipse(0, 0, 0.33, 0.28, 0, Math.PI * 2, false); vorm(o, D + 0.03, 0xfff1cf); }
+    vorm(zwam(0.045, 0.0), D + 0.09, INKT); vorm(zwam(0, 0.0), D + 0.11, 0xffe0b0); vorm(cap(0.0), D + 0.13, 0xff4a3d);
+    for (const [x, y] of [[-0.10, 0.07], [0.09, 0.11]]) { const s = new THREE.Shape(); s.absellipse(x, y, 0.045, 0.04, 0, Math.PI * 2, false); vorm(s, D + 0.15, 0xffffff); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); return g;
   };
-  const STARS = 80, starMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.56, 1.17, 6, 1), bundelMat(), STARS); starMesh.frustumCulled = false; starMesh.count = 0; starMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(starMesh);
+  const geldT = { value: 0 }, geldMat = (slap) => { const m = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); m.onBeforeCompile = (s) => { s.uniforms.uT = geldT; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed.z += ${slap} * sin(position.x * 4.5 + uT * 13.0 + instanceMatrix[3].x * 0.7);`); }; m.customProgramCacheKey = () => 'geld' + slap; return m; };
+  const STARS = 80, starMesh = new THREE.InstancedMesh(geldGeo(true), geldMat('0.035'), STARS); starMesh.frustumCulled = false; starMesh.count = 0; starMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(starMesh);
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler();
 
   const touw = [[0.25, 0x1d1240], [0.13, 0xffffff]].map(([d, c], i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(d, 1).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ color: c })); m.visible = false; m.frustumCulled = false; m.position.z = 0.5 + i * 0.05; scene.add(m); return m; });
@@ -58,15 +64,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
     const z = heroRot, hx = hero2.x - Math.sin(z) * HAND, hy = hero2.y + Math.cos(z) * HAND, dx = spil.x - hx, dy = spil.y - hy; for (const m of touw) { m.position.x = hx; m.position.y = hy; m.scale.y = Math.hypot(dx, dy); m.rotation.z = -Math.atan2(dx, dy); }
   }
   // ---------- buit: biljetten springen uit wat je kapot maakt en vliegen naar je teller ----------
-  // Eén vel papier dat echt golft: getekende voor- en schaduwkant naast elkaar op een plaatje, de shader kiest per plooi.
-  const biljetMat = () => {
-    const c = document.createElement('canvas'); c.width = 512; c.height = 160; const x = c.getContext('2d'); [1, 0].forEach((licht, i) => { x.save(); x.translate(i * 256 + 8, 4); tekenBiljet(x, 240, 150, ['#1a7a56', '#3fc062', '#bdf0a8', '#fff1cf', '#ff4a3d', '#1d1240', '#ffffff'], licht); x.restore(); });
-    const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 2; const m = new THREE.MeshBasicMaterial({ map: tx, alphaTest: 0.5, side: THREE.DoubleSide, toneMapped: false });
-    m.onBeforeCompile = (s) => { s.uniforms.uT = geldT; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT; varying float vPl;').replace('#include <begin_vertex>', `#include <begin_vertex>
-float gf = instanceMatrix[3].z * 40.0, g0 = position.x * 3.3 - uT * 15.0 + gf + position.y * 0.9, am = 0.15 * (0.75 + 0.5 * (position.x / 1.3 + 0.5)); transformed.y += am * sin(g0); transformed.x -= 0.07 * sin(g0 * 2.0); transformed.z += 0.22 * cos(g0); vPl = cos(g0) + 0.25 * sin(position.y * 6.0);`);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vPl;').replace('#include <map_fragment>', 'vec2 bu = vec2(vMapUv.x * 0.5, vMapUv.y); vec4 sampledDiffuseColor = texture2D(map, bu + vec2(vPl > 0.42 ? 0.5 : 0.0, 0.0), -0.6); diffuseColor *= sampledDiffuseColor;'); }; m.customProgramCacheKey = () => 'biljet'; return m;
-  };
-  const BUIT = 64, coinMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.42, 0.90, 12, 2), biljetMat(), BUIT); coinMesh.frustumCulled = false; coinMesh.count = 0; coinMesh.renderOrder = 9; coinMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(coinMesh);
+  const BUIT = 64, coinMesh = new THREE.InstancedMesh(geldGeo(false), geldMat('0.11'), BUIT); coinMesh.frustumCulled = false; coinMesh.count = 0; coinMesh.renderOrder = 9; coinMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(coinMesh);
   const buit = Array.from({ length: BUIT }, () => ({ aan: false })); let buitK = 0, doel = { x: 0.83, y: 0.05 }; const som = { n: 0, x: 0, y: 0, t: -9 };
   function geef(x, y, coins, muur, stil) {      // stil: wel biljetten, geen bedrag in beeld
           // hooguit 6 biljetten per rakker, het getal vertelt de rest
@@ -81,8 +79,7 @@ float gf = instanceMatrix[3].z * 40.0, g0 = position.x * 3.3 - uT * 15.0 + gf + 
       // het geld reist met Snuf mee (b.x is ten opzichte van hem), waaiert boven hem uit en schiet dan naar hem toe
       if (b.t < b.kant) { b.vy -= 38 * dt; b.vx *= 1 - 2.2 * dt; b.x += b.vx * dt; b.y += b.vy * dt; if (b.y < 0.45) { b.y = 0.45; b.vy *= -0.5; } b.sx = b.x; b.sy = b.y - hero2.y; }
       else { const q = (b.t - b.kant) / 0.26; if (q >= 1) { b.aan = false; if (t - muntT > 0.045) { muntT = t; play('munt'); ui.muntHop(); } continue; } const k = q * q; _p.set(0, 0, 0); b.x = lerp(b.sx, 0, k); b.y = hero2.y + lerp(b.sy, 1.2, k); }
-      // dwarrelt: kantelt traag om zijn as, leunt in de richting waarin hij gaat; de golf zelf zit in het papier
-      _q.setFromEuler(_e.set(0.55 * Math.sin(t * 6 + b.ph), 0.45 * Math.sin(t * 5 + b.ph * 2), 0.42 * Math.sin(t * 5.5 + b.ph * 3) - clamp(b.vx * 0.03, -0.3, 0.3))); _p.set(b.x + hero2.x, b.y, 3 + b.ph * 0.05); _s.setScalar(b.t < b.kant ? Math.min(1.2, 0.5 + b.t * 9) : lerp(1.2, 0.45, (b.t - b.kant) / 0.26)); _m.compose(_p, _q, _s); coinMesh.setMatrixAt(n++, _m);
+      _q.setFromEuler(_e.set(0.7 * Math.sin(t * 9 + b.ph), 0.8 * Math.sin(t * 7 + b.ph * 2), 0.5 * Math.sin(t * 8 + b.ph * 3))); _p.set(b.x + hero2.x, b.y, 3); _s.setScalar(b.t < b.kant ? Math.min(1.25, 0.5 + b.t * 9) : lerp(1.25, 0.45, (b.t - b.kant) / 0.26)); _m.compose(_p, _q, _s); coinMesh.setMatrixAt(n++, _m);
     }
     coinMesh.count = n; if (n) coinMesh.instanceMatrix.needsUpdate = true;
     if (som.open) { som.open = false; const nieuw = som.nieuw; som.nieuw = false; ui.plus(clamp((som.x - c.x) / w + 0.5, 0.15, 0.88), clamp(0.5 - (som.y + 2.6 - c.y) / c.h, 0.12, 0.8), som.n, nieuw); }
@@ -404,7 +401,7 @@ float gf = instanceMatrix[3].z * 40.0, g0 = position.x * 3.3 - uT * 15.0 + gf + 
         const a = G.ride; a.root.scale.setScalar(big);
         if (G.rideKind === 'raketslak') { const z = G.sim.slakHoek(s.modeT), c = Math.cos(z), q = Math.sin(z), ry = y + q * 1.15 * big; a.root.position.set(x, ry, -0.1); a.root.rotation.z = r.rotation.z = heroRot = z; const R = actors.RIDE, L = 0.10 * G.sim.kans(); r.position.set(x + ((R.x - L) * c - (R.y + L) * q) * big, ry + ((R.x - L) * q + (R.y + L) * c) * big, 0); }
         else if (G.rideKind === 'hemelpijl') {      // Snuf zit er schrijlings op; hoe harder de knal, hoe steiler
-          const z = heroRot = damp(heroRot, clamp(0.55 + s.vy * 0.014, 0.5, 1.12), 11, dt), c = Math.cos(z), q = Math.sin(z); r.rotation.z = z; r.position.set(x, y, 0); a.root.rotation.z = z - Math.PI / 2; a.root.position.set(x + c * 0.15 + q * 0.02, y + q * 0.15 - c * 0.02, 0.35);
+          const z = heroRot = damp(heroRot, clamp(0.55 + s.vy * 0.014, 0.5, 1.12), 11, dt), c = Math.cos(z), q = Math.sin(z); r.rotation.z = z; r.position.set(x - q * 0.42, y + c * 0.42, 0); a.root.rotation.z = z - Math.PI / 2; a.root.position.set(x + c * 0.15 + q * 0.02, y + q * 0.15 - c * 0.02, 0.35);
           HOPT.kant = z - Math.PI / 2; HOPT.wijzer = s.wijzer; HOPT.knal = s.knal; HOPT.gas = clamp((s.vy - 4) / 34, 0, 1);
         }
         else if (G.rideKind === 'spin') { HOPT.hap = G.sim.haalK(); spil.x = s.px0 - s.pv * STEP * (1 - k); spil.y = s.py0; HOPT.los = false; a.root.scale.setScalar(1.5); a.root.position.set(spil.x, spil.y + 0.2, -0.2); if (s.mode === 'spin') r.rotation.z = heroRot = Math.atan2(x - spil.x, spil.y - y); }
