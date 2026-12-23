@@ -1,6 +1,6 @@
 // physics.js — pure, deterministische simulatie (geen three, geen DOM, geen Math.random/Date).
 // Vaste stap STEP. De buitenwereld doet: launch() / tap() / step(), en leest `s`, `ents` en `events`.
-import { GATES, END_SIGN, portierHp, koCoins, gulleCoins, TOUGH_X, TOUGH_T, COIN_K, KOL, RIJEN, HAP, kolommen, gangVan, gangDiepte, gangMeters, schatRij, hemelTop, feestBuit, FEEST_TIKKEN, karTijd, karBuit } from './balance.js';
+import { ZAKKEN, ZAK_GELD, WAARDE, gebied, GATES, END_SIGN, portierHp, koCoins, gulleCoins, TOUGH_X, TOUGH_T, COIN_K, KOL, RIJEN, HAP, kolommen, gangVan, gangDiepte, gangMeters, schatRij, hemelTop, feestBuit, FEEST_TIKKEN, karTijd, karBuit } from './balance.js';
 
 export const STEP = 1 / 120;
 export const LAUNCH_X = 0, LAUNCH_Y = 2.4, PORTIER_X = 15;
@@ -115,15 +115,17 @@ export function createSim(cfg) {
     eigen(add('hulp', k, x, d.air ? VLIEG_LAAG + R3() * (VLIEG_HOOG - VLIEG_LAAG) : 0, d, tempo(s.vx)), begin);
   }
   const helperAhead = () => { for (let i = 0; i < ents.length; i++) { const e = ents[i]; if (e.alive && e.eigen && e.kind !== 'ei' && e.x > s.x && e.x < s.x + 30) return true; } return false; };
+  let groep = 3, groepV = 1;
   function spawn() {
     const lim = s.x + SPAWN_AHEAD;
     while (nextBlub < lim) {
       const x = nextBlub, g = nearGate(x); if (g) { nextBlub = g.x + g.dik + 8; continue; }
       const z = x < GATES[0].x ? 0 : x < GATES[1].x ? 1 : 2, r = R();
       // ieder rent voor zich, met een eigen tempo; af en toe eentje met een helm
-      if (x > 450 && r < 0.016 + z * 0.005) { add('blub', 'helm', x, 0, BLUBS.helm, BLUBS.helm.run).zn = z; nextBlub += 5 + R() * 2; continue; }
-      const e = add('blub', 'gewoon', x, 0, BLUBS.gewoon, BLUBS.gewoon.run * (0.7 + R() * 0.7)); e.zn = z; e.wie = trek(wieZak, 5); e.h = LANG[e.wie]; if (st.goudKans && R2() < st.goudKans) { e.kind = 'gulle'; e.wie = undefined; e.h = BLUBS.gulle.h; e.hw = BLUBS.gulle.hw; } e.mee = 0.66 + R() * 0.54;
-      nextBlub += (1.45 + R() * 1.65) * (1 + Math.min(0.35, x / 30000));
+      if (x > 450 && r < 0.012 + z * 0.012) { add('blub', 'helm', x, 0, BLUBS.helm, BLUBS.helm.run).zn = z; nextBlub += 5 + R() * 2; continue; }
+      const e = add('blub', 'gewoon', x, 0, BLUBS.gewoon, BLUBS.gewoon.run * (groepV + R() * 0.12)); e.zn = z; e.wie = trek(wieZak, 5); e.h = LANG[e.wie]; if (st.goudKans && R2() < st.goudKans) { e.kind = 'gulle'; e.wie = undefined; e.h = BLUBS.gulle.h; e.hw = BLUBS.gulle.hw; } e.mee = 0.66 + R() * 0.54;
+      // groepjes van 2 tot 5 met lege baan ertussen: zo wordt richten met je dash een keuze
+      if (--groep > 0) nextBlub += 1.0 + R() * 0.35; else { groep = 2 + Math.floor(R() * 4); groepV = 0.72 + R() * 0.55; nextBlub += (3.8 + R() * 2.6) * (1 + Math.min(0.35, x / 30000)); }
     }
     while (nextAir < lim) {       // ook boven de grond altijd iets te raken
       if (!nearGate(nextAir)) { const d = BLUBS.vlieger, y = 4.2 + R() * 11, m = R() < 0.4 ? 2 : 1; for (let i = 0; i < m; i++) add('blub', 'vlieger', nextAir + i * 2.6, y + i * 0.9, d, d.run).zn = trek(vlZak, 4); }
@@ -159,8 +161,9 @@ export function createSim(cfg) {
   }
 
   // ---------- hulpfuncties ----------
-  function coins(n) { const c = Math.max(1, Math.round(n * COIN_K * st.coinMult * (1 + Math.min(s.combo, 25) * 0.04 * st.kas) + R2() * 0.999 - 0.5)); res.munten += c; return c; }
-  function munt(n) { const c = Math.round(n * st.coinMult * (1 + Math.min(s.combo, 25) * 0.02)); res.munten += c; return c; }     // vaste buit (Gulle Blub)
+  const W = () => WAARDE[gebied(s.x)];      // geld is verderop meer waard
+  function coins(n) { const c = Math.max(1, Math.round(n * W() * COIN_K * st.coinMult * (1 + Math.min(s.combo, 25) * 0.04 * st.kas) + R2() * 0.999 - 0.5)); res.munten += c; return c; }
+  function munt(n) { const c = Math.round(n * W() * st.coinMult * (1 + Math.min(s.combo, 25) * 0.02)); res.munten += c; return c; }     // vaste buit (Gulle Blub)
   function meter(v) { if (s.dives >= s.maxDives) { s.meter = 0; return; } s.meter += v * st.laad; if (s.meter >= 1) { s.dives++; s.meter = s.dives >= s.maxDives ? 0 : s.meter - 1; ev('lading'); } }
   // hoe verder, hoe taaier de lucht en de Blubs: zo eindigt elke ronde, en voel je elke upgrade
   const tough = () => (kaal ? 0.85 : 1) + s.x * TOUGH_X + Math.max(0, res.tijd - 25) * TOUGH_T;
@@ -435,14 +438,14 @@ export function createSim(cfg) {
       }
     }
     if (!s.portierDone && s.x >= PORTIER_X - 1.4) hitPortier();
-    if (!s.signed && s.x >= END_SIGN) { s.signed = true; res.munten += 1000; ev('bordje'); }
+    if (!s.signed && s.x >= END_SIGN) { s.signed = true; res.munten += 250000; ev('bordje'); }
     if (s.mode !== 'schot' && s.mode !== 'prik' && s.mode !== 'veer' && !(s.mode === 'vlieg' && s.hold > 0)) collide();
     moveEnts(dt, false); spawn();
     if (s.x > res.afstand) res.afstand = s.x; if (s.vx > res.topsnelheid) res.topsnelheid = s.vx; if (s.y > res.hoogte) res.hoogte = s.y;
     if (s.mode === 'vlieg' && s.vx < 2.5) { s.vx = Math.max(0, s.vx); end(s.stickT > 0 ? 'plak' : 'op'); }
   }
   // ---------- de Reuzenzwam ----------
-  const gateCoins = (i, eerste) => Math.round((200 + 400 * i) * (eerste ? 1 : 0.45) * st.schat);
+  const gateCoins = (i, eerste) => Math.round([3000, 25000, 250000][i] * (eerste ? 1 : 0.2) * st.schat);
   const BITS = (1 << HAP) - 1, RMAX = RIJEN - HAP, ROL = 0.16;      // vaart die een meter over de bodem rollen kost
   /** munten in de gang die er al ligt: een lint dat je onderweg opraapt */
   function gangMunten(g) {
@@ -478,8 +481,9 @@ export function createSim(cfg) {
     if (c < g.n) {
       const nieuw = (BITS << rij) & ~g.gang[c];
       if (nieuw) {
+        for (const [zc, zr] of ZAKKEN[g.i] || []) if (zc === c && Math.abs(zr - rij - 1) <= 2 && !(g.gang[c] >>> zr & 1)) { if (!(g.gang[c] >>> Math.max(0, zr - 2) & 31)) { const m = Math.round(ZAK_GELD[g.i] * Math.sqrt(st.coinMult) * st.schat); res.munten += m; ev('geldzak', { x: s.x, y: s.y, coins: m }); } }
         let n = 0; for (let b = nieuw; b; b &= b - 1) n++; const kaal0 = g.gang[c] === 0, deel = n / HAP; g.gang[c] |= nieuw; s.tel = Math.min(0.5, KOL * 1.1 / Math.max(4, s.eetV)); s.vx -= g.taai * KOL * deel / st.gatePower; res.gegeten += KOL * deel;
-        let m = (1.6 + 1.6 * g.i) * deel * Math.sqrt(st.coinMult) * st.schat, sch = kaal0 && schatRij(g.i, c) >= 0; if (sch) m += (14 + 22 * g.i) * Math.sqrt(st.coinMult) * st.schat; s.eetRest += m; const heel = Math.floor(s.eetRest); s.eetRest -= heel; res.munten += heel; res.eetgeld += heel;
+        let m = (1.6 + 1.6 * g.i) * deel * WAARDE[g.i] * Math.sqrt(st.coinMult) * st.schat, sch = kaal0 && schatRij(g.i, c) >= 0; if (sch) m += (14 + 22 * g.i) * WAARDE[g.i] * Math.sqrt(st.coinMult) * st.schat; s.eetRest += m; const heel = Math.floor(s.eetRest); s.eetRest -= heel; res.munten += heel; res.eetgeld += heel;
         ev('hap', { i: g.i, kolom: c, bits: nieuw, vers: deel, coins: heel, schat: sch });
       }
     }
@@ -497,8 +501,8 @@ export function createSim(cfg) {
     const down = s.vy <= 0, x = s.x, y = s.y; let landed = null;
     for (let i = 0; i < ents.length; i++) {
       const e = ents[i]; if (!e.alive || e.type === 'dorp') continue; const dx = Math.abs(e.x - x); if (dx > 4) continue;
-      if (e.type === 'ster' && s.mode === 'kar' && e.rit) { if (dx < 1.5 && Math.abs(e.y - (y + 1.3)) < 1.4 + 0.15 * st.magneet) { e.alive = false; const c = Math.round(st.coinMult * st.sterWaarde); res.munten += c; s.karG += c + coins(KAR_BILJET * karBuit(s.level)); s.raak++; ev('ster', { id: e.id, x: e.x, y: e.y, rit: s.raak }); } continue; }
-      if (e.type === 'ster') { if (dx < 1.7 + st.magneet && Math.abs(e.y - (y + 0.8)) < 2.1 + st.magneet) { e.alive = false; res.munten += Math.max(2, Math.round(2 * st.coinMult * st.sterWaarde)); if (s.mode === 'eenhoorn') { s.raak++; s.vx += 0.35 * kracht(); } ev('ster', { id: e.id, x: e.x, y: e.y, rit: s.mode === 'eenhoorn' ? s.raak : 0 }); } continue; }
+      if (e.type === 'ster' && s.mode === 'kar' && e.rit) { if (dx < 1.5 && Math.abs(e.y - (y + 1.3)) < 1.4 + 0.15 * st.magneet) { e.alive = false; const c = Math.round(W() * st.coinMult * st.sterWaarde); res.munten += c; s.karG += c + coins(KAR_BILJET * karBuit(s.level)); s.raak++; ev('ster', { id: e.id, x: e.x, y: e.y, rit: s.raak }); } continue; }
+      if (e.type === 'ster') { if (dx < 1.7 + st.magneet && Math.abs(e.y - (y + 0.8)) < 2.1 + st.magneet) { e.alive = false; res.munten += Math.max(2, Math.round(2 * W() * st.coinMult * st.sterWaarde)); if (s.mode === 'eenhoorn') { s.raak++; s.vx += 0.35 * kracht(); } ev('ster', { id: e.id, x: e.x, y: e.y, rit: s.mode === 'eenhoorn' ? s.raak : 0 }); } continue; }
       if (s.mode === 'boor' || dx > e.hw + PAD + (e.eigen ? HULP_PAD + (s.dive ? HULP_DASH : 0) : 0)) continue;
       if (e.type === 'wolk') {       // alleen van boven: kaatst je verder omhoog zonder vaart te kosten
         if (s.mode === 'vlieg' && down && s.py >= e.y + 0.3 && y <= e.y + e.h) { const dash = !!s.dive; s.dive = 0; s.spin = false; if (e.n++) { e.alive = false; } s.vx += dash ? 2.2 : 0.8; contact((dash ? 48 : 38) + st.wolk, e.y + 0.9, 0.07); s.lastHit = 'wolk'; ev('wolk', { id: e.id, x: e.x, y: e.y, dash }); return; } continue;
@@ -564,4 +568,4 @@ export function createSim(cfg) {
   return { s, ents, events, gates, portier, res, stats: st, step, tap, launch, voortgang, landX, kans, karVol, loop, zwaai, slakHoek, DRAAD, addTest: (type, kind, x, y) => add(type, kind, x, y, type === 'veer' ? VEREN[+kind[4]] : (type === 'blub' ? BLUBS : HELPER_DEF)[kind], 0) };
 }
 /** geld voor de afgelegde afstand (los van Blubs) */
-export function distanceCoins(res, st) { return Math.round(res.afstand / 22 * Math.sqrt(st.coinMult) * st.reis); }
+export function distanceCoins(res, st) { let som = 0, van = 0; WAARDE.forEach((w, i) => { const tot = i < GATES.length ? GATES[i].x + GATES[i].dik : 1e9; som += Math.max(0, Math.min(res.afstand, tot) - van) * w; van = tot; }); return Math.round(som / 22 * Math.sqrt(st.coinMult) * st.reis); }

@@ -37,13 +37,16 @@ const OUD_HP = [54, 240, 520];
 const naarHex = (g) => { let n = g.length, t = ''; while (n && !g[n - 1]) n--; for (let c = 0; c < n; c++) t += (g[c] & 0xffffff).toString(16).padStart(6, '0'); return t; };
 const vanHex = (t, i) => { const g = new Uint32Array(B.kolommen(i)); if (typeof t === 'string' && /^[0-9a-f]*$/.test(t)) for (let c = 0; c < g.length && c * 6 + 6 <= t.length; c++) g[c] = parseInt(t.substr(c * 6, 6), 16); return g; };
 
+// niveau uit de oude winkel (10 kleine stapjes) → nieuwe winkel (9 grote); hooguit 4, anders kost het volgende niveau meteen een fortuin
+const oudNiveau = (l) => l < 1 ? 0 : l < 3 ? 1 : l < 5 ? 2 : l < 7 ? 3 : 4;
 // maakt van WAT dan ook (kapotte opslag, oude versie, null) een geldige stand
 export function clean(raw) {
   const r = obj(raw), now = Date.now(), s = {};
-  s.v = 4;       // v2: alle bedragen twee keer zo groot, dus ook wat je al gespaard had · v3: Reuzenzwammen met een blijvende gang · v4: alle zwammen weer helemaal dicht (nieuwe regels)
-  s.munten = int(r.munten, 0, 9e9) * (r.v === 1 ? 2 : 1);
-  s.upgrades = {}; for (const u of B.UPGRADES) s.upgrades[u.id] = int(obj(r.upgrades)[u.id], 0, u.max);
-  s.hulp = {}; for (const h of B.HELPERS) s.hulp[h.id] = int(obj(r.hulp)[h.id], h.start, B.HELPER_MAX);
+  s.v = 5;       // v2: alle bedragen twee keer zo groot, dus ook wat je al gespaard had · v3: Reuzenzwammen met een blijvende gang · v4: alle zwammen weer helemaal dicht (nieuwe regels) · v5: prijzen op grote schaal, zie oudNiveau
+  const oud = !(r.v >= 5), groot = obj(r.zwam && r.zwam[2]).open ? 400 : obj(r.zwam && r.zwam[1]).open ? 60 : obj(r.zwam && r.zwam[0]).open ? 12 : 3;
+  s.munten = int(r.munten, 0, 9e14) * (r.v === 1 ? 2 : 1); if (oud) s.munten = Math.round(s.munten * groot);
+  s.upgrades = {}; for (const u of B.UPGRADES) { const l = int(obj(r.upgrades)[u.id], 0, 10); s.upgrades[u.id] = Math.min(u.max, oud ? oudNiveau(l) : l); }
+  s.hulp = {}; for (const h of B.HELPERS) s.hulp[h.id] = int(obj(r.hulp)[h.id], h.start, oud ? 3 : B.HELPER_MAX);
   s.figuren = { snuf: true, pip: obj(r.figuren).pip === true };
   s.figuur = s.figuren[r.figuur] === true ? r.figuur : 'snuf';
   s.eieren = int(r.eieren, 0, 99, 0);
@@ -51,7 +54,7 @@ export function clean(raw) {
   s.kaarten = {}; s.gekozen = {};
   for (const k of KAARTEN) { s.kaarten[k] = int(obj(r.kaarten)[k], 0, 99); s.gekozen[k] = s.kaarten[k] > 0 && obj(r.gekozen)[k] === true; }
   s.kortingen = int(r.kortingen, 0, 9);
-  s.record = int(r.record, 0, 1e7); s.rondes = int(r.rondes, 0, 1e7);
+  s.record = int(r.record, 0, 1e7); s.beste = int(r.beste, 0, 9e14); s.rondes = int(r.rondes, 0, 1e7);
   s.totaal = {}; for (const t of TELLERS) s.totaal[t] = int(obj(r.totaal)[t], 0, 9e9);
   const p = Array.isArray(r.poorten) ? r.poorten : [], z = Array.isArray(r.zwam) ? r.zwam : null;
   s.zwam = B.GATES.map((g, i) => {
@@ -87,7 +90,7 @@ function vulMissies(s) {
 function trap(d, t) {
   const n = d.doelen.length - 1, over = Math.max(0, t - n), i = Math.min(t, n);
   const k = d.eenRonde ? Math.pow(1.15, over) : Math.pow(1.6, over), rond = (v) => v > 100 ? Math.round(v / 50) * 50 : Math.round(v);
-  return { doel: over ? rond(d.doelen[i] * k) : d.doelen[i], prijs: over ? rond(d.prijs[i] * Math.pow(1.5, over)) : d.prijs[i] };
+  return { doel: over ? rond(d.doelen[i] * k) : d.doelen[i], prijs: over ? rond(d.prijs[i] * Math.pow(6, over)) : d.prijs[i] };
 }
 
 let geheugen = null;       // valt terug op geheugen als opslag niet mag (privévenster)
@@ -111,7 +114,7 @@ export const meta = {
   isHelper: (id) => B.HELPER_IDS.includes(id),
   level(id) { return meta.isHelper(id) ? meta.state.hulp[id] : (meta.state.upgrades[id] ?? 0); },
   fullPrice(id) { return meta.isHelper(id) ? B.helperPrice(id, meta.level(id)) : B.price(id, meta.level(id)); },
-  price(id) { const p = meta.fullPrice(id); return p === null ? null : meta.state.kortingen > 0 ? Math.max(5, Math.round(p * 0.7 / 5) * 5) : p; },
+  price(id) { const p = meta.fullPrice(id); return p === null ? null : meta.state.kortingen > 0 ? Math.max(5, Math.round(p * 0.7 / 10) * 10) : p; },
   // sommige hulpjes komen pas in de winkel na een doorbraak
   // geeft '' als het open is, anders wat je nog moet doen ('Poort 1' of '1600 m')
   dicht(id) { const h = B.HELPERS.find((x) => x.id === id) || B.UPGRADES.find((x) => x.id === id); if (!h || meta.level(id) > 0) return ''; if (h.na) return meta.state.zwam[h.na - 1].open ? '' : 'Gate ' + h.na; return h.op > meta.state.record ? h.op + ' m' : ''; },
@@ -156,7 +159,7 @@ export const meta = {
   openEgg(rnd = Math.random) {
     const s = meta.state;
     if (s.eieren > 0) s.eieren--; else if (meta.eggWait() === 0) s.gratisEiOp = Date.now() + EI_MS; else return null;
-    const basis = 40 + Math.min(900, s.record * 0.12), stof = () => Math.round(basis * (0.8 + rnd() * 0.8) / 5) * 10;
+    const basis = Math.max(400, s.beste * 0.2), stof = () => { const v = basis * (0.8 + rnd() * 0.8), m = Math.pow(10, Math.max(1, Math.floor(Math.log10(v)) - 1)); return Math.round(v / m) * m; };      // een ei is een flink deel van je beste vlucht waard
     const uit = [{ soort: 'sterrenstof', naam: 'Cash', aantal: stof(), tekst: 'For the shop.' }];
     const bak = [...KAARTEN, 'korting', 'sterrenstof'];
     while (uit.length < 3) {
@@ -171,11 +174,11 @@ export const meta = {
 
   // ---------- einde ronde ----------
   endRun(result) {
-    const s = meta.state, r = { ...obj(result) }, n = (k) => int(r[k], 0, 1e9), afstand = n('afstand');
+    const s = meta.state, r = { ...obj(result) }, n = (k) => int(r[k], 0, 9e14), afstand = n('afstand');
     const oudRecord = s.record, eerste = s.rondes === 0;
     s.rondes++;
     // na je tweede vlucht kun je altijd je eerste figuur kopen
-    const start = s.rondes === 2 && !s.hulp.raketslak ? Math.max(0, B.helperPrice('raketslak', 0) - s.munten - n('munten')) : 0; r.munten = n('munten') + start; s.munten += n('munten'); s.eieren = Math.min(99, s.eieren + (n('eieren') || (r.ei ? 1 : 0)));
+    const start = s.rondes === 2 && !s.hulp.raketslak ? Math.max(0, B.helperPrice('raketslak', 0) - s.munten - n('munten')) : 0; r.munten = n('munten') + start; s.munten += n('munten'); s.beste = Math.max(s.beste, n('munten')); s.eieren = Math.min(99, s.eieren + (n('eieren') || (r.ei ? 1 : 0)));
     const extra = B.bonus({ blubs: n('blubs'), combo: n('combo'), voltreffer: n('voltreffer'), munten: n('munten') }, s.zwam.filter((q) => q.open).length, B.derive(s.upgrades, s.hulp).bonusDeel), bonusMunten = Object.values(extra).reduce((a, b) => a + b.geld, 0); s.munten += bonusMunten;
     for (const t of TELLERS) s.totaal[t] += n(t);
     if (Array.isArray(r.zwammen)) r.zwammen.forEach((q, i) => q && meta.zetGang(i, q.gang, q.open)); delete r.zwammen;

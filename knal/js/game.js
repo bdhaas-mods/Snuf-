@@ -63,21 +63,22 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
     const z = heroRot, hx = hero2.x - Math.sin(z) * HAND, hy = hero2.y + Math.cos(z) * HAND, dx = spil.x - hx, dy = spil.y - hy; for (const m of touw) { m.position.x = hx; m.position.y = hy; m.scale.y = Math.hypot(dx, dy); m.rotation.z = -Math.atan2(dx, dy); }
   }
   // ---------- buit: biljetten springen uit wat je kapot maakt en vliegen naar je teller ----------
-  const BUIT = 48, coinMesh = new THREE.InstancedMesh(geldGeo(false), geldMat('0.11'), BUIT); coinMesh.frustumCulled = false; coinMesh.count = 0; coinMesh.renderOrder = 9; coinMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(coinMesh);
+  const BUIT = 64, coinMesh = new THREE.InstancedMesh(geldGeo(false), geldMat('0.11'), BUIT); coinMesh.frustumCulled = false; coinMesh.count = 0; coinMesh.renderOrder = 9; coinMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(coinMesh);
   const buit = Array.from({ length: BUIT }, () => ({ aan: false })); let buitK = 0, doel = { x: 0.83, y: 0.05 }; const som = { n: 0, x: 0, y: 0, t: -9 };
   function geef(x, y, coins, muur, stil) {      // stil: wel biljetten, geen bedrag in beeld
           // hooguit 6 biljetten per rakker, het getal vertelt de rest
-    const n = muur ? 1 + (coins > 4) : Math.min(6, Math.max(2, Math.round(coins * 0.8))), vx = G.sim.s.vx;
-    for (let i = 0; i < n; i++) { const b = buit[buitK++ % BUIT]; b.aan = true; b.t = -i * 0.018; b.x = x; b.y = Math.max(0.5, y); b.vx = (muur ? -9 - Math.random() * 6 : vx * 0.92 + (i - (n - 1) / 2) * 5.2); b.vy = 17 + Math.random() * 8; b.ph = Math.random() * 6; b.kant = 0.34 + Math.random() * 0.16; }
+    const n = muur ? 1 + (coins > 4) : Math.min(6, 3 + (coins > 40) + (coins > 400) + (coins > 4000)), vx = G.sim.s.vx;
+    for (let i = 0; i < n; i++) { const b = buit[buitK++ % BUIT]; b.aan = true; b.t = -i * 0.018; b.x = x; b.y = Math.max(0.5, y); b.vx = (muur ? -4 : (i - (n - 1) / 2) * 4.2) + (Math.random() - 0.5) * 5; b.vy = 15 + Math.random() * 11; b.ph = Math.random() * 6; b.kant = 0.42 + Math.random() * 0.2; b.x -= hero2.x; }
     if (stil) return; if (t - som.t > 0.45) { som.nieuw = true; som.n = 0; som.x = x; som.y = y; } som.n += coins; som.t = t; som.open = true;
   }
   function syncBuit(dt) {
     let n = 0; const c = G.cam, w = c.h * camera.aspect;
     for (const b of buit) {
       if (!b.aan) continue; b.t += dt; if (b.t < 0) continue;
-      if (b.t < b.kant) { b.vy -= 52 * dt; b.x += b.vx * dt; b.y += b.vy * dt; if (b.y < 0.45) { b.y = 0.45; b.vy *= -0.5; } b.sx = (b.x - c.x) / w; b.sy = (b.y - c.y) / c.h; }
-      else { const q = (b.t - b.kant) / 0.34; if (q >= 1) { b.aan = false; if (t - muntT > 0.045) { muntT = t; play('munt'); ui.muntHop(); } continue; } const k = q * q; _p.set(0, 0, 0); b.x = c.x + w * lerp(b.sx, doel.x - 0.5, k); b.y = c.y + c.h * (lerp(b.sy, 0.5 - doel.y, k) + Math.sin(q * Math.PI) * 0.05); }
-      _q.setFromEuler(_e.set(0.7 * Math.sin(t * 9 + b.ph), 0.8 * Math.sin(t * 7 + b.ph * 2), 0.5 * Math.sin(t * 8 + b.ph * 3))); _p.set(b.x, b.y, 3); _s.setScalar(b.t < b.kant ? Math.min(1.2, 0.5 + b.t * 9) : lerp(1.2, 0.6, (b.t - b.kant) / 0.34)); _m.compose(_p, _q, _s); coinMesh.setMatrixAt(n++, _m);
+      // het geld reist met Snuf mee (b.x is ten opzichte van hem), waaiert boven hem uit en schiet dan naar hem toe
+      if (b.t < b.kant) { b.vy -= 38 * dt; b.vx *= 1 - 2.2 * dt; b.x += b.vx * dt; b.y += b.vy * dt; if (b.y < 0.45) { b.y = 0.45; b.vy *= -0.5; } b.sx = b.x; b.sy = b.y - hero2.y; }
+      else { const q = (b.t - b.kant) / 0.26; if (q >= 1) { b.aan = false; if (t - muntT > 0.045) { muntT = t; play('munt'); ui.muntHop(); } continue; } const k = q * q; _p.set(0, 0, 0); b.x = lerp(b.sx, 0, k); b.y = hero2.y + lerp(b.sy, 1.2, k); }
+      _q.setFromEuler(_e.set(0.7 * Math.sin(t * 9 + b.ph), 0.8 * Math.sin(t * 7 + b.ph * 2), 0.5 * Math.sin(t * 8 + b.ph * 3))); _p.set(b.x + hero2.x, b.y, 3); _s.setScalar(b.t < b.kant ? Math.min(1.25, 0.5 + b.t * 9) : lerp(1.25, 0.45, (b.t - b.kant) / 0.26)); _m.compose(_p, _q, _s); coinMesh.setMatrixAt(n++, _m);
     }
     coinMesh.count = n; if (n) coinMesh.instanceMatrix.needsUpdate = true;
     if (som.open) { som.open = false; const nieuw = som.nieuw; som.nieuw = false; ui.plus(clamp((som.x - c.x) / w + 0.5, 0.15, 0.88), clamp(0.5 - (som.y + 2.6 - c.y) / c.h, 0.12, 0.8), som.n, nieuw); }
@@ -166,7 +167,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
     G.sim.launch(P, ang, crit, { reserve: k.reservevuur, raket: k.neusraket, voltreffer: k.voltreffer });
     G.phase = 'vlucht'; paddo.release(); dots.visible = false; act('vlieg', { launch: true }); acc = 0;
     ui.kracht(null); if (onLaunch) onLaunch(); drain();
-    if (vak === 'goud') { play('voltreffer'); pop('Perfect launch!', 'super'); burst('ring', flyFrom.x, flyFrom.y + 1, { power: 1.6 }); burst('munten', flyFrom.x, flyFrom.y + 1, { n: 10, power: 1.2 }); fx.screen('flits', 'goud'); tril([20, 20, 60]); } else if (vak === 'rood') pop('Weak launch…', 'rood');
+    if (vak === 'goud') { play('voltreffer'); pop('Perfect launch!', 'super'); burst('ring', flyFrom.x, flyFrom.y + 1, { power: 1.6 }); burst('munten', flyFrom.x, flyFrom.y + 1, { n: 10, power: 1.2 }); tril([20, 20, 60]); } else if (vak === 'rood') pop('Weak launch…', 'rood');
   }
 
   // ---------- gebeurtenissen uit de simulatie ----------
@@ -185,7 +186,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
         act('stuiter'); hitT = e.blok ? 0.05 : 0.1; ui.schade(clamp((e.x - G.cam.x) / (G.cam.h * camera.aspect) + 0.5, 0.1, 0.9), clamp(0.5 - (4.6 - G.cam.y) / G.cam.h, 0.12, 0.8), e.dmg, e.blok, e.crit); tril(e.blok ? 15 : 45); ui.portierHp(e.frac, PORTIERS[e.n % 3].naam);
         if (e.blok) { schild.action = ''; schild.setAction('tik'); play('tok'); burst('vonken', e.x - 1.6, 1.7, { n: 9 }); bump(0.4); pop('Blocked!', 'rood'); break; }
         portier.setAction(e.ko ? 'ko' : 'geraakt'); burst('ring', e.x - 0.6, 1.8, { power: 1.1 });
-        if (e.crit) { play('voltreffer'); pop('Direct hit!', 'super'); burst('voltreffer', e.x, 2, { power: 1.2 }); fx.screen('flits', 'goud'); bump(0.9); }
+        if (e.crit) { play('voltreffer'); pop('Direct hit!', 'super'); burst('voltreffer', e.x, 2, { power: 1.2 }); bump(0.9); }
         else { play('plet', { combo: 1 }); bump(0.45); }
         if (e.ko) {     // het ENIGE moment waarop de wereld stilvalt: effen vlak, groot woord, portier vliegt weg
           hitT = KO_T; koT = 0; play('ko'); tril([30, 30, 120]); ui.ko(PORTIERS[e.n % 3].naam, e.coins, { vlak: false, ms: KO_T * 1000 }); fx.ko(e.x, 2.2);
@@ -216,7 +217,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
       case 'eenhoornweg': endRide(true); act('stuiter'); fx.trail('regenboog', false); beloon(e); break;
       case 'karsprong': act('klaar'); act('juich'); play('sprong'); burst('stof', s.x - 0.8, 0.1, { power: 0.7, n: 5 }); if (e.n > 1) burst('wolkje', s.x - 0.6, s.y - 0.2, { power: 0.6 }); tril(12); break;
       case 'karland': act('slak'); play('tok', { vol: 0.5 }); burst('stof', s.x, 0.1, { power: 0.9 }); burst('vonken', s.x - 0.6, 0.2, { n: 5, power: 0.6 }); bump(0.22); dreun = -0.10; if (G.ride) G.ride.setAction('tik'); break;
-      case 'karkiep': { blijf('kiep'); act('stuiter'); play('knal', { vol: 0.8 }); play('gulle'); burst('munten', s.x + 0.6, s.y + 0.6, { n: Math.round(8 + 24 * e.q), power: 1.1 + 0.5 * e.q }); burst('wolkje', s.x, 0.6, { power: 0.8 + e.q }); if (e.vol) { play('vuurwerk'); fx.screen('flits', 'goud'); burst('ring', s.x, s.y + 1, { power: 1.6 }); } bump(0.4 + 0.5 * e.q); tril(e.vol ? [25, 20, 60] : 30); pop((e.vol ? 'Cart full! +' : 'Cart empty! +') + e.coins, 'super'); break; }
+      case 'karkiep': { blijf('kiep'); act('stuiter'); play('knal', { vol: 0.8 }); play('gulle'); burst('munten', s.x + 0.6, s.y + 0.6, { n: Math.round(8 + 24 * e.q), power: 1.1 + 0.5 * e.q }); burst('wolkje', s.x, 0.6, { power: 0.8 + e.q }); if (e.vol) { play('vuurwerk'); burst('ring', s.x, s.y + 1, { power: 1.6 }); } bump(0.4 + 0.5 * e.q); tril(e.vol ? [25, 20, 60] : 30); pop((e.vol ? 'Cart full! +' : 'Cart empty! +') + ui.geld(e.coins), 'super'); break; }
       case 'spinlos': blijf('los'); act('stuiter'); beloon(e); break;
       case 'vuur': { blijf('vuur'); act('vlieg', { launch: true }); play('knal'); burst('knal', s.x + Math.cos(e.a) * 1.4, s.y + Math.sin(e.a) * 1.4, { power: 0.6 + 0.4 * e.q }); bump(0.6); beloon(e); break; }
       case 'grond': {
@@ -248,14 +249,14 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
         if (v) { view.delete(e.id); release(v); } G.eind = 0;
         { const g = 'k_' + e.kind; if (KENNIS[e.kind] && !meta.state.gezien[g] && !G.stil) { meta.state.gezien[g] = true; G.kaart = true; ui.kennis({ id: e.kind, stappen: KENNIS[e.kind] }, () => { G.kaart = false; }); } }
         play('hulp'); fx.trail('duik', false); tril(18); if (kevertip && e.kind === 'feestkever') { kevertip = false; ui.toast('New: Party Beetle unlocked!', 'feestkever'); }
-        if (e.kind === 'boembes') { bump(1.2); dreun = -0.4; play('boem'); burst('knal', e.x, 1, { power: 1.6 }); burst('vonken', e.x, 1, { n: 16, power: 1.3 }); fx.screen('flits'); act('stuiter'); }
+        if (e.kind === 'boembes') { bump(1.2); dreun = -0.4; play('boem'); burst('knal', e.x, 1, { power: 1.6 }); burst('vonken', e.x, 1, { n: 16, power: 1.3 }); act('stuiter'); }
         else if (e.kind === 'pluis') { ui.tip('Hit a dash: longer turbo!'); play('pluis'); fx.trail('regenboog', true); fx.screen('regenboog', 0.45); burst('confetti', e.x, e.y, { n: 16, power: 1.3 }); act('vlieg'); }
         else { G.ride = grab(e.kind); G.rideKind = e.kind; G.ride.setAction({ raketslak: 'span', vuurvogel: 'grijp', bubbel: 'rol', hemelpijl: 'vlieg', feestkever: 'zweef', eenhoorn: 'rijd', spin: 'zwaai', kanonkrab: 'mik', geldkar: 'rijd' }[e.kind]); act({ raketslak: 'slak', vuurvogel: 'vuurvogelhang', bubbel: 'bubbel', hemelpijl: 'vuurvogelhang', feestkever: 'juich', eenhoorn: 'slak', spin: 'vuurvogelhang', kanonkrab: 'klaar', geldkar: 'slak' }[e.kind]); play({ raketslak: 'slak', vuurvogel: 'vogel', bubbel: 'bubbel', hemelpijl: 'slak', feestkever: 'gulle', eenhoorn: 'pluis', spin: 'sprong', kanonkrab: 'plak', geldkar: 'gulle' }[e.kind]); if (e.kind === 'raketslak') fx.trail('rook', true); if (e.kind === 'vuurvogel') { fx.trail('vuur', true); hint('vogel', 'Tap: flap!'); } if (e.kind === 'eenhoorn') fx.trail('regenboog', true); if (UITLEG[e.kind]) hint(e.kind, UITLEG[e.kind]); }
         break; }
       case 'wolk': { act('stuiter'); play('sprong'); if (v) v.a.setAction('zweef'), v.a.setAction('boing'); burst('wolkje', e.x, e.y + 0.8, { power: e.dash ? 1.4 : 1 }); if (e.dash) { fx.trail('duik', false); bump(0.3); play('stuiter', { combo: 12 }); } break; }
       case 'pijllos': { endRide(true); act('stuiter'); play('vuurwerk'); play('boem'); burst('vuurwerk', s.x + 1, s.y + 2, { n: 2 }); bump(0.5); hint('hoog', 'Aim for the clouds!'); break; }
       case 'mep': { G.ride && hitKever(); play('plet', { combo: 4 + e.n }); act('inslag'); burst('munten', s.x + 1.6, s.y + 1.4, { n: 2 }); if (e.n % 3 === 0) burst('confetti', s.x + 1.6, s.y + 1.2, { n: 5 }); bump(0.18); break; }
-      case 'feestknal': { ui.tik(null); endRide(); act('juich'); play('boem'); play('vuurwerk'); burst('confetti', e.x + 1.5, e.y + 1.5, { n: e.vol ? 34 : 18, power: 1.4 }); burst('munten', e.x + 1.5, e.y + 1.5, { n: e.vol ? 16 : 8, power: 1.3 }); bump(0.9); pop((e.vol ? 'Cleaned out! +' : 'Party! +') + e.coins, 'super'); setTimeout(() => { if (G.phase === 'vlucht' && G.sim === simNu && G.sim.s.mode === 'vlieg') act('vlieg'); }, 260); break; }
+      case 'feestknal': { ui.tik(null); endRide(); act('juich'); play('boem'); play('vuurwerk'); burst('confetti', e.x + 1.5, e.y + 1.5, { n: e.vol ? 34 : 18, power: 1.4 }); burst('munten', e.x + 1.5, e.y + 1.5, { n: e.vol ? 16 : 8, power: 1.3 }); bump(0.9); pop((e.vol ? 'Cleaned out! +' : 'Party! +') + ui.geld(e.coins), 'super'); setTimeout(() => { if (G.phase === 'vlucht' && G.sim === simNu && G.sim.s.mode === 'vlieg') act('vlieg'); }, 260); break; }
       case 'slaksprong': if (G.ride) G.ride.setAction('los'); endRide(true); fx.trail('rook', false); act('stuiter'); play('knal'); burst('knal', s.x - 1, s.y, { power: 0.55 + 0.6 * e.q }); bump(0.3 + 0.5 * e.q); beloon(e); break;
       case 'vogelweg': ui.tik(null); endRide(true); fx.trail('vuur', false); act('vlieg'); play('vogel'); break;
       case 'bubbelpop': blijf('plop'); act('stuiter'); beloon(e); play('bubbel'); burst('plop', s.x, 2.2, { power: 1 + 1.4 * e.q }); bump(0.4); break;
@@ -271,14 +272,15 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
       case 'huid': hitT = 0.06; bump(1); dreun = -0.3; tril([30, 20, 40]); world.setHuid(e.i, e.y); play('poort', { p: 0.9 }); play('spat', { groot: true }); burst('klets', e.x, e.y, { color: HUID, power: 1.7 }); burst('klets', e.x + 1, e.y + 0.4, { color: VLEES, power: 1.3 }); burst('ring', e.x, e.y, { power: 1.8 }); break;
       case 'rolstuit': burst('klets', s.x, s.y + 0.1, { color: VLEES, n: 6, power: 0.7 }); play('spat', { vol: 0.5 }); dreun = -0.08; break;
       case 'hap': world.eet(e.i, e.kolom, e.bits); hapN += e.vers; hapGeld += e.schat ? 0 : e.coins; if (e.schat) { play('gulle'); burst('munten', s.x + 1.5, s.y + 1.2, { n: 9 }); geef(s.x + 1.5, s.y + 1.4, e.coins); } break;
+      case 'geldzak': play('gulle'); play('voltreffer'); burst('munten', e.x + 1, e.y + 1, { n: 20, power: 1.5 }); geef(e.x + 1, e.y + 1.4, e.coins, false, true); bump(0.6); tril([20, 20, 40]); pop('Big stash! +' + ui.geld(e.coins), 'super'); break;
       case 'vast': meta.zetGang(e.i, G.sim.gates[e.i].gang); meta.save(); hitT = 0.05; bump(0.8); tril(50); world.shakeGate(e.i, 0.7); play(e.huid ? 'tok' : 'plak'); burst('klets', s.x + 1, s.y + 0.8, { color: e.huid ? HUID : VLEES, power: 0.9 }); if (e.huid) { act('inslag'); pop('Too slow!', 'rood'); } ui.tik(null); break;
       case 'doorbraak': {
         const g = G.sim.gates[e.i]; ui.tik(null); ui.wand(null); meta.zetGang(e.i, g.gang); world.setHuid(e.i, s.y + 1, true); world.shakeGate(e.i, 1); hitT = e.eerste ? 0.16 : 0.08; bump(1.4); dreun = -0.4; tril(e.eerste ? [40, 40, 120] : [30, 30, 60]);
-        play('poortdoor'); play('vuurwerk'); act('stuiter'); burst('knal', e.x + 1, s.y + 1, { power: 1.6 }); burst('klets', e.x + 1, s.y + 1, { color: HUID, power: 2.2, n: 14 }); burst('klets', e.x + 3, s.y + 1.4, { color: VLEES, power: 1.8, n: 12 }); burst('munten', e.x + 7, s.y + 2, { n: e.eerste ? 18 : 9 }); if (e.eerste) burst('confetti', e.x + 4, s.y + 2, { n: 30, power: 1.4 }); fx.screen('flits', 'goud');
-        pop(e.eerste ? 'Breakthrough!' : 'Through!', 'super', 'groot'); setTimeout(() => ui.toast((e.eerste ? 'Giant Shroom beaten: +' : 'Shroom bonus: +') + e.coins, 'ster'), 700);
+        play('poortdoor'); play('vuurwerk'); act('stuiter'); burst('knal', e.x + 1, s.y + 1, { power: 1.6 }); burst('klets', e.x + 1, s.y + 1, { color: HUID, power: 2.2, n: 14 }); burst('klets', e.x + 3, s.y + 1.4, { color: VLEES, power: 1.8, n: 12 }); burst('munten', e.x + 7, s.y + 2, { n: e.eerste ? 18 : 9 }); if (e.eerste) burst('confetti', e.x + 4, s.y + 2, { n: 30, power: 1.4 }); burst('brok', e.x + 1, s.y + 1, { n: 18, power: 1.7, vx: s.vx }); burst('brok', e.x + 4, s.y + 1.5, { n: 8, power: 2.2, vx: s.vx * 1.6 }); fx.screen('flits', 'wit');
+        pop(e.eerste ? 'Breakthrough!' : 'Through!', 'super', 'groot'); setTimeout(() => ui.toast((e.eerste ? 'Giant Shroom beaten: +' : 'Shroom bonus: +') + ui.geld(e.coins), 'ster'), 700);
         if (e.i === 0 && !G.sim.stats.helpers.feestkever) { G.sim.stats.helpers.feestkever = 1; G.sim.addTest('hulp', 'feestkever', e.x + 64, 5.5); kevertip = true; }
         break; }
-      case 'bordje': play('record'); burst('vuurwerk', s.x + 9, 7, { n: 8 }); ui.toast('To be continued… but feel free to fly on! +1000 cash'); break;
+      case 'bordje': play('record'); burst('vuurwerk', s.x + 9, 7, { n: 8 }); ui.toast('To be continued… but feel free to fly on! +250,000 cash'); break;
       case 'reserve': play('doorstart'); bump(0.8); burst('knal', s.x, 1, { power: 1.2 }); act(s.mode === 'boor' ? 'bal' : 'vlieg'); pop('Backup Fire!', 'rood'); break;
       case 'einde': ui.tik(null); endRide(); for (const n of TRAILS) fx.trail(n, false); fx.screen('regenboog', false); if (e.reason !== 'wal' || s.inHuid) act('moe'); play('moe'); G.phase = 'einde'; endT = 0; break;
     }

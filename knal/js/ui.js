@@ -34,7 +34,9 @@ import * as A from './ui_art.js';
 const D = document;
 const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const ic = (n) => `<span class="ic">${A.icoon(n)}</span>`;
-const nl = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ',');
+const heel = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ',');
+// geld: voluit tot een miljoen, daarna 1.25M / 3.4B
+const nl = (n) => { n = Math.round(n); if (n < 1e6) return heel(n); const [d, l] = n < 1e9 ? [1e6, 'M'] : [1e9, 'B'], v = n / d; return (Math.floor(v * (v < 10 ? 100 : v < 100 ? 10 : 1)) / (v < 10 ? 100 : v < 100 ? 10 : 1)) + l; };
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const ICO = { neus: 'neus-upgrade', gulle: 'gulle' };
 const upIc = (id) => ic(ICO[id] || id);
@@ -153,12 +155,12 @@ function uitslag(s, d) {
   const feest = () => { if ($('.lint', s)) return; $('.held', s).insertAdjacentHTML('beforeend', '<div class="lint k">Record!</div>'); her($('.held .art', s), 'x'); sfx.play('record'); confetti(80); const m = mid($('.held', s)); barst(m.x, m.y, 30); };
   (async () => {
     await wacht(260); if (weg() || klaar) return;
-    await tel(q('.uk .a'), 0, d.afstand, D(Math.min(1300, 500 + d.afstand)), nl, (e) => route.style.setProperty('--p', routeP(d.afstand * e))); if (weg() || klaar) return;
+    await tel(q('.uk .a'), 0, d.afstand, D(Math.min(800, 350 + d.afstand)), nl, (e) => route.style.setProperty('--p', routeP(d.afstand * e))); if (weg() || klaar) return;
     if (d.isRecord) feest();
     await Promise.all([tel(q('.b'), 0, d.blubs, D(420)), tel(q('.c'), 0, d.combo, D(420)), tel(q('.v'), 0, d.voltreffer || 0, D(300))]); if (weg() || klaar) return;
-    await tel(q('.m'), 0, d.munten, D(500)); if (weg() || klaar) return;
-    { let som = d.munten; for (const n of $$('.cf.bn', s)) { const x = X[n.dataset.k]; if (!x || !x.geld) continue; n.classList.add('raak'); const m = mid(n); barst(m.x, m.y, 12); sfx.play('meter'); vliegSter(n, q('.cf.st .ic'), 4, (i) => sfx.play('ster', { p: i / 4 })); await wacht(380); if (weg() || klaar) return; await tel(q('.m'), som, som + x.geld, D(260)); if (weg() || klaar) return; som += x.geld; } }
-    opd(); if (d.opdrachtMunten) { await wacht(250); if (weg() || klaar) return; const doel = q('.cf.st .ic'); $$('.opdracht.klaar', s).forEach((k) => vliegSter(k, doel, 5, (i) => sfx.play('ster', { p: i / 5 }))); await wacht(500); if (weg() || klaar) return; await tel(q('.m'), d.munten + bonusM, d.munten + bonusM + d.opdrachtMunten, D(350)); if (weg() || klaar) return; }
+    await tel(q('.m'), 0, d.munten, D(400)); if (weg() || klaar) return;
+    { let som = d.munten; for (const n of $$('.cf.bn', s)) { const x = X[n.dataset.k]; if (!x || !x.geld) continue; n.classList.add('raak'); const m = mid(n); barst(m.x, m.y, 12); sfx.play('meter'); vliegSter(n, q('.cf.st .ic'), 4, (i) => sfx.play('ster', { p: i / 4 })); await wacht(240); if (weg() || klaar) return; await tel(q('.m'), som, som + x.geld, D(260)); if (weg() || klaar) return; som += x.geld; } }
+    opd(); if (d.opdrachtMunten) { await wacht(250); if (weg() || klaar) return; const doel = q('.cf.st .ic'); $$('.opdracht.klaar', s).forEach((k) => vliegSter(k, doel, 5, (i) => sfx.play('ster', { p: i / 5 }))); await wacht(320); if (weg() || klaar) return; await tel(q('.m'), d.munten + bonusM, d.munten + bonusM + d.opdrachtMunten, D(350)); if (weg() || klaar) return; }
     eind();
   })();
 }
@@ -390,10 +392,11 @@ const ui = {
   plus(x, y, n, nieuw = true) {
     const s = maak('hud'); if (!ui._pl) { ui._pl = Array.from({ length: 5 }, () => { const e = document.createElement('div'); e.className = 'plus k'; s.append(e); return e; }); ui._pi = 0; }
     if (!nieuw && ui._pi) ui._pi--;      // zelfde reeks: hetzelfde getal loopt op
-    const e = ui._pl[ui._pi++ % 5], g = Math.min(1.7, 0.95 + n * 0.022); e.textContent = '+' + n; if (nieuw) { e.style.left = x * 100 + '%'; e.style.top = y * 100 + '%'; }
+    const e = ui._pl[ui._pi++ % 5], g = Math.min(1.7, 0.95 + Math.log10(1 + n) * 0.14); e.textContent = '+' + nl(n); if (nieuw) { e.style.left = x * 100 + '%'; e.style.top = y * 100 + '%'; }
     if (e.animate) { for (const a of e.getAnimations()) a.cancel(); const c = `translate(-50%,-50%) scale(${g})`; e.animate([{ opacity: 0, transform: c + ' scale(.4)' }, { opacity: 1, transform: c + ' scale(1.2)', offset: 0.14 }, { opacity: 1, transform: c, offset: 0.26 }, { opacity: 1, transform: `translate(-90%,-120%) scale(${g})`, offset: 0.75 }, { opacity: 0, transform: `translate(-110%,-170%) scale(${g})` }], { duration: 720, easing: 'linear' }); }
   },
-  tik(t) { const n = $('.tikhint', maak('hud')); if (n._t === t) return; n._t = t; n.hidden = !t; if (t) $('.k', n).textContent = t === true ? 'Tik!' : t; },
+  geld: nl,
+  tik(t) { const n = $('.tikhint', maak('hud')); if (n._t === t) return; n._t = t; n.hidden = !t; if (t) $('.k', n).textContent = t === true ? 'Tap!' : t; },
   tip(t) { ui.tik(t); clearTimeout(ui._tipT); if (t) ui._tipT = setTimeout(() => ui.tik(null), 1800); },
   wand(f, naam) { const n = $('.wand', maak('hud')); if (f === null || f === undefined) { if (!n.hidden) n.hidden = true; return; } if (n.hidden) n.hidden = false; const k = Math.round(clamp(f) * 100) / 100; if (n._f !== k) { n._f = k; sx($('.balk i', n), k); } if (naam && n._n !== naam) $('.k', n).textContent = n._n = naam; },
   portier(p, stil) { const n = $('.portier', maak('start')); if (p.naam) $('.nm', n).textContent = p.naam; $('.balk', n).style.setProperty('--p', clamp(p.hp / (p.max || 1))); if (!stil) her(n, 'au'); },

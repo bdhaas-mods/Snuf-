@@ -17,6 +17,7 @@
 import * as THREE from 'three';
 import { ST, SU, V2D, F2D, HULL_FS, LAND, reg, hullMat, regHull, onStyle, setZone, setStyle, tikStijl, platteCamera, rawCol, schilGeo } from './stijl.js';
 import { TAU, PI, clamp, lerp, damp, sst, fr, hash, U, builder, blobGeo, lathe, tubeGeo, eye, detail, KO } from './artkit.js';
+import { ZAKKEN } from './balance.js';
 
 export const VIEW = { fov: 36, z: 17.8, minY: 4.3 };   // vaste zoom: ± 25 × 11,6 m
 export const LAUNCH = { paddoX: 0, portierX: 9 };
@@ -58,12 +59,14 @@ const decorMats = () => _dm || (_dm = [reg(new THREE.ShaderMaterial({ uniforms: 
 varying vec3 vC, vN, vV, vM; varying float vD; ${LICHT} ${F2D}
 void main() {
 #if STIJL > 0
-  gl_FragColor = vec4(mix(toon(vC, normalize(vN), vec3(vM.x * 0.55, vM.yz)), uHz, vD * (STIJL == 2 ? 0.55 : 0.62)), 1.0);
+  // decor stil, speellaag fel: minder verzadigd en een tikje naar de avondlucht toe
+  vec3 kk = toon(vC, normalize(vN), vec3(vM.x * 0.55, vM.yz)); kk = mix(vec3(dot(kk, vec3(0.3, 0.59, 0.11))), kk, 0.66); kk = mix(kk, vec3(0.42, 0.34, 0.66), 0.26);
+  gl_FragColor = vec4(mix(kk, uHz, vD * (STIJL == 2 ? 0.55 : 0.62)), 1.0);
 #else
   gl_FragColor = vec4(licht(vC, normalize(vN), normalize(vV), vM, vD), 1.0);
 #endif
 }` }))]);
-let _dh = null; const decorHull = () => _dh || (_dh = hullMat(decorMats()[1], HULL_FS.replace('varying vec3 vC;', 'varying vec3 vC; varying float vFl;').replace('void main() {', 'void main() { if (gl_FrontFacing == (vFl > 0.0)) discard;'), THREE.DoubleSide));
+let _dh = null; const decorHull = () => _dh || (_dh = hullMat(decorMats()[1], HULL_FS.replace('gl_FragColor = vec4(uInk, 1.0);', 'gl_FragColor = vec4(mix(uInk, vec3(0.42, 0.34, 0.66), 0.36), 1.0);').replace('varying vec3 vC;', 'varying vec3 vC; varying float vFl;').replace('void main() {', 'void main() { if (gl_FrontFacing == (vFl > 0.0)) discard;'), THREE.DoubleSide));
 const decorSchil = (m) => { const h = regHull(new THREE.InstancedMesh(schilGeo(m.geometry, 0.3), decorHull(), 1)); h.instanceMatrix = m.instanceMatrix; h.count = m.count; h.renderOrder = m.renderOrder + 0.4; m.add(h); return h; };
 
 // ---------------------------------------------------------------------------
@@ -295,7 +298,7 @@ void main(){
 #endif
 }` }));
   const sky = new THREE.Mesh(g, m); sky.renderOrder = 900; root.add(sky);
-  const mt0 = moonTex(), mt = {}; const moon = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...G, map: { value: mt0 } }, vertexShader: `varying vec2 u; uniform float uCamY; void main(){ ${CL} u = uv; float a = min(uCamY / 110.0, 1.0), R = 0.60 + 0.22 * a; vec2 c = vec2(-0.44 * asp, 0.46 - a * 0.05); gl_Position = vec4((c.x + position.x * R) / asp, c.y + position.y * R, 0.9999, 1.0); }`, fragmentShader: 'varying vec2 u; uniform sampler2D map; void main(){ gl_FragColor = texture2D(map, u); }' })); moon.renderOrder = -60; root.add(moon); onStyle((n) => { moon.material.uniforms.map.value = n ? mt[n] || (mt[n] = maan2D(n)) : mt0; });
+  const mt0 = moonTex(), mt = {}; const moon = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...G, map: { value: mt0 } }, vertexShader: `varying vec2 u; uniform float uCamY; void main(){ ${CL} u = uv; float a = min(uCamY / 110.0, 1.0), R = 0.42 + 0.22 * a; vec2 c = vec2(0.26 * asp, 0.50 - a * 0.05); gl_Position = vec4((c.x + position.x * R) / asp, c.y + position.y * R, 0.9999, 1.0); }`, fragmentShader: 'varying vec2 u; uniform sampler2D map; void main(){ vec4 q = texture2D(map, u); gl_FragColor = vec4(mix(q.rgb, vec3(0.45, 0.32, 0.72), 0.34), q.a); }' })); moon.renderOrder = -60; root.add(moon); onStyle((n) => { moon.material.uniforms.map.value = n ? mt[n] || (mt[n] = maan2D(n)) : mt0; });
   const aur = new THREE.Mesh(new THREE.PlaneGeometry(2, 1, 60, 5), reg(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { ...G, uCam }, vertexShader: `varying vec3 c; uniform float uCamY, uTime; uniform vec2 uCam; void main(){ float k = position.y + 0.5, x = position.x * 2.2 + uCam.x * 0.004, w = 0.28 * sin(x * 1.6 + uTime * 0.25) + 0.13 * sin(x * 3.7 - uTime * 0.4); float a = smoothstep(32.0, 62.0, uCamY) * (1.0 - k) * (1.0 - k) * smoothstep(0.0, 0.12, k + 0.02) * (0.6 + 0.4 * sin(x * 21.0 + uTime)); c = mix(vec3(0.15, 0.95, 0.70), vec3(0.75, 0.20, 1.0), k) * a * 0.62; gl_Position = vec4(position.x, 0.05 + w + k * 0.95, 0.9998, 1.0); }`, fragmentShader: 'varying vec3 c; void main(){\n#if STIJL > 0\n float l = max(c.g, c.b); gl_FragColor = vec4(c / max(l, 0.01) * floor(l * 7.0) / 7.0, 1.0);\n#else\n gl_FragColor = vec4(c, 1.0);\n#endif\n}' }))); aur.renderOrder = -59; root.add(aur);
   for (const o of root.children) o.frustumCulled = false; return { root, sky, moon, aur, uCam };
 }
@@ -596,7 +599,7 @@ function makeZwam(W, root) {
   const stempel = (g, cx, cy, R) => { const r = R + 3.1, i0 = Math.max(0, Math.ceil((cx - r - TX0) / TP - 0.5)), i1 = Math.min(g.tw - 1, Math.floor((cx + r - TX0) / TP - 0.5)), j0 = Math.max(0, Math.ceil((cy - r - TY0) / TP - 0.5)), j1 = Math.min(TH - 1, Math.floor((cy + r - TY0) / TP - 0.5)); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = TX0 + (i + 0.5) * TP - cx, y = TY0 + (j + 0.5) * TP - cy, d = 128 + (Math.sqrt(x * x + y * y) - R) * TK, k = j * g.tw + i; if (d < g.sdf[k]) g.sdf[k] = d < 0 ? 0 : d; } };
   const hap = (g, k, bits) => { for (let r = 0; r < RIJEN; r++) if (bits >>> r & 1) for (let h = 0; h < 2; h++) { const q = hash(k * 2.7 + r * 13.1 + h * 5.3); stempel(g, k * KOL + 0.5 + h, (r + 0.5) * RIJ, 0.78 + 0.42 * q); } g.tex.needsUpdate = true; g.vuil = true; };
   const diep = (g, x, y) => { const i = clamp(Math.round((x - TX0) / TP - 0.5), 0, g.tw - 1), j = clamp(Math.round((y - TY0) / TP - 0.5), 0, TH - 1); return (g.sdf[j * g.tw + i] - 128) / TK; };
-  const vul = (g, i) => { g.schat = []; const n = Math.round(g.dik * 23 / 15); for (let k = 0; k < n; k++) { const a = hash(k * 1.31 + i * 7.7), b = hash(k * 2.17 + i * 3.1 + 50), c = hash(k * 0.73 + 9 + i), x = 4.5 + (k + 0.8 * a) / n * (g.dik - 9), y = 1.1 + b * 21.3, soort = c < 0.42 ? 0 : c < 0.72 ? 1 : 2; if (g.schat.some((q) => Math.abs(q.x - x) < 1.6 && Math.abs(q.y - y) < 1.6)) continue; g.schat.push({ x, y, soort, s: 0.75 + 0.55 * hash(k + 3), r: (hash(k + 8) - 0.5) * 1.3, t: k & 1 }); } };
+  const vul = (g, i) => { g.schat = (ZAKKEN[i] || []).map(([c, r]) => ({ x: c * 2 + 1, y: r + 0.5, soort: 0, s: 2.3, r: 0.12, t: 0 })); const n = Math.round(g.dik * 23 / 15); for (let k = 0; k < n; k++) { const a = hash(k * 1.31 + i * 7.7), b = hash(k * 2.17 + i * 3.1 + 50), c = hash(k * 0.73 + 9 + i), x = 4.5 + (k + 0.8 * a) / n * (g.dik - 9), y = 1.1 + b * 21.3, soort = c < 0.42 ? 0 : c < 0.72 ? 1 : 2; if (g.schat.some((q) => Math.abs(q.x - x) < 0.9 + 0.7 * q.s && Math.abs(q.y - y) < 0.9 + 0.7 * q.s)) continue; g.schat.push({ x, y, soort, s: 0.75 + 0.55 * hash(k + 3), r: (hash(k + 8) - 0.5) * 1.3, t: k & 1 }); } };
   W.gates.forEach((g, i) => { leeg(g); vul(g, i); }); let nu = -1, vk = 0, asp = 2.2;
   const kies = (b) => { nu = b; const g = W.gates[b], K = ZK[b]; vk = -1e9; ZU.uX.value = g.x; ZU.uDik.value = g.dik; ZU.uTW.value = g.tw; ZU.uSdf.value = g.tex; K.vlees.forEach((c, i) => vlees.u.uV.value[i].copy(c)); K.gang.forEach((c, i) => vlees.u.uGk.value[i].copy(c)); K.vloer.forEach((c, i) => vlees.u.uVl.value[i].copy(c)); K.hoed.forEach((c, i) => hoed.u.uH.value[i].copy(c)); hoed.u.uHh.value = 30 + g.dik * 0.14; K.huid.forEach((c, i) => huid.u.uPal.value[i] = c); flap.u.uPal.value = huid.u.uPal.value; };
   const back = (t) => { const q = clamp(t / 0.34, 0, 1) - 1; return 1 + 2.6 * q * q * q + 1.6 * q * q; };
@@ -612,7 +615,7 @@ function makeZwam(W, root) {
         const dx = hero.x - (huid.mesh.position.x + s * 8.6), dy = hero.y - 7.2, D = Math.hypot(dx, dy) + 3; u.uLook.value.set(clamp(dx / D, -0.9, 0.9), clamp(dy / D, -0.5, 0.5) * 0.6); u.uLid.value = damp(u.uLid.value, g.shake > 0.25 ? 0.1 : (fr(t / 4.3) > 0.965 ? 0.1 : 0.85), 26, dt); }
       if (h) { flap.u.uO.value.set((kant ? g.x + g.dik - 0.9 : g.x + 0.9), h.y, back(h.t), h.t); flap.u.uMir.value = kant ? -1 : 1; }
       // vondsten: alleen wat in beeld is
-      const k = Math.floor(camX / 5); const dicht = !h && !bin && huid.mesh.visible && na < HB - 15; for (const m of vond) m.visible = vis && m.count > 0 && !dicht; if (vis && (k !== vk || g.vuil)) { vk = k; g.vuil = false; const n = [0, 0, 0]; for (const q of g.schat) { const x = g.x + q.x; if (Math.abs(x - camX) > 23 || n[q.soort] >= 40 || diep(g, q.x, q.y) < 0.62 * q.s + 0.15) continue; const m = vond[q.soort], j = n[q.soort]++, c = VTINT[b][q.soort][q.t]; m.setMatrixAt(j, _m.compose(_p.set(x, q.y - 0.24 * 2.25, -2.25), _q.setFromEuler(_e.set(0, 0, q.r)), _s.set(q.s, q.s, q.s))); const T = m.geometry.attributes.iT; T.setXYZW(j, c.r, c.g, c.b, 0); T.needsUpdate = true; }
+      const k = Math.floor(camX / 5); const dicht = !h && !bin && huid.mesh.visible && na < HB - 15; for (const m of vond) m.visible = vis && m.count > 0 && !dicht; if (vis && (k !== vk || g.vuil)) { vk = k; g.vuil = false; const n = [0, 0, 0]; for (const q of g.schat) { const x = g.x + q.x; if (Math.abs(x - camX) > 23 || n[q.soort] >= 40 || diep(g, q.x, q.y) < (q.s > 2 ? 0.8 : 0.62 * q.s + 0.15)) continue; const m = vond[q.soort], j = n[q.soort]++, c = VTINT[b][q.soort][q.t]; m.setMatrixAt(j, _m.compose(_p.set(x, q.y - 0.24 * 2.25, -2.25), _q.setFromEuler(_e.set(0, 0, q.r)), _s.set(q.s, q.s, q.s))); const T = m.geometry.attributes.iT; T.setXYZW(j, c.r, c.g, c.b, 0); T.needsUpdate = true; }
         vond.forEach((m, i) => { m.count = n[i]; m.hull.count = n[i]; m.instanceMatrix.needsUpdate = true; m.visible = n[i] > 0 && !dicht; }); }
       // klein aan de horizon, groeit bij het naderen
       W.gates.forEach((q, i) => { const d = q.x - camX, v = verte[i], on = d > 40 && d < 420 && camY < 40; v.visible = on; if (!on) return; const n = Math.pow(clamp((100 - d) / 60, 0, 1), 2), gr = 1.15 + 0.9 * clamp(1 - d / 420, 0, 1) + 0.7 * n, sL = 17.8 / (17.8 + VZ), sx = 7.4 + 13 * sst(200, 420, d) + n * (7 + gr * 6 * sL); _m.makeScale(gr, gr, gr); _m.setPosition(camX + sx / sL, -0.6 - 2 * n, -VZ); v.setMatrixAt(0, _m); v.instanceMatrix.needsUpdate = true; });
