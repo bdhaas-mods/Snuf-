@@ -47,6 +47,7 @@ export function clean(raw) {
   s.munten = int(r.munten, 0, 9e14) * (r.v === 1 ? 2 : 1); if (oud) s.munten = Math.round(s.munten * groot);
   s.upgrades = {}; for (const u of B.UPGRADES) { const l = int(obj(r.upgrades)[u.id], 0, 10); s.upgrades[u.id] = Math.min(u.max, oud ? oudNiveau(l) : l); }
   s.hulp = {}; for (const h of B.HELPERS) s.hulp[h.id] = int(obj(r.hulp)[h.id], h.start, oud ? 3 : B.HELPER_MAX);
+  if (obj(r.hulp).eenhoorn > 0) s.hulp.vuurvogel = Math.max(s.hulp.vuurvogel, int(r.hulp.eenhoorn, 0, B.HELPER_MAX));      // de vuurvogel heeft de plek van de eenhoorn
   s.figuren = { snuf: true, pip: obj(r.figuren).pip === true };
   s.figuur = s.figuren[r.figuur] === true ? r.figuur : 'snuf';
   s.eieren = int(r.eieren, 0, 99, 0);

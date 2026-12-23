@@ -647,7 +647,7 @@ export function createEi() {
 let _keep = null;
 export async function prewarm({ renderer, scene, camera, world, fx, pause = true }) {
   if (_keep) return; _keep = new THREE.Group(); _keep.name = 'voorverwarmd'; scene.add(_keep); const wait = () => pause ? new Promise((r) => setTimeout(r, 0)) : null, x = camera.position.x, y = camera.position.y;
-  await loadActors(); const L = [() => createKnalpaddo(), () => createSnuf(), () => createPip(), () => createEi(), ...[0, 1, 2].map((i) => () => createPortier(i)), ...['boembes', 'raketslak', 'vuurvogel', 'pluis', 'bubbel', 'wolk', 'hemelpijl', 'feestkever', 'bommer', 'eenhoorn', 'spin', 'kanonkrab', 'schild', 'veer0', 'veer1', 'veer2'].map((k) => () => createHelper(k)), ...BLUB_KINDS.map((k) => () => createBlub(k))];
+  await loadActors(); const L = [() => createKnalpaddo(), () => createSnuf(), () => createPip(), () => createEi(), ...[0, 1, 2].map((i) => () => createPortier(i)), ...['boembes', 'raketslak', 'vuurvogel', 'pluis', 'bubbel', 'wolk', 'hemelpijl', 'feestkever', 'bommer', 'spin', 'kanonkrab', 'schild', 'veer0', 'veer1', 'veer2'].map((k) => () => createHelper(k)), ...BLUB_KINDS.map((k) => () => createBlub(k))];
   for (const f of L) { const a = f(); a.root.position.set(x, y - 1, 0); a.root.traverse((m) => { m.frustumCulled = false; }); a.update(0.016, 0, { n: 3 }); _keep.add(a.root); await wait(); }
   const rt = new THREE.WebGLRenderTarget(32, 32), old = renderer.getRenderTarget(), un = world?.warm?.(true); fx?.warm?.(true);
   try { renderer.compile(scene, camera); renderer.setRenderTarget(rt); renderer.render(scene, camera); } finally { renderer.setRenderTarget(old); rt.dispose(); world?.warm?.(false); fx?.warm?.(false); _keep.visible = false; }

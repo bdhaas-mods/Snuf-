@@ -69,12 +69,11 @@ export const HELPERS = [
   { id: 'geldkar',   naam: 'Cash Cart',     kort: 'Tap: the cart jumps. Fill it with cash!', start: 0, op: 300,  prijzen: [2500, 14000, 150000, 1350000] },
   { id: 'kanonkrab', naam: 'Cannon Crab',   kort: 'Tap: you fly where the barrel points.',  start: 0, op: 700,  prijzen: [4000, 18000, 200000, 1800000] },
   { id: 'feestkever', naam: 'Party Beetle', kort: 'Tap as fast as you can to break it!',         start: 0, na: 1,    prijzen: [12000, 30000, 350000, 3000000] },
-  { id: 'eenhoorn',  naam: 'Unicorn',    kort: 'Tap to flap, follow the cash.', start: 0, op: 1600, prijzen: [15000, 45000, 500000, 4500000] },
+  { id: 'vuurvogel', naam: 'Firebird',   kort: 'Tap to flap, follow the cash.', start: 0, op: 1600, prijzen: [15000, 45000, 500000, 4500000] },
   { id: 'hemelpijl', naam: 'Skyrocket',   kort: 'Shoots you up to the clouds.',      start: 0, op: 2200, prijzen: [25000, 75000, 800000, 7000000] },
   { id: 'spin',      naam: 'Swing Spider', kort: 'Swing along and tap to let go.',           start: 0, op: 2900, prijzen: [45000, 130000, 1400000, 12000000] },
   { id: 'bubbel',    naam: 'Bubble',      kort: 'Roll everyone up and tap to pop it.',          start: 0, op: 3500, prijzen: [80000, 240000, 2500000, 22000000] },
   { id: 'pluis',     naam: 'Fluff',       kort: 'Rainbow turbo: good dashes make it last.', start: 0, op: 4300, prijzen: [250000, 750000, 8000000, 70000000] },
-  { id: 'vuurvogel', naam: 'Firebird',   kort: 'Tap to flap and grab the cash.', start: 0, op: 5400, prijzen: [1000000, 3000000, 30000000, 250000000] },
 ];
 export const HELPER_IDS = HELPERS.map(h => h.id);
 const H = Object.fromEntries(HELPERS.map(h => [h.id, h]));
@@ -116,9 +115,9 @@ export const ZONES = [
 export const KOL = 2, RIJ = 1, RIJEN = 24, HAP = 3;      // m per kolom, m per rij, aantal rijen, hoogte van je gang in rijen
 // nodig = zo hard (km/u) moet je minstens gaan om door de huid te knallen; een verse dash of turbo scheelt een kwart
 export const GATES = [
-  { x: 1250, dik: 90, huid: 12, nodig: 110, taai: 0.8, naam: 'The First Giant Shroom' },
-  { x: 3700, dik: 130, huid: 34, nodig: 180, taai: 2.0, naam: 'The Old Giant Shroom' },
-  { x: 7690, dik: 180, huid: 54, nodig: 240, taai: 4.9, naam: 'The Last Giant Shroom' },
+  { x: 1250, dik: 90, huid: 12, nodig: 110, taai: 1.15, naam: 'The First Giant Shroom' },
+  { x: 3700, dik: 130, huid: 34, nodig: 180, taai: 2.4, naam: 'The Old Giant Shroom' },
+  { x: 7690, dik: 180, huid: 54, nodig: 240, taai: 5.6, naam: 'The Last Giant Shroom' },
 ];
 // grote geldzakken in het vlees: vaste plek (kolom, rij), één keer te pakken
 export const ZAKKEN = [[[21, 5]], [[24, 9], [50, 4]], [[32, 5], [70, 10]]], ZAK_GELD = [500, 6000, 80000];
