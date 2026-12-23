@@ -22,14 +22,13 @@ import { TAU, PI, clamp, lerp, damp, sst, fr, hash, back, U, SHADE, FS_HEAD, bui
 import { loadCharacterBase, createCharacter, lodReady } from './character.js';
 import { createBlub, createBlubField, BLUB_KINDS, BLUB_COLORS, opp } from './blubs.js';
 import { VEREN } from './physics.js';
-import { loadBirds, Bird, _test as birdParts } from './firebird.js';
 export { createBlub, createBlubField, BLUB_KINDS, BLUB_COLORS };
 export const CENTER = 0.9;
 export const HANG = { x: -0.15, y: 1.75 };   // vuurvogel.root = snuf.root + HANG
 export const RIDE = { x: -0.05, y: 0.62 };   // snuf.root = slak.root + RIDE (in de draaiing van de slak)
 
 let _load = null;
-export function loadActors() { return _load || (_load = Promise.all([loadCharacterBase(), lodReady, loadBirds()]).catch((e) => { _load = null; throw e; })); }
+export function loadActors() { return _load || (_load = Promise.all([loadCharacterBase(), lodReady]).catch((e) => { _load = null; throw e; })); }
 
 // =====================================================================================================================
 // SNUF en PIP
@@ -456,15 +455,65 @@ const HELP = {
       n.lijf.y = 0.09 * q + 0.16 * om; n.lijf.rz = 0.07 * Math.sin(w * 0.5) + 0.10 * om; n.lijf.sx = r ? 1.04 + 0.04 * q : 1; n.b1.rz = (r ? 1.0 : 0.8) * q + (r ? 0.35 : 0); n.b2.rz = (r ? 1.0 : 0.8) * Math.sin(w + 0.7) + (r ? 0.35 : 0); n.b3.rz = -(r ? 1.0 : 0.8) * q - (r ? 0.35 : 0); n.b4.rz = -(r ? 1.0 : 0.8) * Math.sin(w + 0.7) - (r ? 0.35 : 0);
       n.st.rz = 0.2 * Math.sin(t * 7) + (r ? 0.12 : 0); n.kop.rz = 0.07 * Math.sin(w - 0.6) - (r ? 0.12 : 0) + 0.2 * om; n.eL.sy = fr(t / 2.9) > 0.95 ? 0.1 : 1; n.mond.sx = r ? 1.6 : 1; } });
   },
-  spin() {   // vriendelijke slingerspin met hoge hoed, hangt aan een draad
-    const N = { lijf: [null, 0, 1.3, 0], hoed: ['lijf', 0, 2.05, 0], eL: ['lijf', ...face(-0.3, 1.5, 0.66)], eR: ['lijf', ...face(0.3, 1.5, 0.66)], pL: ['eL', ...face(-0.3, 1.5, 0.66)], pR: ['eR', ...face(0.3, 1.5, 0.66)], mond: ['lijf', ...face(0, 1.02, 0.82)], p1: ['lijf', ...face(-0.75, 1.3, 0)], p2: ['lijf', ...face(0.75, 1.3, 0)] }, B = Rig.bones(N);
+  spin() {   // tuinspin: achterlijf boven, kop met kaken naar beneden, acht gelede poten; haalt met zijn voorpoten de draad in
+    const N = { lijf: [null, 0, 1.5, 0], abd: ['lijf', 0, 1.7, 0], kL: ['lijf', -0.16, 0.86, 0.2], kR: ['lijf', 0.16, 0.86, 0.2] };
+    const P = [[[0.30, 0.86], [1.02, 0.52], [0.72, -0.12], [0.16, -0.42]], [[0.40, 1.02], [1.42, 1.02], [1.86, 0.30], [1.92, -0.40]], [[0.42, 1.22], [1.42, 1.78], [2.10, 1.52], [2.46, 0.92]], [[0.34, 1.42], [1.02, 2.42], [1.62, 2.98], [1.76, 3.62]]];
+    for (let i = 0; i < 4; i++) for (const q of [-1, 1]) N['p' + i + (q < 0 ? 'L' : 'R')] = ['lijf', q * P[i][0][0], P[i][0][1], 0.1]; const B = Rig.bones(N), BR = 0xa4582c, LI = 0xf2c98a, DO = 0x4a2018;
     const g = geoOf('spin', (b) => {
-      b.ell(0x8a4bff, [0, 1.3, 0], [0.88, 0.8, 0.84], { b: B.lijf, g: 0.7, j: 0.4, c2: 0x4a1fb0, gy: [0.6, 1.4], seg: [22, 16] }); for (const [u, y] of [[-0.55, 1.75], [0, 1.95], [0.5, 1.78]]) b.ell(0xffe15a, face(u, y, 0.45), [0.13, 0.1, 0.08], { b: B.lijf, r: [0, RY, 0], gl: 0.3 });
-      for (const s of [-1, 1]) { const e = s < 0 ? 'eL' : 'eR', k = B[s < 0 ? 'p1' : 'p2']; eye(b, { p: N[e].slice(1), r: 0.27, dir: [FD[0], 0, FD[2]], bw: B[e], bp: B[s < 0 ? 'pL' : 'pR'], pr: 0.52 }); b.ell(0xff9ac0, face(s * 0.58, 1.12, 0.62), [0.13, 0.08, 0.05], { b: B.lijf, r: [0, RY, 0], gl: 0.3 }); for (let i = 0; i < 3; i++) b.tube(0x5a2fd0, [[...face(s * 0.7, 1.35 - i * 0.22, 0.05), 0.09], [...face(s * (1.25 + i * 0.05), 1.75 - i * 0.42, 0.1), 0.08], [...face(s * (1.5 - i * 0.12), 1.05 - i * 0.42, 0.15), 0.07]], { b: k, seg: 7, g: 0.6 }); }
-      { const m = N.mond.slice(1); b.ell(0x3a0a3c, m, [0.26, 0.13, 0.06], { b: B.mond, r: [0, RY, 0] }); for (const s of [-1, 1]) b.add(new THREE.ConeGeometry(0.05, 0.13, 6), 0xffffff, { b: B.mond, p: face(s * 0.13, 1.05, 0.88), r: [PI, 0, 0] }); }
-      b.add(new THREE.CylinderGeometry(0.62, 0.62, 0.08, 22), 0x2a1550, { b: B.hoed, p: [0, 2.08, 0], g: 0.6 }); b.add(new THREE.CylinderGeometry(0.42, 0.38, 0.6, 20), 0x2a1550, { b: B.hoed, p: [0, 2.4, 0], g: 0.6 }); b.add(new THREE.CylinderGeometry(0.405, 0.4, 0.14, 20), 0xff4f8a, { b: B.hoed, p: [0, 2.2, 0], g: 0.6 }); b.tube(0xffffff, [[0, 2.7, 0, 0.045], [0, 7, 0, 0.045], [0, 26, 0, 0.045]], { b: B.lijf, seg: 5, div: 1, gl: 0.4 });
+      b.tube(0xffffff, [[0, 3.2, 0, 0.045], [0, 8, 0, 0.045], [0, 26, 0, 0.045]], { b: B.lijf, seg: 5, div: 1, gl: 0.4 });
+      // achterlijf: druppelvorm met een licht kruis en donkere zijstrepen
+      b.add(blobGeo((x, y, z) => [x * 0.86 * (1 - 0.22 * y), 2.42 + y * 0.98, z * 0.8 * (1 - 0.2 * y)], 26, 18), 0xd9742c, { b: B.abd, g: 0.5, c2: 0x9c4320, gy: [1.5, 2.9] });
+      const V = (x, y) => { const w = (y - 2.42) / 0.98, k = 1 - 0.21 * w, r = Math.max(0, 1 - w * w - (x / (0.86 * k)) ** 2); return [x, y, 0.8 * k * Math.sqrt(r) + 0.01]; };
+      for (const [x, y, r] of [[0, 3.02, 0.11], [0, 2.80, 0.14], [0, 2.52, 0.13], [0, 2.26, 0.10], [-0.25, 2.62, 0.11], [0.25, 2.62, 0.11]]) b.ell(0xfff0cc, V(x, y), [r, r * 1.15, 0.05], { b: B.abd, gl: 0.15 });
+      for (const q of [-1, 1]) for (let i = 0; i < 3; i++) { const y = 2.72 - i * 0.33; b.tube(DO, [[...V(q * 0.36, y - 0.02), 0.045], [...V(q * 0.52, y + 0.07), 0.06], [...V(q * 0.66, y + 0.04), 0.035]], { b: B.abd, seg: 6, div: 2 }); }
+      // kopborststuk
+      b.ell(BR, [0, 1.14, 0.02], [0.47, 0.52, 0.42], { b: B.lijf, g: 0.5, c2: DO, gy: [0.7, 1.3], seg: [20, 14] }); b.ell(LI, [0, 1.30, 0.40], [0.09, 0.2, 0.05], { b: B.lijf });
+      // acht glimmende oogjes: twee grote, zes kleine
+      for (const [x, y, r] of [[-0.14, 0.95, 0.125], [0.14, 0.95, 0.125], [-0.33, 1.0, 0.07], [0.33, 1.0, 0.07], [-0.10, 1.14, 0.06], [0.10, 1.14, 0.06], [-0.26, 1.15, 0.05], [0.26, 1.15, 0.05]]) { const z = 0.42 * Math.sqrt(Math.max(0.1, 1 - (x / 0.47) ** 2 - ((y - 1.14) / 0.52) ** 2)) + 0.03; b.ell(0x140a1c, [x, y, z], r, { b: B.lijf, g: 1 }); b.ell(0xffffff, [x + r * 0.3, y + r * 0.35, z + r * 0.85], r * 0.3, { b: B.lijf, gl: 1, seg: [7, 5] }); }
+      // kaken met gifhaken
+      for (const q of [-1, 1]) { const k = B[q < 0 ? 'kL' : 'kR']; b.ell(DO, [q * 0.16, 0.66, 0.26], [0.15, 0.25, 0.16], { b: k, g: 0.7 }); b.tube(0x1c0c18, [[q * 0.17, 0.50, 0.30, 0.085], [q * 0.20, 0.32, 0.32, 0.06], [q * 0.08, 0.17, 0.32, 0.012]], { b: k, seg: 8, g: 1 }); }
+      // poten: dij, knie, geringd scheenbeen, dunne voet
+      for (let i = 0; i < 4; i++) for (const q of [-1, 1]) { const k = B['p' + i + (q < 0 ? 'L' : 'R')], z = 0.1 + 0.05 * (1.5 - i), p = P[i].map(([x, y]) => [q * x, y, z]), m = (a, c, t) => a.map((v, j) => lerp(v, c[j], t));
+        b.tube(BR, [[...p[0], 0.12], [...m(p[0], p[1], 0.5), 0.145], [...p[1], 0.10]], { b: k, seg: 9 }); b.ell(DO, p[1], 0.125, { b: k });
+        b.tube(LI, [[...p[1], 0.10], [...p[2], 0.08]], { b: k, seg: 8, div: 1 }); for (const t of [0.30, 0.72]) b.tube(BR, [[...m(p[1], p[2], t - 0.10), 0.112], [...m(p[1], p[2], t + 0.10), 0.106]], { b: k, seg: 8, div: 1 });
+        b.ell(DO, p[2], 0.095, { b: k }); b.tube(BR, [[...p[2], 0.075], [...p[3], 0.03]], { b: k, seg: 7, div: 1 }); }
     });
-    return rigActor(new Rig(g, N), { start: 'zweef', r: 1.2, cy: 1.3, anim(n, dt, t, k, s) { const q = Math.sin(t * 6); n.lijf.y = s.action === 'zwaai' ? 0 : 0.18 * Math.sin(t * 2.6); n.hoed.rz = 0.06 * q; n.p1.rz = 0.16 * q; n.p2.rz = -0.16 * q; if (s.action === 'zwaai') { n.p1.rz = 0.5 + 0.08 * Math.sin(t * 21); n.p2.rz = -0.5 - 0.08 * Math.sin(t * 21); n.lijf.sy = 1.06; } if (s.action === 'los') { n.lijf.y = 0.5 * Math.exp(-k * 4) * Math.sin(k * 22); n.p1.rz = 0.9 * Math.sin(t * 18); n.p2.rz = -n.p1.rz; } n.mond.sy = s.action === 'zwaai' || s.action === 'los' ? 1.9 : 1 + 0.3 * q; n.eL.sy = n.eR.sy = fr(t / 3.1) > 0.95 ? 0.1 : 1; } });
+    return rigActor(new Rig(g, N), { start: 'zweef', r: 1.2, cy: 1.3, anim(n, dt, t, k, s, q) {
+      const haal = s.action === 'zwaai', eet = s.action === 'hap', los = s.action === 'los', hap = haal ? q.hap || 0 : 0;
+      s.ph = (s.ph || 0) + dt * (haal ? 9 + 9 * hap : 2.4); n.lijf.y = haal ? 0.05 * Math.sin(s.ph * 2) : eet ? -0.22 * Math.exp(-k * 5) + 0.06 * Math.sin(t * 26) : los ? 0.4 * Math.exp(-k * 4) * Math.sin(k * 20) : 0.14 * Math.sin(t * 2.2);
+      n.abd.sx = n.abd.sz = 1 + 0.03 * Math.sin(t * 3) + (eet ? 0.10 * Math.sin(Math.min(1, k * 2.5) * PI) : 0); n.abd.rz = 0.04 * Math.sin(t * 1.7);
+      const open = haal ? 0.10 + 0.55 * hap : eet ? 0.30 + 0.30 * Math.sin(t * 26) : los ? 0.5 * Math.exp(-k * 3) : 0.06 + 0.05 * Math.sin(t * 2.6); n.kL.rz = -open; n.kR.rz = open;
+      for (let i = 0; i < 4; i++) for (const z of [-1, 1]) { const p = n['p' + i + (z < 0 ? 'L' : 'R')]; if (!i && haal) { const w = Math.sin(s.ph + (z > 0 ? PI : 0)); p.y = 0.16 * w; p.rz = z * (0.10 - 0.16 * w); } else p.rz = z * ((haal ? 0.05 : 0.07) * Math.sin(t * (haal ? 5 : 1.9) + i * 1.7 + z) + (eet ? -0.16 + 0.06 * Math.sin(t * 20 + i) : 0) + (los ? 0.35 * Math.exp(-k * 3) : 0)); }
+    } });
+  },
+  vuurvogel() {   // onze vuurvogel, in de stijl van de rest: glad lijf en een paar grote veren
+    const N = { lijf: [null, 0, 1.25, 0], kop: ['lijf', 0.72, 1.72, 0], bek: ['kop', 1.32, 2.0, 0.05], vN: ['lijf', 0.12, 1.62, 0.34], tN: ['vN', -0.18, 2.62, 0.34], vV: ['lijf', 0.12, 1.62, -0.34], tV: ['vV', -0.18, 2.62, -0.34], s1: ['lijf', -0.85, 1.0, 0], s2: ['lijf', -0.85, 1.0, 0], s3: ['lijf', -0.85, 1.0, 0], poot: ['lijf', 0.05, 0.8, 0] }, B = Rig.bones(N), RO = 0xe8402c, OR = 0xff8a22, GO = 0xffcc3a, BL = 0x2f86f0, PA = 0x3a46c0;
+    const g = geoOf('vuurvogel', (b) => {
+      // veer: platte druppel vanaf (x,y) onder hoek a, lengte l, breedte w; kleurt naar de punt toe
+      const veer = (k, x, y, z, a, l, w, c, c2) => { const C = new THREE.Color(c2); b.add(blobGeo((p, q, r) => { const u = (p + 1) / 2, br = w * (0.35 + 0.95 * u) * (u > 0.8 ? 1 - 1.1 * (u - 0.8) : 1); return [x + Math.cos(a) * u * l - Math.sin(a) * q * br, y + Math.sin(a) * u * l + Math.cos(a) * q * br, z + r * 0.06]; }, 18, 10), c, { b: k, paint: (px, py) => [C, sst(0.5, 0.86, Math.hypot(px - x, py - y) / l)] }); };
+      veer(B.s1, -0.75, 1.06, -0.10, PI - 0.16, 2.5, 0.20, RO, GO); veer(B.s3, -0.75, 0.96, 0.02, PI + 0.34, 2.1, 0.19, RO, OR); veer(B.s2, -0.75, 1.02, 0.10, PI + 0.09, 2.9, 0.22, OR, GO); veer(B.s1, -0.80, 1.08, 0.14, PI - 0.05, 1.25, 0.15, BL, PA); veer(B.s3, -0.80, 0.98, 0.16, PI + 0.24, 1.15, 0.15, BL, PA);
+      for (const [v, t, z, q] of [['vV', 'tV', -0.34, -1], ['vN', 'tN', 0.34, 1]]) {
+        for (const [a, l] of [[2.72, 1.45], [2.42, 1.75], [2.14, 1.95], [2.98, 1.1]]) veer(B[v], 0.0, 1.75, z - q * 0.05, a, l, 0.21, RO, OR);
+        for (const [a, l] of [[2.36, 1.55], [2.02, 1.72], [1.70, 1.66]]) veer(B[t], -0.10, 2.42, z - q * 0.02, a, l, 0.19, OR, GO);
+        b.tube(BL, [[0.12, 1.55, z, 0.24], [0.10, 2.1, z, 0.21], [-0.12, 2.62, z, 0.13]], { b: B[v], seg: 10 }); for (const [x, y, r] of [[-0.24, 1.92, 0.2], [-0.30, 2.24, 0.17]]) b.ell(PA, [x, y, z + q * 0.03], [r * 1.3, r * 0.8, 0.09], { b: B[v], r: [0, 0, -0.9] });
+      }
+      for (const z of [-0.2, 0.22]) { b.tube(GO, [[0.0, 0.85, z, 0.10], [0.06, 0.45, z, 0.075], [0.12, 0.22, z, 0.07]], { b: B.poot, seg: 8 }); for (const [dx, dy] of [[0.24, -0.10], [0.02, -0.18], [-0.18, -0.10]]) b.tube(GO, [[0.12, 0.22, z, 0.065], [0.12 + dx, 0.22 + dy, z, 0.045]], { b: B.poot, seg: 6, div: 1 }); }
+      b.tube(BL, [[-1.0, 1.02, 0, 0.16], [-0.6, 1.05, 0, 0.42], [0, 1.16, 0, 0.60], [0.45, 1.42, 0, 0.52], [0.74, 1.78, 0, 0.36], [0.86, 1.98, 0, 0.32]], { b: B.lijf, seg: 18, div: 4, g: 0.6, c2: PA, gy: [0.62, 1.15] });
+      b.add(blobGeo((x, y, z) => [0.42 + x * 0.34 + y * 0.12, 1.34 + y * 0.42, 0.10 + z * 0.50], 18, 12), OR, { b: B.lijf, g: 0.4 });
+      // een paar veertjes op borst en rug, meer niet
+      for (const [x, y, z] of [[-0.42, 1.24, 0.47], [-0.12, 1.02, 0.56], [-0.08, 1.38, 0.55], [0.18, 1.70, 0.44], [-0.62, 1.02, 0.39]]) b.tube(PA, [[x - 0.10, y + 0.07, z, 0.018], [x - 0.02, y - 0.05, z + 0.03, 0.036], [x + 0.11, y - 0.05, z, 0.018]], { b: B.lijf, seg: 6, div: 2 });
+      // kuif, kop, snavel
+      for (const [a, l, c] of [[2.62, 0.95, RO], [2.30, 1.05, OR], [1.98, 0.95, GO]]) veer(B.kop, 0.86, 2.18, -0.04, a, l, 0.15, c, GO);
+      b.ell(BL, [0.98, 2.04, 0], [0.42, 0.38, 0.36], { b: B.kop, g: 0.6, seg: [20, 14] }); b.ell(0xffffff, [1.12, 2.02, 0.24], [0.2, 0.18, 0.14], { b: B.kop });
+      eye(b, { p: [1.12, 2.08, 0.30], r: 0.15, dir: [0.45, 0, 0.9], bw: B.kop, bp: B.kop, pr: 0.6 });
+      b.tube(GO, [[1.28, 2.06, 0.02, 0.19], [1.55, 2.04, 0.03, 0.14], [1.76, 1.92, 0.03, 0.075], [1.80, 1.78, 0.03, 0.012]], { b: B.kop, seg: 12 }); b.tube(OR, [[1.28, 1.92, 0.02, 0.11], [1.56, 1.86, 0.03, 0.03]], { b: B.bek, seg: 9, div: 2 });
+    });
+    return rigActor(new Rig(g, N), { start: 'vlieg', r: 1.5, cy: 1.2, anim(n, dt, t, k, s, q) {
+      const slag = s.action === 'slag' && k < 0.32; if (s.action === 'slag' && k <= dt) s.ph = 0; s.ph = (s.ph || 0) + dt * (slag ? 20 : s.action === 'vlieg' ? 9 : 10.5);
+      const c = Math.cos(s.ph), a = 0.72 - (slag ? 0.95 : 0.72) * c, naijl = 0.42 * Math.sin(s.ph), hang = s.action !== 'vlieg';
+      n.vN.rx = a; n.vV.rx = -a; n.tN.rx = -naijl; n.tV.rx = naijl; n.vN.rz = n.vV.rz = 0.10 * c; n.lijf.y = 0.10 * c; s.rz = damp(s.rz || 0, clamp((q.vy || 0) * 0.022, -0.35, 0.4), 12, dt); n.lijf.rz = hang ? s.rz : 0.05 * Math.sin(t * 2);
+      n.kop.rz = -0.6 * n.lijf.rz + 0.04 * Math.sin(t * 3); n.bek.rz = slag ? -0.5 : 0; ['s1', 's2', 's3'].forEach((v, i) => { n[v].rz = 0.09 * Math.sin(t * 5 - i * 1.1) - 0.5 * n.lijf.rz; }); n.poot.rz = hang ? -n.lijf.rz : -0.9;
+    } });
   },
   kanonkrab() {   // krab met een kanon op zijn rug; de loop zwaait op en neer
     const N = { lijf: [null, 0, 0.7, 0], loop: ['lijf', 0, 1.35, 0], eL: ['lijf', 0.78, 1.62, 0.52], eR: ['lijf', 0.98, 1.60, 0.1], pL: ['eL', 0.78, 1.62, 0.52], pR: ['eR', 0.98, 1.60, 0.1], s1: ['lijf', 0.8, 0.75, 0.6], s2: ['lijf', 0.8, 0.75, -0.6], p1: [null, 0.4, 0.5, 0.6], p2: [null, 0, 0.5, 0.65], p3: [null, -0.4, 0.5, 0.6], mond: ['lijf', 0.92, 0.72, 0.52] }, B = Rig.bones(N);
@@ -577,20 +626,9 @@ function veerPaddo(m) {
     const pl = clamp(d / D * 0.30, -0.18, 0.42), e = 0.025 * rust * (los > 1 ? 1 : 0); n.hoed.sy = 1 - pl + e; n.hoed.sx = n.hoed.sz = 1 + pl * 0.42 - e * 0.5; n.hoed.y = -(d - D * pl); const q = clamp((Y + n.hoed.y) / Y, 0.4, 1.3); n.steel.sy = q; n.steel.sx = 1 + (1 - q) * 3.2; n.steel.sz = 1; n.voet.rz = 0.012 * Math.sin(t * 1.3 + m) * (los > 1 ? 1 : 0);
   } }); self.druk = 0; return self;
 }
-let _birdGeo = null;
-function vuurvogel() {
-  if (!_birdGeo) _birdGeo = { g: birdParts.makeGeos(), m: birdParts.makeMats() };
-  const bird = new Bird(_birdGeo.g, _birdGeo.m, { name: 'vuurvogel', scale: 0.92, hue: 0 }); bird.setLod(1); bird.shadow.removeFromParent();
-  const root = new THREE.Group(), g = new THREE.Group(); root.add(g); g.add(bird.root); bird.root.rotation.y = 1.12; bird.flyPose(); bird.flapT = 1; bird.flap = 1; let k = 0, tz = 0;
-  const self = { root, bird, action: 'vlieg', r: 1.5, cy: 1.2, setAction(a) { if (a === self.action && a !== 'slag') return; self.action = a; k = 0; if (a === 'slag') { bird.phase = PI * 0.45; } },
-    update(dt, t, o) { dt = Math.min(dt, 0.5); k += dt; _birdGeo.m.uTime.value = t; bird.flyPose(); const T = bird.T, sl = self.action === 'slag' && k < 0.24; bird.flapT = self.action === 'grijp' ? 0.75 : sl ? 1.45 : 1; bird.flapHz = sl ? 4.6 : self.action === 'grijp' ? 2.5 : 2.6; T.leg = self.action === 'vlieg' ? 1.2 : 0.25; T.jaw = sl ? 1 : 0; T.crest = sl ? 0.8 : -0.2; bird.glow = 1.5; bird.k = 4;
-      const vy = o?.vy ?? 0; tz = damp(tz, clamp(vy * 0.03, -0.6, 0.6), 14, dt); g.rotation.z = tz; bird.update(dt, t, 0); g.position.y = -0.4 + (bird.bobY || 0) * 2; },
-    dispose() { root.parent?.remove(root); bird.dispose(); } };
-  self.update(0.016, 0); return self;
-}
 export const HELPER_KINDS = ['boembes', 'raketslak', 'vuurvogel', 'pluis', 'bubbel', 'gulle', 'plak', 'doornstruik'];
 export function createHelper(kind) {
-  if (kind === 'vuurvogel') return vuurvogel(); if (kind === 'pluis') return pluis();
+  if (kind === 'pluis') return pluis();
   if (kind.startsWith('veer')) return veerPaddo(+kind[4]);
   if (HELP[kind]) return HELP[kind]();
   if (BLUB_KINDS.includes(kind)) { const b = createBlub(kind); b.r = 0.65; b.cy = 0.6; b.setAction('loop'); return b; }

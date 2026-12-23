@@ -71,7 +71,7 @@ export const HELPERS = [
   { id: 'feestkever', naam: 'Party Beetle', kort: 'Tap as fast as you can to break it!',         start: 0, na: 1,    prijzen: [12000, 30000, 350000, 3000000] },
   { id: 'vuurvogel', naam: 'Firebird',   kort: 'Tap to flap, follow the cash.', start: 0, op: 1600, prijzen: [15000, 45000, 500000, 4500000] },
   { id: 'hemelpijl', naam: 'Skyrocket',   kort: 'Shoots you up to the clouds.',      start: 0, op: 2200, prijzen: [25000, 75000, 800000, 7000000] },
-  { id: 'spin',      naam: 'Swing Spider', kort: 'Swing along and tap to let go.',           start: 0, op: 2900, prijzen: [45000, 130000, 1400000, 12000000] },
+  { id: 'spin',      naam: 'Swing Spider', kort: 'Let go before it eats you!',           start: 0, op: 2900, prijzen: [45000, 130000, 1400000, 12000000] },
   { id: 'bubbel',    naam: 'Bubble',      kort: 'Roll everyone up and tap to pop it.',          start: 0, op: 3500, prijzen: [80000, 240000, 2500000, 22000000] },
   { id: 'pluis',     naam: 'Fluff',       kort: 'Rainbow turbo: good dashes make it last.', start: 0, op: 4300, prijzen: [250000, 750000, 8000000, 70000000] },
 ];

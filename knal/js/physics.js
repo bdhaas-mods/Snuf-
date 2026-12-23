@@ -7,7 +7,7 @@ export const LAUNCH_X = 0, LAUNCH_Y = 2.4, PORTIER_X = 15;
 /** hoe lang Snuf onderweg is van de Knalpaddo tot de portier (s) */
 export const schotTijd = (v) => (PORTIER_X - 1.4) / v;
 // hulpjes-ritten: je ziet aan het figuur zelf wat een tik nu zou doen; elk moment werkt, het ene is beter
-const PIJL_T = 1.05, SLINGER = 1.8, ZWAAI = 1.18, DRAAD = 7.6, LOOP = 1.5, SLAK_VOL = 1.25, SLAK_MAX = 1.85, STEILST = Math.PI / 4;
+const PIJL_T = 1.05, SLINGER = 1.8, ZWAAI = 1.18, DRAAD = 7.6, KORT = 1.5, HAP_T = 0.75, LOOP = 1.5, SLAK_VOL = 1.25, SLAK_MAX = 1.85, STEILST = Math.PI / 4;
 const KAR_V = 21, KAR_V2 = 17, KAR_G = 56, KAR_DT = 0.095, KAR_BILJET = 2.0;      // Geldkar: afzet, tweede sprong, zwaartekracht, tijd tussen twee biljetten en wat er een extra waard is
 const G_UP = 58, G_DOWN = 62, V_TERM = -62, DASH_V = 78, HOLD = 0.11;     // zwaar en direct; nergens zweeftijd
 const SPAWN_AHEAD = 66, DESPAWN = 14;
@@ -258,7 +258,7 @@ export function createSim(cfg) {
       for (let i = 0; i < 40; i++) add('ster', 'ster', s.x + 16 + i * 5, 7.2 - 3.6 * Math.cos(i * 0.36), { hw: 0.7, h: 0.7 }, 0).rit = true;
     }
     else if (e.kind === 'geldkar') { setMode('kar', karTijd(l) * st.oog); s.level = l; s.raak = 0; s.karG = 0; s.karS = 0; s.karBuf = 0; s.vx = s.pv = Math.max(s.vx, 32) + 5; s.maxVx = Math.max(s.maxVx, s.vx); s.vy = Math.min(s.vy, 0); s.karN = karBaan(); }
-    else if (e.kind === 'spin') { setMode('spin', SLINGER * 2.3); s.level = l; const y0 = Math.max(s.y, 5.4); s.gx = s.x; s.gy = s.y; s.px0 = s.x + DRAAD * Math.sin(ZWAAI); s.py0 = y0 + DRAAD * Math.cos(ZWAAI); s.pv = s.vx = Math.max(s.vx, 26); s.vy = 0; }
+    else if (e.kind === 'spin') { setMode('spin', 9); s.level = l; s.draad = DRAAD; s.fase = 0; s.haal = DRAAD / (1.55 * (1 + 0.10 * (l - 1)) * st.oog); const y0 = Math.max(s.y, 5.4); s.gx = s.x; s.gy = s.y; s.px0 = s.x + DRAAD * Math.sin(ZWAAI); s.py0 = y0 + DRAAD * Math.cos(ZWAAI); s.pv = s.vx = Math.max(s.vx, 26); s.vy = 0; }
     else if (e.kind === 'kanonkrab') { setMode('kanon', LOOP * 2.35); s.level = l; s.vx = Math.max(s.vx, 26); s.vy = 0; }
     else if (e.kind === 'feestkever') { setMode('feest', 3); s.level = l; s.vx = Math.max(s.vx, 26) + 2; s.hits = 0; s.vy = 0; s.kx = 0; }
     else if (e.kind === 'pluis') { s.turboT = (3 + 0.6 * l) * st.oog; s.vx += 10; s.hold = 0; if (s.dive || s.vy < 14) { s.dive = 0; s.vy = 22; } }
@@ -270,7 +270,8 @@ export function createSim(cfg) {
   const veer = (t) => Math.min(1, t / SLAK_VOL);                                        // raketslak: hoe ver hij in elkaar zit
   const slakHoek = (t) => 0.04 + 0.56 * veer(t);                                        // ... en hoe ver zijn neus omhoog wijst
   const loop = (t) => 0.78 - 0.66 * Math.cos(t * 6.2832 / LOOP);                        // kanonkrab: hoek van de loop (7 tot 83 graden)
-  const zwaai = (t) => -ZWAAI * Math.cos(t * 6.2832 / SLINGER), zwaaiV = (t) => ZWAAI * 6.2832 / SLINGER * Math.sin(t * 6.2832 / SLINGER) * DRAAD;      // slingerspin: hoek en vaart langs de boog
+  // slingerspin: hij haalt de draad in. Hoe korter de draad, hoe sneller je zwaait en hoe harder je wegschiet, maar aan het eind wachten zijn kaken
+  const TEMPO = 6.2832 / SLINGER, zwaai = () => -ZWAAI * Math.cos(s.fase), zwaaiV = () => ZWAAI * TEMPO * Math.sin(s.fase) * DRAAD, haalK = () => clamp((DRAAD - s.draad) / (DRAAD - KORT), 0, 1);
   const vol = () => clamp(0.5 * Math.min(1, s.bubbleN / 12) + 0.5 * s.modeT / s.modeMax, 0, 1);      // bubbel: hoe strak hij staat
   /** 0..1: hoe goed een tik op dit moment uitpakt (voor de animatie, het geluid en de testspelers) */
   function kans() {
@@ -305,7 +306,7 @@ export function createSim(cfg) {
     ev('karkiep', { q, vol, n: s.raak, coins: s.karG + b });
   }
   // precies de kant op en met de vaart die je aan de draad hebt
-  function spinLos(tapped) { const a = zwaai(s.modeT), v = zwaaiV(s.modeT), q = kans() * (tapped ? 1 : 0.5), k = tapped ? 1 : 0.6; s.vx = Math.max(s.pv * 0.9, s.pv + (0.26 * v * Math.cos(a) * k + 6 * q) * kracht()); fly(Math.max(5, 7 + 1.75 * v * Math.sin(a) * k)); ev('spinlos', { q, tapped, a }); }
+  function spinLos(tapped) { const a = zwaai(s.modeT), v = zwaaiV(s.modeT), q = kans() * (tapped ? 1 : 0.5), k = tapped ? 1 : 0.6; const h = 1 + 0.45 * haalK(); s.vx = Math.max(s.pv * 0.9, s.pv + (0.26 * v * Math.cos(a) * k + 6 * q) * kracht() * h); fly(Math.max(5, 7 + 1.75 * v * Math.sin(a) * k * h)); ev('spinlos', { q, tapped, a }); }
   function vuur(tapped) { const a = loop(s.modeT), q = kans() * (tapped ? 1 : 0.5); s.y = 1.9 + 1.6 * Math.sin(a); s.vx += (15 * Math.cos(a) * (0.45 + 0.55 * q)) * (tapped ? 1 : 0.5) * kracht(); fly((tapped ? 48 : 30) * Math.sin(a) + 2); ev('vuur', { q, tapped, a }); }
   function bubbelLos(tapped) { const v = vol(), q = tapped ? v : v * 0.5, n = s.bubbleN; s.y = Math.max(s.y, 1.2); fly(20 + 24 * q); s.vx += (1 + 12 * q) * kracht(); ev('bubbelpop', { n, q, tapped }); }
   function feestKnal() {       // hoe meer tikken, hoe groter de klap
@@ -408,8 +409,13 @@ export function createSim(cfg) {
       s.vx = s.pv; s.vy -= KAR_G * dt; s.y += s.vy * dt; s.karBuf -= dt; if (s.y <= 0) { s.y = 0; s.vy = 0; if (s.karS) { s.karS = 0; ev('karland'); if (s.karBuf > 0) { s.karBuf = 0; karSprong(); } } }
       let nabij = false; for (const g of gates) if (s.x < g.x && s.x > g.x - 5) nabij = true; if (nabij) s.dashT = s.t; if (nabij || s.modeT >= s.modeMax) karLos();
     } else if (s.mode === 'spin') {
-      const a = zwaai(s.modeT), g = Math.min(1, s.modeT / 0.2); s.px0 += s.pv * dt; s.gx += s.pv * dt;      // eerst even naar de draad toe
-      s.x = s.gx + (s.px0 + Math.sin(a) * DRAAD - s.gx) * g - s.vx * dt; s.y = s.gy + (s.py0 - Math.cos(a) * DRAAD - s.gy) * g; if (s.modeT >= s.modeMax) spinLos(false);
+      const g = Math.min(1, s.modeT / 0.2); s.px0 += s.pv * dt; s.gx += s.pv * dt;      // eerst even naar de draad toe
+      s.fase += TEMPO * Math.sqrt(DRAAD / s.draad) * dt; if (s.modeT > 0.75) s.draad = Math.max(KORT, s.draad - s.haal * (0.55 + 0.45 * clamp((s.modeT - 0.75) / 1.2, 0, 1)) * dt); const a = zwaai();
+      s.x = s.gx + (s.px0 + Math.sin(a) * s.draad - s.gx) * g - s.vx * dt; s.y = s.gy + (s.py0 - Math.cos(a) * s.draad - s.gy) * g;
+      if (s.draad <= KORT) { setMode('gegeten', HAP_T); s.x = s.px0; s.y = s.py0 - KORT; s.vy = 0; ev('gehapt'); }      // te laat losgelaten
+    } else if (s.mode === 'gegeten') {      // even in zijn kaken; je breekt uit, maar bent een flink stuk vaart kwijt
+      s.vx = s.pv * 0.3; s.vy = 0; s.px0 += s.vx * dt; s.y = s.py0 - KORT;
+      if (s.modeT >= s.modeMax) { s.vx = Math.max(13, s.pv * 0.5); fly(17); ev('uitgespuugd'); }
     } else if (s.mode === 'kanon') { s.y += (1.5 - s.y) * Math.min(1, dt * 16); if (s.modeT >= s.modeMax) vuur(false);
     } else if (s.mode === 'feest') { s.y += (clamp(s.y, 5, 40) - s.y) * Math.min(1, dt * 6) + 1.2 * dt; if (s.modeT >= s.modeMax) feestKnal();
     } else if (s.mode === 'bubbel') {
@@ -556,7 +562,7 @@ export function createSim(cfg) {
   }
   for (const g of gates) g.bonus = false;
   spawn();
-  return { s, ents, events, gates, portier, res, stats: st, step, tap, launch, voortgang, landX, kans, karVol, loop, zwaai, slakHoek, DRAAD, addTest: (type, kind, x, y) => add(type, kind, x, y, type === 'veer' ? VEREN[+kind[4]] : (type === 'blub' ? BLUBS : HELPER_DEF)[kind], 0) };
+  return { s, ents, events, gates, portier, res, stats: st, step, tap, launch, voortgang, landX, kans, karVol, loop, haalK, slakHoek, addTest: (type, kind, x, y) => add(type, kind, x, y, type === 'veer' ? VEREN[+kind[4]] : (type === 'blub' ? BLUBS : HELPER_DEF)[kind], 0) };
 }
 /** geld voor de afgelegde afstand (los van Blubs) */
 export function distanceCoins(res, st) { let som = 0, van = 0; WAARDE.forEach((w, i) => { const tot = i < GATES.length ? GATES[i].x + GATES[i].dik : 1e9; som += Math.max(0, Math.min(res.afstand, tot) - van) * w; van = tot; }); return Math.round(som / 22 * Math.sqrt(st.coinMult) * st.reis); }
