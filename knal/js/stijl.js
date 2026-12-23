@@ -96,7 +96,8 @@ vec3 papier(vec3 c) {
 vec3 toon(vec3 b, vec3 n, vec3 m) {   // b = sRGB-basiskleur, m = (glans, gloed, gelei)
   if (n.z < 0.0) n = -n; float w = dot(n, vec3(-0.50, 0.70, 0.51)), sh;
 #if STIJL == 1
-  sh = max(raster(vO, clamp((0.27 - w) * 2.1, 0.0, 1.0)), step(w, -0.20));
+  // getekende slagschaduw: één strakke rand die licht golft alsof hij met een penseel is gezet, geen stippelfilter
+  float golf = 0.055 * sin(vO.x * 3.1 + vO.y * 2.3) + 0.035 * sin(vO.y * 6.7 - vO.x * 4.9), e1 = w - 0.10 - golf, aa = fwidth(e1) * 0.8 + 1e-4; sh = 1.0 - smoothstep(-aa, aa, e1);
 #elif STIJL == 2
   sh = step(w, 0.16);
 #else
@@ -104,6 +105,8 @@ vec3 toon(vec3 b, vec3 n, vec3 m) {   // b = sRGB-basiskleur, m = (glans, gloed,
 #endif
   sh *= 1.0 - min(1.0, m.y * 1.8); vec3 c = mix(ramp(b, 0.0), ramp(b, 1.0), sh);
 #if STIJL == 1
+  { float li = w - 0.80 - golf * 0.6, a2 = fwidth(li) * 0.8 + 1e-4; c = mix(c, min(vec3(1.0), c * 1.10 + 0.045), smoothstep(-a2, a2, li) * (1.0 - sh));      // vlak vol licht
+    float ka = dot(n, vec3(0.80, -0.42, 0.43)) - 0.90 - golf * 0.4, a3 = fwidth(ka) * 0.8 + 1e-4; c = mix(c, mix(c, ramp(b, 0.0), 0.42), smoothstep(-a3, a3, ka) * sh); }      // teruggekaatst licht onderlangs
   if (m.x > 0.6) c = mix(c, vec3(1.0), step(0.968, dot(n, vec3(-0.45, 0.62, 0.643))));
 #elif STIJL == 2
   c = mix(c, ramp(vec3(1.0, 0.95, 0.84), 0.0), step(0.90, dot(n.xy, vec2(-0.72, 0.69))) * step(0.5, m.x));

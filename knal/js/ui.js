@@ -45,6 +45,7 @@ const opIc = (id) => id === 'blubs' ? `<span class="ic">${A.zwam()}</span>` : id
 const held = (s) => meta.state.figuur === 'pip' ? A.pip(s) : A.snuf(s);
 const rust = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion:reduce)').matches;
 
+A.zetLijsten();
 const root = $('#ui'); const el = {}; const luister = {}; let nu = null, terugNaar = 'titel', timers = [];
 const emit = (e, d) => { for (const f of (luister[e] || []).slice()) try { f(d); } catch (x) { console.error(x); } };
 const later = (f, ms) => { const t = setTimeout(f, ms); timers.push(t); return t; };
@@ -52,7 +53,7 @@ const her = (n, c) => { n.classList.remove(c); void n.offsetWidth; n.classList.a
 const knop = (doe, inh, cls = '', extra = '') => `<button type="button" class="knop ${cls}" data-doe="${doe}" ${extra}>${inh}</button>`;
 const hoedknop = (doe, t, cls = '') => `<button type="button" class="hk ${cls}" data-doe="${doe}">${A.hoed()}<span class="k">${t}</span></button>`;
 const stof = () => `<div class="stof t" aria-label="Cash">${ic('ster')}<b class="mt">0</b></div>`;
-const blad = `${A.bladeren('onder')}${A.bladeren('onder').replace('blad onder', 'blad onder sp')}`;
+const blad = () => `${A.bladeren('onder')}${A.bladeren('onder').replace('blad onder', 'blad onder sp')}`;
 
 // ================= deeltjes (sterren, confetti) op een eigen canvasje =================
 const fx = { p: [], cv: null, g: null, raf: 0, t: 0 };
@@ -84,13 +85,13 @@ function munten(anim) { for (const m of $$('.scherm.aan .mt:not(.eigen)')) { con
 
 // ================= opbouw per scherm (pas bij eerste gebruik) =================
 const bouw = {
-  titel: () => `${blad}${A.logo()}
+  titel: () => `${blad()}${A.logo()}
     <div class="rb" style="align-items:center">${stof()}${vol.kan ? knop('vol', ic('groot'), 'rond', 'aria-label="Full screen"') : ''}${knop('instellingen', ic('tand'), 'rond', 'aria-label="Settings"')}</div>
     <div class="lo">${knop('naar:winkel', `${ic('winkel')}Shop`, 'tegel hout')}${knop('naar:poppetjes', `${ic('poppetjes')}Heroes`, 'tegel hout')}${knop('naar:opdrachten', `${ic('lijst')}Goals`, 'tegel hout')}${knop('naar:ei', `${ic('ei')}<span class="eit">Egg</span>`, 'tegel hout')}</div>
     <div class="rec k"></div><div class="ro">${hoedknop('play', 'Play', 'adem')}</div>`,
   start: () => `<div class="lb">${knop('home', ic('huis'), 'rond', 'aria-label="Back to title"')}</div>
     <div class="portier"><div class="k nm"></div><div class="balk"><u></u><i></i></div></div>
-    <div class="vinger"><svg class="spoor" viewBox="0 0 128 64"><path d="M118 10 Q60 14 12 46" fill="none" stroke="#1d1240" stroke-width="11" stroke-linecap="round"/><path d="M118 10 Q60 14 12 46" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/></svg><div class="hnd">${A.hand()}</div></div>
+    <div class="vinger"><svg class="spoor" viewBox="0 0 128 64"><path d="M118 10 Q60 14 12 46" fill="none" stroke="#170f1f" stroke-width="11" stroke-linecap="round"/><path d="M118 10 Q60 14 12 46" fill="none" stroke="#fff3d6" stroke-width="6" stroke-linecap="round"/></svg><div class="hnd">${A.hand()}</div></div>
     <div class="tip k"></div><div class="ro kaarten"></div>`,
   hud: () => `<div class="flits"></div><div class="gevaar"></div>
     <div class="dash"><div class="dash-vakken"></div><div class="dash-knop"><div class="uit">${A.icoon('bliksem')}</div><div class="in">${A.icoon('bliksem')}</div></div></div>
@@ -101,11 +102,11 @@ const bouw = {
     <div class="weg"><b class="t vast">0 m</b><div class="lijn"><i></i><s class="rm" hidden></s><s class="vl" hidden></s><u></u></div><span class="ic wal">${A.icoon('knoest')}</span></div>
     <div class="tikhint" hidden>${`<span class="ic">${A.hand()}</span>`}<b class="k"></b></div>
     <div class="wand" hidden><div class="k">Giant Shroom</div><div class="balk"><i></i></div></div>`,
-  uitslag: () => `${blad}<div class="held"></div><div class="bord hout"></div><div class="ukn"></div>`,
+  uitslag: () => `${blad()}<div class="held"></div><div class="bord hout"></div><div class="ukn"></div>`,
   winkel: () => `<div class="kop">${knop('terug', ic('terug'), 'rond', 'aria-label="Back"')}<div class="tabs">${B.GROEPEN.map(([g, n]) => knop('tab:' + g, n, 'turq')).join('')}</div>${stof()}${knop('play', 'Fly!', 'goud')}</div><div class="rek"></div><div class="straks"></div>`,
-  poppetjes: () => `${blad}<div class="kop">${knop('terug', ic('terug'), 'rond', 'aria-label="Back"')}<h2>Who's flying?</h2>${knop('play', 'Fly!', 'goud')}</div><div class="rij3"></div>`,
-  opdrachten: () => `${blad}<div class="kop">${knop('terug', ic('terug'), 'rond', 'aria-label="Back"')}<h2>Goals</h2>${stof()}${knop('play', 'Fly!', 'goud')}</div><div class="rij3"></div>`,
-  ei: () => `${blad}<div class="kop">${knop('terug', ic('terug'), 'rond', 'aria-label="Back"')}<h2>Surprise Egg</h2>${stof()}</div><div class="eiplek" data-doe="ei" role="button" aria-label="Tap the egg"></div><div class="eitip k"></div>`,
+  poppetjes: () => `${blad()}<div class="kop">${knop('terug', ic('terug'), 'rond', 'aria-label="Back"')}<h2>Who's flying?</h2>${knop('play', 'Fly!', 'goud')}</div><div class="rij3"></div>`,
+  opdrachten: () => `${blad()}<div class="kop">${knop('terug', ic('terug'), 'rond', 'aria-label="Back"')}<h2>Goals</h2>${stof()}${knop('play', 'Fly!', 'goud')}</div><div class="rij3"></div>`,
+  ei: () => `${blad()}<div class="kop">${knop('terug', ic('terug'), 'rond', 'aria-label="Back"')}<h2>Surprise Egg</h2>${stof()}</div><div class="eiplek" data-doe="ei" role="button" aria-label="Tap the egg"></div><div class="eitip k"></div>`,
   pauze: () => '<div class="pp hout"></div>',
 };
 const VOL = ['uitslag', 'winkel', 'ei', 'pauze', 'poppetjes', 'opdrachten'];
@@ -354,7 +355,7 @@ const ui = {
   ko(naam, munten, o = {}) {
     const vlak = o.vlak !== false, ms = o.ms || 1200, n = document.createElement('div'); $('.ko', root)?.remove(); ui.pop(null); flitsT = performance.now(); n.className = 'ko' + (vlak ? ' vlak' : '');
     n.innerHTML = `${vlak ? `<div class="ko-straal"></div><div class="ko-pop">${A.blub(o.kleur || ['blauw', 'roze', 'paars'][meta.portier().i] || 'blauw')}</div>` : ''}<div class="ko-woord">${A.koWoord()}<div class="k ko-naam"></div>${munten ? `<div class="k ko-munt">${ic('ster')}+${nl(munten)}</div>` : ''}</div><div class="ko-wit"></div>`;
-    $('.ko-naam', n).textContent = naam ? naam + ' ligt!' : ''; root.insertBefore(n, fx.cv); speelAf($('.ko-wit', n), [{ opacity: vlak ? 1 : 0.35 }, { opacity: 0 }], 160, 'linear');
+    $('.ko-naam', n).textContent = naam ? naam + ' is down!' : ''; root.insertBefore(n, fx.cv); speelAf($('.ko-wit', n), [{ opacity: vlak ? 1 : 0.35 }, { opacity: 0 }], 160, 'linear');
     speelAf($('.ko-woord', n), [{ transform: 'translate(-50%,-50%) scale(3.2) rotate(-14deg)', opacity: 0 }, { transform: 'translate(-50%,-50%) scale(.9) rotate(-5deg)', opacity: 1, offset: 0.13 }, { transform: 'translate(-50%,-50%) scale(1) rotate(-6deg)', offset: 0.2 }, { transform: 'translate(-50%,-50%) scale(1.07) rotate(-6deg)' }], ms, 'linear');
     if (vlak) speelAf($('.ko-pop', n), [{ transform: 'translate(0,0) rotate(0) scale(1)' }, { transform: 'translate(34rem,-13rem) rotate(900deg) scale(.55)' }], ms * 0.95, 'cubic-bezier(.15,.6,.5,1)');
     return new Promise((r) => setTimeout(() => { const eind = () => { n.remove(); r(); }; if (n.animate && n.isConnected) { n.animate([{ clipPath: 'inset(0 0 0 0)' }, { clipPath: 'inset(0 100% 0 0)' }], { duration: 110, fill: 'forwards' }).onfinish = eind; } else eind(); }, ms - 110));

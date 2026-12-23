@@ -106,6 +106,8 @@ const FX = {
   vuurwerk(t) { B('dreun', t + 0.1, 0.35, { r: 1.9, rev: 0.7 }); N('highpass', t + 0.12, 5000, 3000, 0.35, 0.14, { rev: 0.5 }); },
   slak(t) { T('sawtooth', t, 42, 210, 0.75, 0.4, { lp: 700, lp1: 2200, a: 0.02 }); N('bandpass', t, 400, 3200, 0.8, 0.6, { a: 0.04, q: 0.7 }); B('klap', t, 0.7, { r: 0.8 }); },
   vogel(t) { T('sawtooth', t, 780, 1500, 0.1, 0.13, { lp: 4200 }); T('sawtooth', t + 0.09, 1500, 560, 0.3, 0.15, { lp: 4200, lp1: 1200, rev: 0.5 }); N('lowpass', t, 2400, 260, 0.35, 0.6, { a: 0.03 }); },
+  bij(t) { for (let i = 0; i < 3; i++) T('sawtooth', t + i * 0.09, 150 + 34 * i, 205 + 40 * i, 0.11, 0.17, { lp: 1100, a: 0.02 }); N('lowpass', t, 900, 300, 0.2, 0.4); },
+  zoem(t, o = {}) { const p = 1 + 0.5 * (o.p || 0); T('sawtooth', t, 142 * p, (o.op === false ? 118 : 176) * p, 0.19, 0.13, { lp: 1000, a: 0.03, h: 0.4 }); T('triangle', t, 284 * p, (o.op === false ? 236 : 352) * p, 0.15, 0.07, { a: 0.03 }); },
   vleugel(t) { N('lowpass', t, 500, 1700, 0.07, 0.8, { a: 0.02 }); N('lowpass', t + 0.08, 1500, 200, 0.14, 0.7); T('sine', t + 0.05, 120, 48, 0.14, 0.55); },
   pluis(t) { N('bandpass', t, 600, 6500, 0.45, 0.5, { a: 0.1, q: 1.2 }); for (const k of [0, 7, 12, 15]) T('sawtooth', t, hz(52 + k) * 0.5, hz(52 + k), 0.55, 0.075, { lp: 900, lp1: 4200, glide: 0.25, a: 0.02, h: 0.5, rev: 0.4 }); B('klap', t, 0.5); },
   kwaak(t, o = {}) { const p = 1 + 0.12 * (o.n || 0); for (let i = 0; i < 2; i++) T('sawtooth', t + i * 0.085, 92 * p, 150 * p, 0.075, 0.34, { lp: 900, q: 6 }); N('bandpass', t, 520 * p, 760 * p, 0.17, 0.28, { q: 5 }); },

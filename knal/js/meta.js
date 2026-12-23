@@ -49,6 +49,7 @@ export function clean(raw) {
   { const l = int(obj(r.upgrades).veer, 0, 9); let terug = 0; if (!oud) for (let i = 0; i < l; i++) terug += 1500 * B.TRAP[i]; s.munten += terug; }      // Spring Power bestaat niet meer: geld terug
   s.hulp = {}; for (const h of B.HELPERS) s.hulp[h.id] = int(obj(r.hulp)[h.id], h.start, oud ? 3 : B.HELPER_MAX);
   if (obj(r.hulp).eenhoorn > 0) s.hulp.vuurvogel = Math.max(s.hulp.vuurvogel, int(r.hulp.eenhoorn, 0, B.HELPER_MAX));      // de vuurvogel heeft de plek van de eenhoorn
+  if (obj(r.hulp).feestkever > 0) s.hulp.bij = Math.max(s.hulp.bij, int(r.hulp.feestkever, 0, B.HELPER_MAX));      // de Rodeobij heeft de plek van de feestkever
   if (obj(r.hulp).bubbel > 0) s.hulp.worm = Math.max(s.hulp.worm, int(r.hulp.bubbel, 0, B.HELPER_MAX));      // de Tunnelworm heeft de plek van de bubbel
   s.figuren = { snuf: true, pip: obj(r.figuren).pip === true };
   s.figuur = s.figuren[r.figuur] === true ? r.figuur : 'snuf';

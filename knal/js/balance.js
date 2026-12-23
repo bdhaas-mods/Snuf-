@@ -68,7 +68,7 @@ export const HELPERS = [
   { id: 'geldkar',   naam: 'Cash Cart',     kort: 'Tap: the cart jumps. Fill it with cash!', start: 0, op: 300,  prijzen: [2500, 14000, 150000, 1350000] },
   { id: 'kanonkrab', naam: 'Cannon Crab',   kort: 'Tap: you fly where the barrel points.',  start: 0, op: 700,  prijzen: [4000, 18000, 200000, 1800000] },
   { id: 'kikker',    naam: 'Bullfrog',      kort: 'Tap right when he lands: bigger leaps!', start: 0, op: 1100, prijzen: [8000, 24000, 260000, 2300000] },
-  { id: 'feestkever', naam: 'Party Beetle', kort: 'Tap as fast as you can to break it!',         start: 0, na: 1,    prijzen: [12000, 30000, 350000, 3000000] },
+  { id: 'bij',       naam: 'Rodeo Bee',   kort: 'Tap fast, or she throws you off!', start: 0, na: 1,    prijzen: [12000, 30000, 350000, 3000000] },
   { id: 'vuurvogel', naam: 'Firebird',   kort: 'Tap to flap, follow the cash.', start: 0, op: 1600, prijzen: [15000, 45000, 500000, 4500000] },
   { id: 'hemelpijl', naam: 'Skyrocket',   kort: 'Tap on green to go higher, three times!',      start: 0, op: 2200, prijzen: [25000, 75000, 800000, 7000000] },
   { id: 'spin',      naam: 'Swing Spider', kort: 'Let go before it eats you!',           start: 0, op: 2900, prijzen: [45000, 130000, 1400000, 12000000] },
@@ -84,7 +84,8 @@ export function gulleCoins(l) { return [0, 50, 90, 150, 250][l] || 0; }
 
 // metertje op de raket: halve breedte van groen en van oranje, als deel van de cirkel (0 = bovenaan); omwentelingen per seconde per knal
 export const METER_GROEN = 0.075, METER_ORANJE = 0.175, METER_TEMPO = [0.80, 0.98, 1.18];
-export const feestBuit = l => 0.7 + 0.3 * l, FEEST_TIKKEN = 14, karTijd = l => 3.3 + 0.2 * l, karBuit = l => 0.9 + 0.2 * l;
+// Rodeobij: elke tik geeft grip, de grip lekt weg; op nul word je eraf gesmeten
+export const bijBuit = l => 0.7 + 0.3 * l, BIJ_TIJD = 3.4, BIJ_TIK = 0.125, bijLek = (t, l) => (0.52 + 0.10 * t) / (1 + 0.09 * (l - 1)), karTijd = l => 3.3 + 0.2 * l, karBuit = l => 0.9 + 0.2 * l;
 
 // ---------- formules ----------
 export function launchSpeed(l) { return 41 + 6.2 * l; }

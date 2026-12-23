@@ -2,8 +2,9 @@
 // Eén vaste simulatiestap met interpolatie; de echte tijd wordt altijd ingehaald (ook bij weinig beelden/s). Geen slow-motion; alleen een
 // K.O. van de portier zet de wereld heel even stil.
 import * as THREE from 'three';
-import { createSim, STEP, VEREN, LAUNCH_Y, PORTIER_X, schotTijd, HELPER_DEF, distanceCoins } from './physics.js';
+import { createSim, STEP, VEREN, LAUNCH_Y, PORTIER_X, schotTijd, HELPER_DEF, SPIN_OP, distanceCoins } from './physics.js';
 import { GATES, ZONES, PORTIERS } from './balance.js';
+import { tekenBiljet } from './fx_blad.js';
 import { maakAarde, AARDE_Z } from './world.js';
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, k) => a + (b - a) * k;
@@ -39,32 +40,33 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
   const HOPT = { vx: 0, vy: 0, speed: 0 }, POPT = {}, hero2 = { x: 0, y: 0 }, spil = { x: 0, y: 0 }, HAND = 2.55, FH = { x: 0, y: 0, vx: 0, vy: 0 };
 
   // ---------- geld: bundels biljetten in de lucht, losse wapperende biljetten uit wat je kapot maakt ----------
-  // eigen ontwerp: groen papier, crème band of ovaal met een paddenstoel erop, dikke inktrand (een net iets grotere, dunnere plaat)
-  const geldGeo = (bundel) => {
-    const P = [], C = [], c = new THREE.Color(), W = 1.16, H = 0.68, D = bundel ? 0.24 : 0.05, bocht = bundel ? 0.10 : 0.34, INKT = 0x1d1240;
-    const plus = (g, hex) => { g = g.index ? g.toNonIndexed() : g; const p = g.attributes.position.array; c.set(hex); for (let i = 0; i < p.length; i += 3) { const x = p[i]; P.push(x, p[i + 1], p[i + 2] - bocht * (x * x - 0.12)); C.push(c.r, c.g, c.b); } };
-    const plaat = (w, h, d, hex, x = 0, y = 0) => plus(new THREE.BoxGeometry(w, h, d, 8, 1, 1).translate(x, y, 0), hex);
-    const vorm = (sh, d, hex) => plus(new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: false, curveSegments: 7 }).translate(0, 0, -d / 2), hex);
-    const zwam = (k, y0) => { const s = new THREE.Shape(); s.moveTo(-0.23 - k, y0 - k); s.absellipse(0, y0, 0.23 + k, 0.21 + k, Math.PI, 0, true); s.lineTo(0.23 + k, y0 - k); s.lineTo(0.09 + k, y0 - k); s.lineTo(0.10 + k, y0 - 0.21 - k); s.lineTo(-0.10 - k, y0 - 0.21 - k); s.lineTo(-0.09 - k, y0 - k); s.closePath(); return s; };
-    const cap = (y0) => { const s = new THREE.Shape(); s.absellipse(0, y0, 0.23, 0.21, 0, Math.PI, false); s.closePath(); return s; };
-    plaat(W + 0.16, H + 0.16, D * 0.7, INKT); plaat(W, H, D, 0x3fbf62); plaat(W - 0.14, H - 0.14, D + 0.012, 0xbdf0a8); plaat(W - 0.22, H - 0.22, D + 0.022, 0x58cf72);
-    if (bundel) { plaat(0.62, H + 0.17, D + 0.03, INKT); plaat(0.52, H + 0.05, D + 0.07, 0xfff1cf); }
-    else { const o = new THREE.Shape(); o.absellipse(0, 0, 0.33, 0.28, 0, Math.PI * 2, false); vorm(o, D + 0.03, 0xfff1cf); }
-    vorm(zwam(0.045, 0.0), D + 0.09, INKT); vorm(zwam(0, 0.0), D + 0.11, 0xffe0b0); vorm(cap(0.0), D + 0.13, 0xff4a3d);
-    for (const [x, y] of [[-0.10, 0.07], [0.09, 0.11]]) { const s = new THREE.Shape(); s.absellipse(x, y, 0.045, 0.04, 0, Math.PI * 2, false); vorm(s, D + 0.15, 0xffffff); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); return g;
+  const geldT = { value: 0 };
+  // stapeltje biljetten, één keer getekend: drie scheve biljetten op elkaar met een papieren band eromheen
+  const bundelMat = () => {
+    const c = document.createElement('canvas'); c.width = 384; c.height = 288; const x = c.getContext('2d'), K = ['#1a7a56', '#3fc062', '#bdf0a8', '#fff1cf', '#ff4a3d', '#1d1240', '#ffffff'], leg = (dx, dy, a, l) => { x.save(); x.translate(192 + dx, 144 + dy); x.rotate(a); x.translate(-150, -88); tekenBiljet(x, 300, 176, K, l); x.restore(); };
+    leg(10, 34, 0.10, 0); leg(-6, 18, -0.07, 0); leg(4, 6, 0.045, 0); leg(-2, -10, -0.015, 1);
+    x.translate(104, 134); x.rotate(-0.015); x.lineJoin = 'round'; const band = () => { x.beginPath(); x.moveTo(-19, -94); x.quadraticCurveTo(2, -100, 21, -95); x.quadraticCurveTo(26, 0, 22, 90); x.lineTo(20, 126); x.quadraticCurveTo(0, 131, -17, 125); x.lineTo(-18, 90); x.quadraticCurveTo(-13, 0, -19, -94); x.closePath(); }; band(); x.fillStyle = K[3]; x.fill(); x.save(); x.clip(); x.fillStyle = '#e3b98a'; x.fillRect(9, -110, 30, 260); x.fillRect(-40, 84, 80, 60); x.restore(); band(); x.lineWidth = 11; x.strokeStyle = K[5]; x.stroke();
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 2; const m = new THREE.MeshBasicMaterial({ map: t, alphaTest: 0.5, side: THREE.DoubleSide, toneMapped: false });
+    m.onBeforeCompile = (s) => { s.uniforms.uT = geldT; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed.y += 0.045 * sin(position.x * 3.2 - uT * 7.0 + instanceMatrix[3].x * 0.9);`); }; m.customProgramCacheKey = () => 'bundel'; return m;
   };
-  const geldT = { value: 0 }, geldMat = (slap) => { const m = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); m.onBeforeCompile = (s) => { s.uniforms.uT = geldT; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed.z += ${slap} * sin(position.x * 4.5 + uT * 13.0 + instanceMatrix[3].x * 0.7);`); }; m.customProgramCacheKey = () => 'geld' + slap; return m; };
-  const STARS = 80, starMesh = new THREE.InstancedMesh(geldGeo(true), geldMat('0.035'), STARS); starMesh.frustumCulled = false; starMesh.count = 0; starMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(starMesh);
+  const STARS = 80, starMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.56, 1.17, 6, 1), bundelMat(), STARS); starMesh.frustumCulled = false; starMesh.count = 0; starMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(starMesh);
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler();
 
-  const touw = [[0.14, 0x1d1240], [0.07, 0xffffff]].map(([d, c], i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(d, 1).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ color: c })); m.visible = false; m.frustumCulled = false; m.position.z = 0.5 + i * 0.05; scene.add(m); return m; });
+  const touw = [[0.25, 0x1d1240], [0.13, 0xffffff]].map(([d, c], i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(d, 1).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ color: c })); m.visible = false; m.frustumCulled = false; m.position.z = 0.5 + i * 0.05; scene.add(m); return m; });
   function syncTouw(s) {       // draad van de Slingerspin: van zijn poten naar de handen van Snuf
     const aan = s.mode === 'spin' && !!G.ride; for (const m of touw) m.visible = aan; if (!aan) return;
     const z = heroRot, hx = hero2.x - Math.sin(z) * HAND, hy = hero2.y + Math.cos(z) * HAND, dx = spil.x - hx, dy = spil.y - hy; for (const m of touw) { m.position.x = hx; m.position.y = hy; m.scale.y = Math.hypot(dx, dy); m.rotation.z = -Math.atan2(dx, dy); }
   }
   // ---------- buit: biljetten springen uit wat je kapot maakt en vliegen naar je teller ----------
-  const BUIT = 64, coinMesh = new THREE.InstancedMesh(geldGeo(false), geldMat('0.11'), BUIT); coinMesh.frustumCulled = false; coinMesh.count = 0; coinMesh.renderOrder = 9; coinMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(coinMesh);
+  // Eén vel papier dat echt golft: getekende voor- en schaduwkant naast elkaar op een plaatje, de shader kiest per plooi.
+  const biljetMat = () => {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 160; const x = c.getContext('2d'); [1, 0].forEach((licht, i) => { x.save(); x.translate(i * 256 + 8, 4); tekenBiljet(x, 240, 150, ['#1a7a56', '#3fc062', '#bdf0a8', '#fff1cf', '#ff4a3d', '#1d1240', '#ffffff'], licht); x.restore(); });
+    const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 2; const m = new THREE.MeshBasicMaterial({ map: tx, alphaTest: 0.5, side: THREE.DoubleSide, toneMapped: false });
+    m.onBeforeCompile = (s) => { s.uniforms.uT = geldT; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT; varying float vPl;').replace('#include <begin_vertex>', `#include <begin_vertex>
+float gf = instanceMatrix[3].z * 40.0, g0 = position.x * 3.3 - uT * 15.0 + gf + position.y * 0.9, am = 0.15 * (0.75 + 0.5 * (position.x / 1.3 + 0.5)); transformed.y += am * sin(g0); transformed.x -= 0.07 * sin(g0 * 2.0); transformed.z += 0.22 * cos(g0); vPl = cos(g0) + 0.25 * sin(position.y * 6.0);`);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vPl;').replace('#include <map_fragment>', 'vec2 bu = vec2(vMapUv.x * 0.5, vMapUv.y); vec4 sampledDiffuseColor = texture2D(map, bu + vec2(vPl > 0.42 ? 0.5 : 0.0, 0.0), -0.6); diffuseColor *= sampledDiffuseColor;'); }; m.customProgramCacheKey = () => 'biljet'; return m;
+  };
+  const BUIT = 64, coinMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.42, 0.90, 12, 2), biljetMat(), BUIT); coinMesh.frustumCulled = false; coinMesh.count = 0; coinMesh.renderOrder = 9; coinMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(coinMesh);
   const buit = Array.from({ length: BUIT }, () => ({ aan: false })); let buitK = 0, doel = { x: 0.83, y: 0.05 }; const som = { n: 0, x: 0, y: 0, t: -9 };
   function geef(x, y, coins, muur, stil) {      // stil: wel biljetten, geen bedrag in beeld
           // hooguit 6 biljetten per rakker, het getal vertelt de rest
@@ -79,7 +81,8 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
       // het geld reist met Snuf mee (b.x is ten opzichte van hem), waaiert boven hem uit en schiet dan naar hem toe
       if (b.t < b.kant) { b.vy -= 38 * dt; b.vx *= 1 - 2.2 * dt; b.x += b.vx * dt; b.y += b.vy * dt; if (b.y < 0.45) { b.y = 0.45; b.vy *= -0.5; } b.sx = b.x; b.sy = b.y - hero2.y; }
       else { const q = (b.t - b.kant) / 0.26; if (q >= 1) { b.aan = false; if (t - muntT > 0.045) { muntT = t; play('munt'); ui.muntHop(); } continue; } const k = q * q; _p.set(0, 0, 0); b.x = lerp(b.sx, 0, k); b.y = hero2.y + lerp(b.sy, 1.2, k); }
-      _q.setFromEuler(_e.set(0.7 * Math.sin(t * 9 + b.ph), 0.8 * Math.sin(t * 7 + b.ph * 2), 0.5 * Math.sin(t * 8 + b.ph * 3))); _p.set(b.x + hero2.x, b.y, 3); _s.setScalar(b.t < b.kant ? Math.min(1.25, 0.5 + b.t * 9) : lerp(1.25, 0.45, (b.t - b.kant) / 0.26)); _m.compose(_p, _q, _s); coinMesh.setMatrixAt(n++, _m);
+      // dwarrelt: kantelt traag om zijn as, leunt in de richting waarin hij gaat; de golf zelf zit in het papier
+      _q.setFromEuler(_e.set(0.55 * Math.sin(t * 6 + b.ph), 0.45 * Math.sin(t * 5 + b.ph * 2), 0.42 * Math.sin(t * 5.5 + b.ph * 3) - clamp(b.vx * 0.03, -0.3, 0.3))); _p.set(b.x + hero2.x, b.y, 3 + b.ph * 0.05); _s.setScalar(b.t < b.kant ? Math.min(1.2, 0.5 + b.t * 9) : lerp(1.2, 0.45, (b.t - b.kant) / 0.26)); _m.compose(_p, _q, _s); coinMesh.setMatrixAt(n++, _m);
     }
     coinMesh.count = n; if (n) coinMesh.instanceMatrix.needsUpdate = true;
     if (som.open) { som.open = false; const nieuw = som.nieuw; som.nieuw = false; ui.plus(clamp((som.x - c.x) / w + 0.5, 0.15, 0.88), clamp(0.5 - (som.y + 2.6 - c.y) / c.h, 0.12, 0.8), som.n, nieuw); }
@@ -253,17 +256,19 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
       case 'hulp': {
         if (v) { view.delete(e.id); release(v); } G.eind = 0;
         { const g = 'k_' + e.kind; if (KENNIS[e.kind] && !meta.state.gezien[g] && !G.stil) { meta.state.gezien[g] = true; G.kaart = true; ui.kennis({ id: e.kind, stappen: KENNIS[e.kind] }, () => { G.kaart = false; }); } }
-        play('hulp'); fx.trail('duik', false); tril(18); if (kevertip && e.kind === 'feestkever') { kevertip = false; ui.toast('New: Party Beetle unlocked!', 'feestkever'); }
+        play('hulp'); fx.trail('duik', false); tril(18); if (kevertip && e.kind === 'bij') { kevertip = false; ui.toast('New: Rodeo Bee unlocked!', 'bij'); }
         if (e.kind === 'boembes') { bump(1.2); dreun = -0.4; play('boem'); burst('knal', e.x, 1, { power: 1.6 }); burst('vonken', e.x, 1, { n: 16, power: 1.3 }); act('stuiter'); }
         else if (e.kind === 'pluis') { ui.tip('Hit a dash: longer turbo!'); play('pluis'); fx.trail('regenboog', true); fx.screen('regenboog', 0.45); burst('confetti', e.x, e.y, { n: 16, power: 1.3 }); act('vlieg'); }
-        else { G.ride = grab(e.kind); G.rideKind = e.kind; G.ride.setAction({ raketslak: 'span', vuurvogel: 'grijp', worm: 'graaf', kikker: 'spring', hemelpijl: 'vlieg', feestkever: 'zweef', spin: 'zwaai', kanonkrab: 'mik', geldkar: 'rijd' }[e.kind]); act({ raketslak: 'slak', vuurvogel: 'vuurvogelhang', worm: 'slak', kikker: 'slak', hemelpijl: 'slak', feestkever: 'juich', spin: 'vuurvogelhang', kanonkrab: 'klaar', geldkar: 'slak' }[e.kind]); play({ raketslak: 'slak', vuurvogel: 'vogel', worm: 'graaf', kikker: 'kwaak', hemelpijl: 'slak', feestkever: 'gulle', spin: 'sprong', kanonkrab: 'plak', geldkar: 'gulle' }[e.kind]); if (e.kind === 'raketslak' || e.kind === 'hemelpijl') fx.trail('rook', true); if (e.kind === 'vuurvogel') { fx.trail('vuur', true); } if (UITLEG[e.kind]) hint(e.kind, UITLEG[e.kind]); }
+        else { G.ride = grab(e.kind); G.rideKind = e.kind; G.ride.setAction({ raketslak: 'span', vuurvogel: 'grijp', worm: 'graaf', kikker: 'spring', hemelpijl: 'vlieg', bij: 'rijd', spin: 'zwaai', kanonkrab: 'mik', geldkar: 'rijd' }[e.kind]); act({ raketslak: 'slak', vuurvogel: 'vuurvogelhang', worm: 'slak', kikker: 'slak', hemelpijl: 'slak', bij: 'slak', spin: 'vuurvogelhang', kanonkrab: 'klaar', geldkar: 'slak' }[e.kind]); play({ raketslak: 'slak', vuurvogel: 'vogel', worm: 'graaf', kikker: 'kwaak', hemelpijl: 'slak', bij: 'bij', spin: 'sprong', kanonkrab: 'plak', geldkar: 'gulle' }[e.kind]); if (e.kind === 'raketslak' || e.kind === 'hemelpijl') fx.trail('rook', true); if (e.kind === 'vuurvogel') { fx.trail('vuur', true); } if (UITLEG[e.kind]) hint(e.kind, UITLEG[e.kind]); }
         break; }
       case 'wolk': { act('stuiter'); play('sprong'); if (v) v.a.setAction('zweef'), v.a.setAction('boing'); burst('wolkje', e.x, e.y + 0.8, { power: e.dash ? 1.4 : 1 }); if (e.dash) { fx.trail('duik', false); bump(0.3); play('stuiter', { combo: 12 }); } break; }
       case 'pijlknal': { const g = e.q > 1; play('knal', { vol: g ? 0.9 : 0.6 }); if (g) play('voltreffer'); burst('knal', s.x - 1.2, s.y - 0.6, { power: g ? 1.0 : 0.6 }); burst('vonken', s.x - 1.2, s.y - 0.6, { n: g ? 16 : 7, power: g ? 1.4 : 0.8, color: g ? 0x9bff5a : 0xffb04a }); if (g) burst('ring', s.x, s.y + 1, { power: 1.3 }); bump(g ? 0.6 : 0.3); tril(g ? [20, 15, 45] : 20); break; }
       case 'pijlboem': fx.trail('rook', false); endRide(false); act('stuiter'); play('boem'); burst('knal', s.x, s.y + 0.6, { power: 1.4 }); burst('brok', s.x, s.y + 0.6, { n: 9, power: 0.9, vx: s.vx, kleuren: [0xf4f0ff, 0xe8402c, 0xffd873] }); bump(0.8); tril([60, 30, 30]); break;
       case 'pijllos': fx.trail('rook', false); endRide(true); act('stuiter'); play('sprong'); burst('wolkje', s.x - 0.6, s.y, { power: 1 }); if (e.n >= 3) { play('vuurwerk'); burst('vuurwerk', s.x + 1, s.y + 2, { n: 2 }); } break;
-      case 'mep': { G.ride && hitKever(); play('plet', { combo: 4 + e.n }); act('inslag'); burst('munten', s.x + 1.6, s.y + 1.4, { n: 2 }); if (e.n % 3 === 0) burst('confetti', s.x + 1.6, s.y + 1.2, { n: 5 }); bump(0.18); break; }
-      case 'feestknal': { ui.tik(null); endRide(); act('juich'); play('boem'); play('vuurwerk'); burst('confetti', e.x + 1.5, e.y + 1.5, { n: e.vol ? 34 : 18, power: 1.4 }); burst('munten', e.x + 1.5, e.y + 1.5, { n: e.vol ? 16 : 8, power: 1.3 }); bump(0.9); pop((e.vol ? 'Cleaned out! +' : 'Party! +') + ui.geld(e.coins), 'super'); setTimeout(() => { if (G.phase === 'vlucht' && G.sim === simNu && G.sim.s.mode === 'vlieg') act('vlieg'); }, 260); break; }
+      case 'bijtik': { if (G.ride) G.ride.setAction(e.wip > 0 ? 'op' : 'neer'); play('zoem', { p: clamp(e.n / 20, 0, 1), op: e.wip > 0 }); burst('munten', s.x + 0.4, s.y + 0.6, { n: 1 }); burst('stof', s.x - 1.6, s.y - e.wip, { power: 0.35, n: 3 }); bump(0.10); tril(8); break; }
+      case 'bijlos': { ui.tik(null); endRide(true); act('stuiter'); play('sprong'); play('gulle'); burst('ring', s.x, s.y + 1, { power: 1.4 }); burst('munten', s.x + 1, s.y + 1, { n: Math.round(8 + 12 * e.q), power: 1.3 }); bump(0.5); tril([25, 20, 50]); pop((e.q >= 1 ? 'Bee tamed! +' : 'Hang on! +') + ui.geld(e.coins), 'super'); break; }
+      case 'bijaf': ui.tik(null); blijf('gooi'); act('geprikt'); play('vleugel'); play('zoem', { p: 1 }); burst('dash', s.x, s.y + 1); bump(0.4); tril(30); pop('Thrown off!', 'rood'); break;
+      case 'bijsmak': act('inslag'); G.hero.bump(-7); play('inslag', { p: 1 }); play('grond'); burst('stof', s.x, 0.1, { power: 1.7 }); burst('brok', s.x, 0.4, { n: 7, power: 0.8, vx: s.vx }); bump(1.1); dreun = -0.42; hitT = 0.07; tril([60, 20, 30]); break;
       case 'slaksprong': if (G.ride) G.ride.setAction('los'); endRide(true); fx.trail('rook', false); act('stuiter'); play('knal'); burst('knal', s.x - 1, s.y, { power: 0.55 + 0.6 * e.q }); bump(0.3 + 0.5 * e.q); beloon(e); break;
       case 'vogelweg': ui.tik(null); endRide(true); fx.trail('vuur', false); act('stuiter'); play('vogel'); beloon(e); break;
       case 'wormkeer': play('graaf', { vol: 0.5 }); aardKlets(s.x + 0.8, s.y + 1, 5, 0.6); break;
@@ -292,7 +297,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
         const g = G.sim.gates[e.i]; ui.tik(null); ui.wand(null); meta.zetGang(e.i, g.gang); world.setHuid(e.i, s.y + 1, true); world.shakeGate(e.i, 1); hitT = e.eerste ? 0.16 : 0.08; bump(1.4); dreun = -0.4; tril(e.eerste ? [40, 40, 120] : [30, 30, 60]);
         play('poortdoor'); play('vuurwerk'); act('stuiter'); burst('knal', e.x + 1, s.y + 1, { power: 1.6 }); burst('klets', e.x + 1, s.y + 1, { color: HUID, power: 2.2, n: 14 }); burst('klets', e.x + 3, s.y + 1.4, { color: VLEES, power: 1.8, n: 12 }); burst('munten', e.x + 7, s.y + 2, { n: e.eerste ? 18 : 9 }); if (e.eerste) burst('confetti', e.x + 4, s.y + 2, { n: 30, power: 1.4 }); burst('brok', e.x + 1, s.y + 1, { n: 18, power: 1.7, vx: s.vx }); burst('brok', e.x + 4, s.y + 1.5, { n: 8, power: 2.2, vx: s.vx * 1.6 }); fx.screen('flits', 'wit');
         pop(e.eerste ? 'Breakthrough!' : 'Through!', 'super', 'groot'); setTimeout(() => ui.toast((e.eerste ? 'Giant Shroom beaten: +' : 'Shroom bonus: +') + ui.geld(e.coins), 'ster'), 700);
-        if (e.i === 0 && !G.sim.stats.helpers.feestkever) { G.sim.stats.helpers.feestkever = 1; G.sim.addTest('hulp', 'feestkever', e.x + 64, 5.5); kevertip = true; }
+        if (e.i === 0 && !G.sim.stats.helpers.bij) { G.sim.stats.helpers.bij = 1; G.sim.addTest('hulp', 'bij', e.x + 64, 5.5); kevertip = true; }
         break; }
       case 'bordje': play('record'); burst('vuurwerk', s.x + 9, 7, { n: 8 }); ui.toast('To be continued… but feel free to fly on! +250,000 cash'); break;
       case 'reserve': play('doorstart'); bump(0.8); burst('knal', s.x, 1, { power: 1.2 }); act(s.mode === 'boor' ? 'bal' : 'vlieg'); pop('Backup Fire!', 'rood'); break;
@@ -301,9 +306,9 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
   }
 
   // ---------- hulpjes-acteurs (hergebruikt) ----------
-  const IDLE = { boembes: 'loop', raketslak: 'idle', vuurvogel: 'vlieg', pluis: 'zweef', worm: 'gat', kikker: 'loop', ei: 'zweef', wolk: 'zweef', hemelpijl: 'loop', feestkever: 'zweef', spin: 'zweef', kanonkrab: 'loop', geldkar: 'loop', veer0: 'rust', veer1: 'rust', veer2: 'rust' };
+  const IDLE = { boembes: 'loop', raketslak: 'idle', vuurvogel: 'vlieg', pluis: 'zweef', worm: 'gat', kikker: 'loop', ei: 'zweef', wolk: 'zweef', hemelpijl: 'loop', bij: 'zweef', spin: 'zweef', kanonkrab: 'loop', geldkar: 'loop', veer0: 'rust', veer1: 'rust', veer2: 'rust' };
   function grab(kind) {
-    const pool = pools[kind] || (pools[kind] = []), a = pool.pop() || kindNew(kind); a.root.visible = true; a.root.rotation.set(0, 0, 0); a.root.scale.setScalar(1); a.kind = kind; if (a.webStuk) a.webStuk(false); if (IDLE[kind]) a.setAction(IDLE[kind]); return a;
+    const pool = pools[kind] || (pools[kind] = []), a = pool.pop() || kindNew(kind); a.root.visible = true; a.root.rotation.set(0, 0, 0); a.root.scale.setScalar(1); a.kind = kind; if (a.webStuk) a.webStuk(false); if (a.hang) a.hang(0); if (IDLE[kind]) a.setAction(IDLE[kind]); return a;
   }
   const blijf = (n) => { const a = G.ride; if (!a) return; a.setAction(n); G.ride = null; legLeeg(); G.leave = { a, k: G.rideKind, t: 0, blijf: true }; };      // hij blijft staan waar hij was en schiet zo uit beeld
   function legLeeg() { const L = G.leave; if (L) { L.a.root.visible = false; pools[L.k].push(L.a); G.leave = null; } }      // de vorige vertrekker terug in de voorraad, anders raakt hij zoek
@@ -317,9 +322,9 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
     raketslak: [['duik', 'He winds up like a spring'], ['tik', 'Tap: launch! Tighter = harder']],
     kanonkrab: [['omhoog', 'The barrel swings up and down'], ['tik', 'Tap: you fly where it points']],
     geldkar: [['tik', 'Tap: the cart jumps'], ['ster', 'Follow the cash, fill the cart']],
-    feestkever: [['tik', 'Tap as fast as you can'], ['ster', 'Every tap gives cash']],
+    bij: [['tik', 'Tap fast: she bucks up and down'], ['duik', 'Too slow? She slams you down']],
     hemelpijl: [['tik', 'Tap when the needle is on green'], ['omhoog', 'Three boosts, but red blows it up']],
-    spin: [['omhoog', 'It reels you in: you swing faster'], ['tik', 'Tap: let go before it eats you']],
+    spin: [['omhoog', 'Grab his thread: he reels you in'], ['tik', 'Tap: let go before it eats you']],
     worm: [['tik', 'Tap: dig up or down'], ['ster', 'Follow the cash, dodge the rocks']],
     kikker: [['duik', 'He squats when he lands'], ['tik', 'Tap right then: bigger leap!']],
     pluis: [['omhoog', 'You have turbo'], ['duik', 'Hit a dash: longer turbo']],
@@ -328,9 +333,10 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
   const kennis = (k, d) => { const g = 'k_' + k; if (meta.state.gezien[g] || G.stil || G.kaart) return; meta.state.gezien[g] = true; G.kaart = true; ui.kennis({ ...d, stappen: KENNIS[k] }, () => { G.kaart = false; }); };
   const UITLEG = { hemelpijl: 'Tap on green!', raketslak: 'Tap: launch!', geldkar: 'Tap: jump!', vuurvogel: 'Tap: flap!', spin: 'Let go before it eats you!', kanonkrab: 'Tap: shoot where it points!', worm: 'Tap: up / down!', kikker: 'Tap when he lands!' };
   const OPVAL = 1.25;      // hulpjes staan vóór de renners en zijn een slag groter: geen pijltje nodig
-  const GROOT = { boembes: 1.2, geldkar: 1.08, pluis: 1.5, spin: 1.3, wolk: 1, feestkever: 1, vuurvogel: 1, hemelpijl: 1.15 };
+  const GROOT = { boembes: 1.2, geldkar: 1.08, pluis: 1.5, spin: 1.2, wolk: 1, bij: 1.1, vuurvogel: 1, hemelpijl: 1.15 };
+  let spinZicht = 0;      // hangt er een spin in de buurt? dan gaat het beeld wat verder open zodat je hem ziet zitten
   function syncEnts(k, dt) {
-    const E = G.sim.ents; let n = 0;
+    const E = G.sim.ents; let n = 0; spinZicht = 0;
     for (let i = 0; i < E.length; i++) {
       const e = E[i], x = lerp(e.px, e.x, k), y = lerp(e.py, e.y, k);
       if (e.type === 'ster') {
@@ -347,7 +353,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
       if (e.type === 'veer') { if (!(v.a.root.visible = Math.abs(x - G.cam.x) < 26)) continue; v.a.druk = G.sim.s.veer === e ? Math.max(0.01, e.h - G.sim.s.y) : 0; v.a.root.position.set(x, y - 0.31, -1.3); v.a.root.scale.set(1, 1, 0.25);      // plat en achter de renners en Snuf langs: je vliegt gewoon voor de steel langs
         v.a.update(dt, t, HOPT); continue; }
       if (e.type !== 'hulp' && e.type !== 'wolk') { v.a.hid = e.fly && Math.abs(y - G.cam.y) > G.cam.h * 0.5 + 3; v.a.x = x; v.a.vx = e.vx; if (e.type !== 'dorp') v.a.y = y; if (e.fly) v.a.rot = Math.sin(t * 2 + e.ph) * 0.2; }
-      else { if (!(v.a.root.visible = Math.abs(y + 1 - G.cam.y) < G.cam.h * 0.5 + 4)) continue; const H = e.type === 'hulp'; v.a.root.position.set(x, y + (H ? 0.2 : 0), H ? 1.1 : 0); v.a.root.scale.setScalar((GROOT[e.kind] || 1.15) * (H ? OPVAL : 1)); HOPT.vx = e.vx; HOPT.vy = 0; v.a.update(dt, t, HOPT); }
+      else { const SP = e.kind === 'spin'; if (!(v.a.root.visible = SP ? Math.abs(x - G.cam.x) < 30 : Math.abs(y + 1 - G.cam.y) < G.cam.h * 0.5 + 4)) continue; const H = e.type === 'hulp'; if (SP) { if (x > G.sim.s.x - 4 && x - G.sim.s.x < 26) spinZicht = 1; v.a.hang(SPIN_OP / 1.5, dt, t); } v.a.root.position.set(x + (e.kind === 'bij' ? 0.5 * Math.sin(t * 3.1 + e.ph) : 0), y + (SP ? SPIN_OP + 0.2 : H ? 0.2 : 0) + (e.kind === 'bij' ? 0.55 * Math.sin(t * 6.2 + 2 * e.ph) : 0), SP ? -0.2 : H ? 1.1 : 0); v.a.root.scale.setScalar((GROOT[e.kind] || 1.15) * (H ? OPVAL : 1)); HOPT.vx = e.vx; HOPT.vy = 0; v.a.update(dt, t, HOPT); }
     }
     starMesh.count = n; if (n) starMesh.instanceMatrix.needsUpdate = true;
   }
@@ -374,7 +380,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
   const spoor = [], LEDEN = Array.from({ length: 14 }, () => [0, 0, 0]);
   const aardKlets = (x, y, n, p, k = [0x9a6a70, 0x7a4a5a, 0x5a3458]) => burst('brok', x, y, { n, power: p, vx: G.sim.s.vx * 0.5, kleuren: k, diep: AARDE_Z + 1 });
   let onder = 0;
-  let zit = 1.6;      // zo hoog zit Snuf op de berg geld in de Geldkar
+  let bijT = 0, zit = 1.6;      // zo hoog zit Snuf op de berg geld in de Geldkar
   function syncHero(k, dt) {
     const s = G.sim.s, r = G.hero.root;
     if (G.phase === 'start' || G.phase === 'titel') {
@@ -401,10 +407,14 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
           const z = heroRot = damp(heroRot, clamp(0.55 + s.vy * 0.014, 0.5, 1.12), 11, dt), c = Math.cos(z), q = Math.sin(z); r.rotation.z = z; r.position.set(x, y, 0); a.root.rotation.z = z - Math.PI / 2; a.root.position.set(x + c * 0.15 + q * 0.02, y + q * 0.15 - c * 0.02, 0.35);
           HOPT.kant = z - Math.PI / 2; HOPT.wijzer = s.wijzer; HOPT.knal = s.knal; HOPT.gas = clamp((s.vy - 4) / 34, 0, 1);
         }
-        else if (G.rideKind === 'spin') { HOPT.hap = G.sim.haalK(); spil.x = s.px0 - s.pv * STEP * (1 - k); spil.y = s.py0; a.root.scale.setScalar(1.25); a.root.position.set(spil.x, spil.y - 0.6, -0.2); if (s.mode === 'spin') r.rotation.z = heroRot = Math.atan2(x - spil.x, spil.y - y); }
+        else if (G.rideKind === 'spin') { HOPT.hap = G.sim.haalK(); spil.x = s.px0 - s.pv * STEP * (1 - k); spil.y = s.py0; HOPT.los = false; a.root.scale.setScalar(1.5); a.root.position.set(spil.x, spil.y + 0.2, -0.2); if (s.mode === 'spin') r.rotation.z = heroRot = Math.atan2(x - spil.x, spil.y - y); }
         else if (G.rideKind === 'kanonkrab') { const z = HOPT.hoek = G.sim.loop(s.modeT), c = Math.cos(z), q = Math.sin(z); a.root.scale.setScalar(1.35); a.root.position.set(x, 0, 0.1); r.position.set(x + c * 1.0 - 0.0, 1.9 + q * 1.0, -0.1); r.rotation.z = heroRot = z - Math.PI / 2; }
         else if (G.rideKind === 'geldkar') { HOPT.vol = G.sim.karVol(); HOPT.y = s.y; a.root.scale.setScalar(1.25); a.root.position.set(x - 0.1, y, 0.1); a.root.rotation.z = heroRot = clamp(s.vy * 0.009, -0.17, 0.2); zit = damp(zit, 1.62 + 0.95 * HOPT.vol, 12, dt); r.position.set(x - 0.05 - zit * Math.sin(heroRot), y + zit, -0.25); r.rotation.z = heroRot; }
-        else if (G.rideKind === 'feestkever') { const m = Math.max(0, a.sh || 0); a.root.position.set(x + 2.5, y - 0.3, -0.2); r.position.x = x + m * 0.7; r.position.y = y + 0.35; }
+        else if (G.rideKind === 'bij') {      // te paard: hoe minder grip, hoe verder hij van het zadel glijdt
+          const g = clamp(s.grip, 0, 1), los = 1 - g, z = heroRot = damp(heroRot, clamp(s.vy * 0.020, -0.42, 0.42), 20, dt), m = 1.45, hz = 1.72 * m + 0.16 * los * Math.abs(Math.sin(t * 19)), hx = -0.42 * m - 0.95 * los * los;
+          a.root.scale.setScalar(m); a.root.position.set(x, y - 1.2, 0.3); a.root.rotation.z = z; r.position.set(x + hx * Math.cos(z) - hz * Math.sin(z), y - 1.2 + hx * Math.sin(z) + hz * Math.cos(z), -0.1); r.rotation.z = z + los * (0.55 + 0.30 * Math.sin(t * 23)); HOPT.grip = g;
+          bijT -= dt; if (bijT <= 0) { bijT = 0.21; play('zoem', { p: 0.2 + 0.5 * los, vol: 0.35 }); } const h = g < 0.38 ? 'geprikt' : 'slak'; if (G.hero.action !== h) act(h);
+        }
         else if (G.rideKind === 'vuurvogel') a.root.position.set(r.position.x + actors.HANG.x * big, r.position.y + actors.HANG.y * big, 0);
         else if (G.rideKind === 'worm') {      // de leden volgen het gegraven spoor; Snuf zit op het derde lid
           if (!spoor.length) for (let i = 0; i < 40; i++) spoor.push([x - i * 0.32, y + 1 + i * 0.30]); const h = spoor[0]; if (Math.hypot(x - h[0], y + 1 - h[1]) > 0.05) { spoor.unshift([x, y + 1]); if (spoor.length > 160) spoor.length = 160; }
@@ -444,8 +454,8 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
     const asp = camera.aspect, c = G.cam, fly = G.phase === 'vlucht', w = c.h * asp;
     if (G.phase === 'titel') { c.h = 8.8; c.x = 0.7 + Math.sin(t * 0.25) * 0.25; c.y = c.h * 0.5 - 2.3; }
     else {
-      const slinger = fly && G.ride && G.rideKind === 'spin' && (G.sim.s.mode === 'spin' || G.sim.s.mode === 'gegeten'); if (slinger) { spilK = Math.min(1, spilK + dt * 4); offX = (spil.x - hero2.x) * spilK; offY = (spil.y + 2.9 - hero2.y) * spilK; } else { spilK = 0; if (snap || !fly) offX = offY = 0; offX = damp(offX, 0, 5, dt); offY = damp(offY, 0, 5, dt); }      // bij het slingeren hangt het beeld stil aan de spin: je ziet de hele zwaai
-      const want = slinger ? 0.2 : fly && G.ride && (G.rideKind === 'geldkar' || G.rideKind === 'worm' || G.rideKind === 'kikker') ? 0.29 : G.phase === 'start' ? 0.24 : fly ? 0.35 : 0.2; zoom = snap || !fly ? 0 : damp(zoom, slinger ? 0.85 : clamp((hero2.y - 9) / 14, 0, 1), slinger ? 6 : 3.2, dt); c.h = VH + HOOG * zoom;
+      const slinger = fly && G.ride && G.rideKind === 'spin' && (G.sim.s.mode === 'spin' || G.sim.s.mode === 'gegeten'); if (slinger) { spilK = Math.min(1, spilK + dt * 4); offX = (spil.x - hero2.x) * spilK; offY = (spil.y + 0.6 - hero2.y) * spilK; } else if (fly && G.ride && G.rideKind === 'bij') { spilK = Math.min(1, spilK + dt * 5); offY = (10.0 - hero2.y) * spilK; offX = damp(offX, 0, 5, dt); } else { spilK = 0; if (snap || !fly) offX = offY = 0; offX = damp(offX, 0, 5, dt); offY = damp(offY, 0, 5, dt); }      // bij het slingeren hangt het beeld stil aan de spin: je ziet de hele zwaai
+      const want = slinger ? 0.2 : fly && G.ride && (G.rideKind === 'geldkar' || G.rideKind === 'worm' || G.rideKind === 'kikker' || G.rideKind === 'bij') ? 0.29 : G.phase === 'start' ? 0.24 : fly ? 0.35 : 0.2; zoom = snap || !fly ? 0 : damp(zoom, slinger ? 1.55 : Math.max(spinZicht * 1.7, clamp((hero2.y - 9) / 14, 0, 1)), slinger ? 5 : 3.2, dt); c.h = VH + HOOG * zoom;
       camLead = snap ? want : damp(camLead, want, fly ? 7 : 5, dt);
       const ax = G.phase === 'start' ? 0 : hero2.x + offX; if (G.phase === 'start') camOff = 0; c.x = ax + camLead * w;
       c.y = Math.max(c.h * 0.5 - BODEM, hero2.y + offY + 1.1 + rideUp - c.h * 0.26); if (G.phase === 'start') c.y = VH * 0.5 - BODEM;
@@ -504,7 +514,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
       if (volg && !volgOk && s.x >= volg.op) { volgOk = true; play('record'); tril([20, 30, 60]); burst('confetti', s.x + 2, s.y + 2, { n: 16 }); ui.vlag(); ui.toast('New helper: ' + volg.naam + '!', volg.id); }
       if (!recOk && s.x > meta.state.record && s.mode === 'vlieg') { recOk = true; play('record'); pop('New record!', 'super'); tril([20, 30, 60]); burst('confetti', s.x + 2, s.y + 2, { n: 18, power: 1.2 }); }
       hudT -= real; if (hudT <= 0) { hudT = 0.05; pushHud(); }
-      if (s.mode === 'feest') ui.tik('Tap tap tap!');
+      if (s.mode === 'bij') ui.tik('Tap tap tap!');
     }
     if (G.phase === 'einde') { endT += real; if (endT > 0.95 && !ended) finish(); }
   }
@@ -515,7 +525,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
   }
   /** alles één keer tonen en laten tekenen zodat er tijdens de vlucht niets meer gebouwd of gecompileerd wordt */
   function warm(render) {
-    const all = []; for (const k of ['boembes', 'raketslak', 'worm', 'kikker', 'vuurvogel', 'pluis', 'ei', 'wolk', 'hemelpijl', 'feestkever', 'spin', 'kanonkrab', 'geldkar']) for (let i = 0; i < (k === 'wolk' ? 6 : k === 'boembes' ? 3 : 2); i++) { pools[k] = pools[k] || []; const a = kindNew(k); all.push(a); }
+    const all = []; for (const k of ['boembes', 'raketslak', 'worm', 'kikker', 'vuurvogel', 'pluis', 'ei', 'wolk', 'hemelpijl', 'bij', 'spin', 'kanonkrab', 'geldkar']) for (let i = 0; i < (k === 'wolk' ? 6 : k === 'boembes' ? 3 : 2); i++) { pools[k] = pools[k] || []; const a = kindNew(k); all.push(a); }
     for (let i = 0; i < 3; i++) if (!portiers[i]) { portiers[i] = actors.createPortier(i); scene.add(portiers[i].root); }
     if (!plakActor) { plakActor = actors.createBlub('plak'); plakActor.setAction('kleef'); scene.add(plakActor.root); }
     all.forEach((a, i) => { a.root.position.set(-4 + i, 1, -1); a.root.visible = true; a.update(0.016, 0, HOPT); }); portiers.forEach((q) => { q.root.visible = true; }); plakActor.root.visible = true; plakActor.update(0.016, 0);
