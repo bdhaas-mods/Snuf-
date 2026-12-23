@@ -67,11 +67,12 @@ export const HELPERS = [
   { id: 'raketslak', naam: 'Rocket Snail',   kort: 'Wound up tight? Tap to launch!',       start: 0, op: 0,    prijzen: [1250, 9000, 100000, 900000] },
   { id: 'geldkar',   naam: 'Cash Cart',     kort: 'Tap: the cart jumps. Fill it with cash!', start: 0, op: 300,  prijzen: [2500, 14000, 150000, 1350000] },
   { id: 'kanonkrab', naam: 'Cannon Crab',   kort: 'Tap: you fly where the barrel points.',  start: 0, op: 700,  prijzen: [4000, 18000, 200000, 1800000] },
+  { id: 'kikker',    naam: 'Bullfrog',      kort: 'Tap right when he lands: bigger leaps!', start: 0, op: 1100, prijzen: [8000, 24000, 260000, 2300000] },
   { id: 'feestkever', naam: 'Party Beetle', kort: 'Tap as fast as you can to break it!',         start: 0, na: 1,    prijzen: [12000, 30000, 350000, 3000000] },
   { id: 'vuurvogel', naam: 'Firebird',   kort: 'Tap to flap, follow the cash.', start: 0, op: 1600, prijzen: [15000, 45000, 500000, 4500000] },
   { id: 'hemelpijl', naam: 'Skyrocket',   kort: 'Tap on green to go higher, three times!',      start: 0, op: 2200, prijzen: [25000, 75000, 800000, 7000000] },
   { id: 'spin',      naam: 'Swing Spider', kort: 'Let go before it eats you!',           start: 0, op: 2900, prijzen: [45000, 130000, 1400000, 12000000] },
-  { id: 'bubbel',    naam: 'Bubble',      kort: 'Roll everyone up and tap to pop it.',          start: 0, op: 3500, prijzen: [80000, 240000, 2500000, 22000000] },
+  { id: 'worm',      naam: 'Tunnel Worm', kort: 'Dig for cash, dodge the rocks.',          start: 0, op: 3500, prijzen: [80000, 240000, 2500000, 22000000] },
   { id: 'pluis',     naam: 'Fluff',       kort: 'Rainbow turbo: good dashes make it last.', start: 0, op: 4300, prijzen: [250000, 750000, 8000000, 70000000] },
 ];
 export const HELPER_IDS = HELPERS.map(h => h.id);

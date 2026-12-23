@@ -111,8 +111,9 @@ void main() {
   function plak(x, r, life, mode) { const j = dh++ % DN * 4; dA.array[j] = x; dA.array[j + 1] = r; dA.array[j + 2] = T; dA.array[j + 3] = rnd() * 9; dB.array[j] = life; dB.array[j + 1] = mode; dA.needsUpdate = dB.needsUpdate = true; }
   // o: z, vx, vy, vz, life, s0, s1, rot, rv, add, g, drag, st (strekken langs snelheid), delay
   const D = { z: 0.6, vx: 0, vy: 0, vz: 0, life: 0.6, s0: 0.2, s1: 0.2, rot: 0, rv: 0, add: 0, g: 0, drag: 0, st: 0, delay: 0 }, P = { ...D };
+  let DZ = 0;      // extra diepte voor deze burst: voor deeltjes die vóór het aardevlak moeten vliegen
   function put(shape, x, y, col) {
-    const i = head; head = (head + 1) % N; if (i < lo) lo = i; if (i > hi) hi = i; const j = i * 4; _c.set(typeof col === 'string' ? BLUB_COLORS[col] ?? 0xffffff : col); let a = at.aP.array; a[j] = x; a[j + 1] = y; a[j + 2] = P.z; a[j + 3] = T + P.delay; a = at.aV.array; a[j] = P.vx; a[j + 1] = P.vy; a[j + 2] = P.vz; a[j + 3] = P.life; a = at.aS.array; a[j] = P.s0; a[j + 1] = P.s1; a[j + 2] = P.rot; a[j + 3] = P.rv; a = at.aC.array; a[j] = _c.r; a[j + 1] = _c.g; a[j + 2] = _c.b; a[j + 3] = P.add; a = at.aK.array; a[j] = shape; a[j + 1] = P.g; a[j + 2] = P.drag; a[j + 3] = P.st;
+    const i = head; head = (head + 1) % N; if (i < lo) lo = i; if (i > hi) hi = i; const j = i * 4; _c.set(typeof col === 'string' ? BLUB_COLORS[col] ?? 0xffffff : col); let a = at.aP.array; a[j] = x; a[j + 1] = y + 0.24 * DZ; a[j + 2] = P.z + DZ; a[j + 3] = T + P.delay; a = at.aV.array; a[j] = P.vx; a[j + 1] = P.vy; a[j + 2] = P.vz; a[j + 3] = P.life; a = at.aS.array; a[j] = P.s0; a[j + 1] = P.s1; a[j + 2] = P.rot; a[j + 3] = P.rv; a = at.aC.array; a[j] = _c.r; a[j + 1] = _c.g; a[j + 2] = _c.b; a[j + 3] = P.add; a = at.aK.array; a[j] = shape; a[j + 1] = P.g; a[j + 2] = P.drag; a[j + 3] = P.st;
   }
   const rs = () => Object.assign(P, D);
   const cloud = (x, y, n, p, col, up = 1) => { for (let i = 0; i < n; i++) { rs(); const s = i % 2 ? 1 : -1, q = R(0.3, 1); P.vx = s * q * 17 * p; P.vy = R(0.6, 5) * p * up; P.drag = 6.5; P.life = R(0.26, 0.52); P.s0 = 0.22 * p; P.s1 = R(0.55, 1.1) * p; P.rot = R(0, 6); P.rv = R(-3, 3); P.z = R(-1.2, 1.6); put(S.wolk, x + s * 0.3, y + 0.15, col); } };
@@ -225,7 +226,7 @@ void main(){ float x = 0.92 - q.x, y = q.y; float a = 0.0; for (int i = 0; i < 3
   let flits = 0, vaart = 0, vaN = 0, acc = 0; const tr = { snelheid: false, duik: false, glinster: false, rook: false }, CNA = Object.keys(B);
   const self = {
     root, setStyle, names: CNA, shadow: true,
-    burst(name, x, y, o) { const f = B[name]; if (!f) { console.warn('fx.burst: onbekend', name); return; } o = o || D; kalm = 1 / (1 + druk * 0.35); druk += name === 'spetter' || name === 'munten' ? 1 : 0.5; f(x, y, o, o.power || 1); },
+    burst(name, x, y, o) { const f = B[name]; if (!f) { console.warn('fx.burst: onbekend', name); return; } o = o || D; kalm = 1 / (1 + druk * 0.35); druk += name === 'spetter' || name === 'munten' ? 1 : 0.5; DZ = o.diep || 0; f(x, y, o, o.power || 1); DZ = 0; },
     trail(name, on = true) { if (rib[name]) rib[name].on = !!on; else if (name in tr) tr[name] = !!on; }, clearTrails() { for (const k in rib) rib[k].on = false; for (const k in tr) tr[k] = false; },
     screen(name, on = true) { ensure(); if (name === 'flits') { flits = 1; if (el.flits) el.flits.classList.add('aan'); if (el.flits) el.flits.style.background = { goud: 'rgba(255,224,120,.85)', rood: 'rgba(255,90,70,.7)' }[on] || 'rgba(255,255,255,.85)'; return; } if (name === 'vaart') { vaart = on === true ? 1 : on ? clamp(+on, 0, 1) : 0; return; } const e = el[name]; if (!e) return; const v = on === true ? 1 : on ? clamp(+on, 0, 1) : 0; if (scr[name] === v) return; scr[name] = v; e.style.opacity = v; e.classList.toggle('aan', v > 0); },
     ko(x, y) { KO.t = KO.dur; KO.x = x; KO.y = y; self.screen('flits', 'wit'); straal(x, y, 26, 1.8, 0xffffff); coins(x, y, 18, 1.5); }, get koBezig() { return KO.t > 0; },

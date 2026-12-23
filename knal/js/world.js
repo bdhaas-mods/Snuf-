@@ -690,3 +690,36 @@ export function createWorld(scene, opts = {}) {
   };
   onStyle(() => self.setQuality(quality)); if (opts.quality !== undefined) self.setQuality(opts.quality); self.update(0, 0, VIEW.minY, 0); return self;
 }
+
+// ---------- onder de grond ----------
+/** doorsnede van de aarde waar de Tunnelworm doorheen graaft: lagen, kiezels, rotsen en de gegraven gang. Staat vóór de weg; Z = diepte van het vlak */
+export const AARDE_Z = 4.2;
+export function maakAarde(scene) {
+  const N = 256, D = new Float32Array(N * 4).fill(99), T = new THREE.DataTexture(D, N, 1, THREE.RGBAFormat, THREE.FloatType); T.minFilter = T.magFilter = THREE.NearestFilter; T.wrapS = THREE.RepeatWrapping; T.needsUpdate = true;
+  const u = { uP: { value: T }, uKop: { value: new THREE.Vector3(0, 0, 0) }, uR: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 99, 0, 0)) }, uInk: SU.uInk };
+  const M = new THREE.Mesh(new THREE.PlaneGeometry(64, 30), new THREE.ShaderMaterial({ toneMapped: false, uniforms: u, vertexShader: `varying vec2 w; void main(){ vec4 q = modelMatrix * vec4(position, 1.0); w = vec2(q.x, q.y - 0.24 * q.z); gl_Position = projectionMatrix * viewMatrix * q; }`, fragmentShader: `precision highp float; varying vec2 w; uniform sampler2D uP; uniform vec3 uKop, uInk; uniform vec4 uR[12];
+float h1(float n){ return fract(sin(n * 127.1) * 43758.5453); } float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float gol(float x, float f){ return sin(x * f) + 0.5 * sin(x * f * 2.3 + 1.7) + 0.3 * sin(x * f * 4.1 + 0.6); }
+float ras(vec2 p, float k){ vec2 g = mat2(0.7071, -0.7071, 0.7071, 0.7071) * p * 5.2; float r = length(fract(g) - 0.5), a = fwidth(g.x) * 0.9; return smoothstep(-a, a, k * 0.76 - r); }
+float pad(float x){ float i = floor(x / 0.5), f = fract(x / 0.5); float a = texture2D(uP, vec2((mod(i, 256.0) + 0.5) / 256.0, 0.5)).x, b = texture2D(uP, vec2((mod(i + 1.0, 256.0) + 0.5) / 256.0, 0.5)).x; if (a > 50.0) return b; if (b > 50.0) return a; return mix(a, b, f); }
+void main(){
+  float top = -0.95 + 0.07 * gol(w.x, 0.9), y = w.y - 0.10 * gol(w.x, 0.35); if (w.y > top) discard; float px = fwidth(w.y);
+  vec3 A = vec3(0.47, 0.26, 0.33), B = vec3(0.36, 0.19, 0.33), C = vec3(0.26, 0.14, 0.31), E = vec3(0.18, 0.10, 0.27);
+  float l1 = -3.6 + 0.28 * gol(w.x, 0.21), l2 = -7.0 + 0.34 * gol(w.x + 40.0, 0.17), l3 = -10.6 + 0.3 * gol(w.x + 90.0, 0.19);
+  vec3 c = w.y > l1 ? mix(A, B, ras(w, clamp((l1 + 1.3 - w.y) * 0.55, 0.0, 0.7))) : w.y > l2 ? mix(B, C, ras(w, clamp((l2 + 1.5 - w.y) * 0.45, 0.0, 0.7))) : w.y > l3 ? mix(C, E, ras(w, clamp((l3 + 1.5 - w.y) * 0.45, 0.0, 0.7))) : E;
+  // kiezels en lichte vlekjes, vast in de aarde
+  vec2 g = w / vec2(2.6, 1.9), k = floor(g); float q = h2(k); if (q > 0.52) { vec2 m = (fract(g) - 0.5 - 0.42 * (vec2(h2(k + 3.1), h2(k + 7.7)) - 0.5)) * vec2(2.6, 1.9); float a = q * 40.0; m = mat2(cos(a), -sin(a), sin(a), cos(a)) * m * vec2(1.0, 1.5); float r = 0.10 + 0.24 * fract(q * 17.0), d = length(m) - r; if (d < 0.0) c = mix(c * 1.55, c * 1.9, step(0.02, m.y - r * 0.15)); else if (d < 0.05) c *= 0.55; }
+  // de gang achter de worm
+  float p = pad(w.x); if (p < 50.0 && w.x < uKop.x + 1.7) { float R = 1.42 + 0.13 * sin(w.x * 2.7) + 0.09 * sin(w.x * 6.1 + p), d = abs(w.y - p) - R; if (w.x > uKop.x) d = length(w - uKop.xy) - R; if (d < 0.0) { c = mix(vec3(0.10, 0.05, 0.20), vec3(0.15, 0.08, 0.27), ras(w, clamp((p - w.y) * 0.5, 0.0, 0.6))); if (d > -0.10) c = uInk; } else if (d < 0.22) c *= 1.28; }
+  // rotsen
+  for (int i = 0; i < 12; i++) { vec4 r = uR[i]; vec2 m = w - r.xy; if (abs(m.x) > 2.6 || abs(m.y) > 2.6 || r.z <= 0.0) continue; float a = atan(m.y, m.x) + r.w, s = 6.2832 / 7.0, b = (floor(a / s) + 0.5) * s, d = cos(a - b) * length(m) / (0.93 + 0.10 * sin(floor(a / s) * 5.3 + r.w)) - r.z * 0.96; if (d < 0.0) { float li = dot(normalize(vec2(cos(b - r.w), sin(b - r.w))), normalize(vec2(-0.5, 0.86))); c = li > 0.35 ? vec3(0.72, 0.75, 0.88) : li > -0.45 ? vec3(0.47, 0.49, 0.66) : vec3(0.31, 0.31, 0.50); vec2 o = m + r.z * vec2(0.16, -0.20); float a2 = atan(o.y, o.x) - r.w * 1.7, s2 = 6.2832 / 5.0, b2 = (floor(a2 / s2) + 0.5) * s2, d2 = cos(a2 - b2) * length(o) - r.z * 0.44; if (d2 < 0.0) c = vec3(0.60, 0.63, 0.78); vec2 kr = m - r.z * vec2(0.30, -0.25); if (abs(kr.x + 0.35 * abs(fract(kr.y * 2.2 + r.w) - 0.5) - 0.05) < 0.035 && abs(kr.y) < r.z * 0.34) c = uInk; if (length(m + r.z * vec2(0.45, 0.35)) < 0.09 || length(m + r.z * vec2(0.30, 0.52)) < 0.06) c = vec3(0.26, 0.26, 0.44); if (d > -0.10) c = uInk; } }
+  if (w.y > top - 0.11) c = uInk; else if (w.y > top - 0.32) c = vec3(0.60, 0.36, 0.38);
+  gl_FragColor = vec4(pow(c, vec3(2.2)), 1.0);
+  #include <colorspace_fragment>
+}` })); M.frustumCulled = false; M.visible = false; M.name = 'aarde'; scene.add(M); let vorig = null;
+  return { mesh: M, wis() { D.fill(99); T.needsUpdate = true; vorig = null; },
+    /** kop van de worm (midden van de gang) en de rotsen van deze rit */
+    sync(aan, camX, x, y, graaft, rotsen) { M.visible = aan; if (!aan) return; M.position.set(camX, -15 + 0.24 * AARDE_Z, AARDE_Z); u.uKop.value.set(graaft ? x : u.uKop.value.x, graaft ? y : u.uKop.value.y, 0);
+      if (graaft) { const van = vorig || [x, y], a = Math.floor(van[0] / 0.5), b = Math.ceil(x / 0.5) + 5; for (let i = a; i <= b; i++) { const q = x > van[0] ? Math.min(1, Math.max(0, (i * 0.5 - van[0]) / (x - van[0]))) : 1; D[(((i % N) + N) % N) * 4] = van[1] + (y - van[1]) * q; } for (let i = b + 1; i < b + 90; i++) D[(((i % N) + N) % N) * 4] = 99; vorig = [x, y]; T.needsUpdate = true; }
+      let n = 0; for (const r of rotsen || []) if (r.heel && Math.abs(r.x - camX) < 24 && n < 12) u.uR.value[n++].set(r.x, r.y, r.r, r.ph); for (; n < 12; n++) u.uR.value[n].z = 0; } };
+}
