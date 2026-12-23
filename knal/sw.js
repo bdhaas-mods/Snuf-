@@ -1,5 +1,5 @@
 // Snuf Knalt!-app: eerst de nieuwste versie (updates komen vanzelf), zonder internet de bewaarde bestanden.
-const CACHE = 'knal-v19';
+const CACHE = 'knal-v20';
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./js/actors.js", "./js/artkit.js", "./js/balance.js", "./js/blubs.js", "./js/character.js", "./js/creatures.js", "./js/fx.js", "./js/game.js", "./js/keuze.js", "./js/lod.js", "./js/main.js", "./js/meta.js", "./js/model.js", "./js/model_lod.js", "./js/physics.js", "./js/reward.js", "./js/sfx.js", "./js/stijl.js", "./js/ui.js", "./js/ui_art.js", "./js/ui_iconen.js", "./js/world.js", "./css/knal.woff", "./css/tekst.woff", "./css/ui.css", "./three/examples/jsm/loaders/GLTFLoader.js", "./three/examples/jsm/utils/BufferGeometryUtils.js", "./three/build/three.module.js", "./audio/m_C_arp.mp3", "./audio/m_C_basis.mp3", "./audio/m_C_gitaar.mp3", "./audio/m_C_laag.mp3", "./audio/m_C_lead.mp3", "./audio/m_C_riff.mp3", "./audio/m_menu.mp3", "./audio/m_menulead.mp3"];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 // alleen eigen oude versies opruimen: andere Snuf-spellen staan op hetzelfde adres

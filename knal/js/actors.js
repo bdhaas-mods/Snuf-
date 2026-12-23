@@ -309,18 +309,20 @@ function rigActor(rig, o) {
 }
 const NONE = {};
 // wielweb: spaken, doorhangende vangdraden, lange ankerdraden naar buiten beeld en een paar dauwdruppels (platte linten, zonder inktrand)
-let _wg = null, _wm = null; const webMat = () => _wm || (_wm = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.86, depthWrite: false, toneMapped: false }));
-function webGeo() {
-  if (_wg) return _wg; const P = [], C = [], D = new THREE.Color(0xf4f0ff), Z = new THREE.Color(0xb9a8ec), W = new THREE.Color(0xffffff);
+let _wg = null, _wk = null, _wm = null; const webMat = () => _wm || (_wm = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.86, depthWrite: false, toneMapped: false }));
+function webGeo(stuk) {      // stuk: met een groot gat in het midden
+  if (stuk ? _wk : _wg) return stuk ? _wk : _wg; const P = [], C = [], D = new THREE.Color(0xf4f0ff), Z = new THREE.Color(0xb9a8ec), W = new THREE.Color(0xffffff);
   const tri = (a, b, c, k) => { P.push(...a, 0, ...b, 0, ...c, 0); for (let i = 0; i < 3; i++) C.push(k.r, k.g, k.b); };
-  const lint = (x0, y0, x1, y1, w, k) => { const L = Math.hypot(x1 - x0, y1 - y0) || 1, nx = -(y1 - y0) / L * w / 2, ny = (x1 - x0) / L * w / 2, a = [x0 + nx, y0 + ny], b = [x0 - nx, y0 - ny], c = [x1 + nx, y1 + ny], d = [x1 - nx, y1 - ny]; tri(a, b, c, k); tri(c, b, d, k); };
+  const lint = (x0, y0, x1, y1, w, k) => { if (stuk) { const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, r = Math.hypot(mx, my), L = Math.hypot(x1 - x0, y1 - y0); if (L > 1) { const R1 = Math.hypot(x1, y1), t = 1.35 / R1; x0 = x1 * t; y0 = y1 * t; if (t >= 1) return; } else if (r < 1.30 + 0.35 * hash(Math.round(Math.atan2(my, mx) * 5) + 9)) return; } const L = Math.hypot(x1 - x0, y1 - y0) || 1, nx = -(y1 - y0) / L * w / 2, ny = (x1 - x0) / L * w / 2, a = [x0 + nx, y0 + ny], b = [x0 - nx, y0 - ny], c = [x1 + nx, y1 + ny], d = [x1 - nx, y1 - ny]; tri(a, b, c, k); tri(c, b, d, k); };
+  const lint2 = (...a) => { const s = stuk; stuk = false; lint(...a); stuk = s; };
   const n = 15, A = [], R = []; for (let i = 0; i < n; i++) { A.push(-PI / 2 + i / n * TAU + (i ? 0.16 * (hash(i * 3 + 1) - 0.5) : 0)); R.push(2.35 + 0.5 * hash(i * 7 + 2)); }
   const pt = (i, r) => { const k = ((i % n) + n) % n; return [Math.cos(A[k]) * r, Math.sin(A[k]) * r]; };
+  if (stuk) for (let i = 0; i < n; i++) if (i % 2) { const a = pt(i, 1.36), o = 0.35 + 0.5 * hash(i + 3); lint2(a[0], a[1], a[0] * 0.9, a[1] - o, 0.045, D); }      // losse eindjes hangen naar beneden
   for (let i = 0; i < n; i++) { const up = Math.sin(A[i]), ver = i === 0 ? 1.2 : i === 5 || i === 7 || i === 8 || i === 10 ? 24 : R[i] + 0.12; lint(0, 0, ...pt(i, ver), 0.05, D); }
   for (let q = 0; q < 10; q++) for (let i = 0; i < n; i++) { const f = q < 2 ? 0.07 + q * 0.05 : 0.22 + (q - 2) * 0.108, r0 = f * R[i], r1 = f * R[(i + 1) % n]; if (q > 2 && hash(q * 31 + i * 5) < 0.05) continue;
     const a = pt(i, r0), c = pt(i + 1, r1), m = [(a[0] + c[0]) / 2 * 0.90, (a[1] + c[1]) / 2 * 0.90]; let v = a; for (let u = 1; u <= 4; u++) { const t = u / 4, z = [(1 - t) * (1 - t) * a[0] + 2 * t * (1 - t) * m[0] + t * t * c[0], (1 - t) * (1 - t) * a[1] + 2 * t * (1 - t) * m[1] + t * t * c[1]]; lint(...v, ...z, 0.036, q % 2 ? Z : D); v = z; }
     if (q > 2 && hash(q * 17 + i * 11) < 0.20) { const o = 0.05 + 0.035 * hash(q + i), x = (a[0] + c[0]) / 2 * 0.95, y = (a[1] + c[1]) / 2 * 0.95 - o * 0.4; for (let u = 0; u < 7; u++) tri([x, y], [x + Math.cos(u / 7 * TAU) * o, y + Math.sin(u / 7 * TAU) * o], [x + Math.cos((u + 1) / 7 * TAU) * o, y + Math.sin((u + 1) / 7 * TAU) * o], W); } }
-  _wg = new THREE.BufferGeometry(); _wg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); _wg.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); return _wg;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); return stuk ? (_wk = g) : (_wg = g);
 }
 const HELP = {
   boembes() {   // bosbes-bom: lont als steeltje, kroonblaadjes, rode laarsjes
@@ -469,6 +471,16 @@ const HELP = {
       n.lijf.y = 0.09 * q + 0.16 * om; n.lijf.rz = 0.07 * Math.sin(w * 0.5) + 0.10 * om; n.lijf.sx = r ? 1.04 + 0.04 * q : 1; n.b1.rz = (r ? 1.0 : 0.8) * q + (r ? 0.35 : 0); n.b2.rz = (r ? 1.0 : 0.8) * Math.sin(w + 0.7) + (r ? 0.35 : 0); n.b3.rz = -(r ? 1.0 : 0.8) * q - (r ? 0.35 : 0); n.b4.rz = -(r ? 1.0 : 0.8) * Math.sin(w + 0.7) - (r ? 0.35 : 0);
       n.st.rz = 0.2 * Math.sin(t * 7) + (r ? 0.12 : 0); n.kop.rz = 0.07 * Math.sin(w - 0.6) - (r ? 0.12 : 0) + 0.2 * om; n.eL.sy = fr(t / 2.9) > 0.95 ? 0.1 : 1; n.mond.sx = r ? 1.6 : 1; } });
   },
+  cocon() {   // spinrag om Snuf heen: windingen om zijn lijf, een paar schuin over zijn hoed, en wapperende draden
+    const N = { lijf: [null, 0, 0.9, 0], d1: ['lijf', -0.5, 1.0, 0], d2: ['lijf', -0.5, 0.6, 0] }, B = Rig.bones(N);
+    const g = geoOf('cocon', (b) => {
+      const lus = (y, rx, rz, tilt, r, c, k = 0) => b.tube(c, Array.from({ length: 19 }, (_, i) => { const a = i / 18 * TAU; return [Math.cos(a) * rx * Math.cos(tilt), y + Math.cos(a) * rx * Math.sin(tilt) + 0.03 * Math.sin(a * 3 + k), Math.sin(a) * rz, r]; }), { b: B.lijf, seg: 7, div: 1, gl: 0.15 });
+      for (let i = 0; i < 7; i++) { const y = 0.10 + i * 0.135, w = 0.40 + 0.20 * Math.sin((i + 0.8) / 7.4 * PI); lus(y, w, w * 0.95, (i % 2 ? -1 : 1) * (0.10 + 0.08 * hash(i)), 0.085, i % 3 === 1 ? 0xd9cdf6 : 0xf6f2ff, i); }
+      lus(1.30, 0.78, 0.74, 0.55, 0.055, 0xf6f2ff, 1); lus(1.36, 0.80, 0.74, -0.42, 0.055, 0xd9cdf6, 2); lus(1.62, 0.70, 0.66, 0.12, 0.05, 0xf6f2ff, 3);
+      b.tube(0xf6f2ff, [[-0.5, 1.0, 0, 0.05], [-1.0, 1.15, 0, 0.04], [-1.6, 1.05, 0, 0.012]], { b: B.d1, seg: 6 }); b.tube(0xd9cdf6, [[-0.5, 0.6, 0.1, 0.05], [-0.95, 0.5, 0.1, 0.04], [-1.35, 0.62, 0.1, 0.012]], { b: B.d2, seg: 6 });
+    });
+    return rigActor(new Rig(g, N), { start: 'om', r: 1, cy: 1, anim(n, dt, t, k) { const q = 1 + 0.5 * Math.exp(-k * 14); n.lijf.sx = n.lijf.sz = q + 0.035 * Math.sin(t * 24); n.lijf.sy = 1 + 0.02 * Math.sin(t * 19); n.d1.rz = 0.35 * Math.sin(t * 13); n.d2.rz = 0.4 * Math.sin(t * 15 + 1); } });
+  },
   spin() {   // kruisspin: achterlijf boven, kop met kaken naar beneden, acht gelede poten; haalt met zijn voorpoten de draad in
     const N = { lijf: [null, 0, 1.5, 0], abd: ['lijf', 0, 1.7, 0], kL: ['lijf', -0.16, 0.86, 0.2], kR: ['lijf', 0.16, 0.86, 0.2] };
     const P = [[[0.30, 0.86], [1.02, 0.52], [0.72, -0.12], [0.16, -0.42]], [[0.40, 1.02], [1.42, 1.02], [1.86, 0.30], [1.92, -0.40]], [[0.42, 1.22], [1.42, 1.78], [2.10, 1.52], [2.46, 0.92]], [[0.34, 1.42], [1.02, 2.42], [1.62, 2.98], [1.76, 3.62]]];
@@ -504,7 +516,7 @@ const HELP = {
       const w = s.web; if (w) { const v = haal ? 0.018 + 0.02 * hap : 0.008; w.rotation.z = v * Math.sin(s.ph * 1.0); w.scale.set(1 - v * Math.sin(s.ph * 2), 1 + v * 1.4 * Math.sin(s.ph * 2), 1); w.position.y = 4.55 + n.lijf.y * 0.5; } n.abd.sx = n.abd.sz = 1 + 0.03 * Math.sin(t * 3) + (eet ? 0.10 * Math.sin(Math.min(1, k * 2.5) * PI) : 0); n.abd.rz = 0.04 * Math.sin(t * 1.7);
       const open = haal ? 0.10 + 0.55 * hap : eet ? 0.30 + 0.30 * Math.sin(t * 26) : los ? 0.5 * Math.exp(-k * 3) : 0.06 + 0.05 * Math.sin(t * 2.6); n.kL.rz = -open; n.kR.rz = open;
       for (let i = 0; i < 4; i++) for (const z of [-1, 1]) { const p = n['p' + i + (z < 0 ? 'L' : 'R')]; if (!i && haal) { const w = Math.sin(s.ph + (z > 0 ? PI : 0)); p.y = 0.16 * w; p.rz = z * (0.10 - 0.16 * w); } else p.rz = z * ((haal ? 0.05 : 0.07) * Math.sin(t * (haal ? 5 : 1.9) + i * 1.7 + z) + (eet ? -0.16 + 0.06 * Math.sin(t * 20 + i) : 0) + (los ? 0.35 * Math.exp(-k * 3) : 0)); }
-    } }); S.web = new THREE.Mesh(webGeo(), webMat()); S.web.position.set(0, 4.55, -1.2); S.web.renderOrder = -1; S.web.frustumCulled = false; S.root.add(S.web); return S;
+    } }); S.web = new THREE.Mesh(webGeo(), webMat()); S.web.position.set(0, 4.55, -1.2); S.web.renderOrder = -1; S.web.frustumCulled = false; S.root.add(S.web); S.webStuk = (v) => { S.web.geometry = webGeo(v); }; return S;
   },
   vuurvogel() {   // onze vuurvogel, in de stijl van de rest: glad lijf en een paar grote veren
     const N = { lijf: [null, 0, 1.25, 0], kop: ['lijf', 0.72, 1.72, 0], bek: ['kop', 1.32, 2.0, 0.05], vN: ['lijf', 0.12, 1.62, 0.34], tN: ['vN', -0.18, 2.62, 0.34], vV: ['lijf', 0.12, 1.62, -0.34], tV: ['vV', -0.18, 2.62, -0.34], s1: ['lijf', -0.85, 1.0, 0], s2: ['lijf', -0.85, 1.0, 0], s3: ['lijf', -0.85, 1.0, 0], poot: ['lijf', 0.05, 0.8, 0] }, B = Rig.bones(N), RO = 0xe8402c, OR = 0xff8a22, GO = 0xffcc3a, BL = 0x2f86f0, PA = 0x3a46c0;
@@ -705,7 +717,7 @@ export function createEi() {
 let _keep = null;
 export async function prewarm({ renderer, scene, camera, world, fx, pause = true }) {
   if (_keep) return; _keep = new THREE.Group(); _keep.name = 'voorverwarmd'; scene.add(_keep); const wait = () => pause ? new Promise((r) => setTimeout(r, 0)) : null, x = camera.position.x, y = camera.position.y;
-  await loadActors(); const L = [() => createKnalpaddo(), () => createSnuf(), () => createPip(), () => createEi(), ...[0, 1, 2].map((i) => () => createPortier(i)), ...['boembes', 'raketslak', 'vuurvogel', 'pluis', 'bubbel', 'wolk', 'hemelpijl', 'feestkever', 'bommer', 'spin', 'kanonkrab', 'schild', 'veer0', 'veer1', 'veer2'].map((k) => () => createHelper(k)), ...BLUB_KINDS.map((k) => () => createBlub(k))];
+  await loadActors(); const L = [() => createKnalpaddo(), () => createSnuf(), () => createPip(), () => createEi(), ...[0, 1, 2].map((i) => () => createPortier(i)), ...['boembes', 'raketslak', 'vuurvogel', 'pluis', 'bubbel', 'wolk', 'hemelpijl', 'feestkever', 'bommer', 'spin', 'cocon', 'kanonkrab', 'schild', 'veer0', 'veer1', 'veer2'].map((k) => () => createHelper(k)), ...BLUB_KINDS.map((k) => () => createBlub(k))];
   for (const f of L) { const a = f(); a.root.position.set(x, y - 1, 0); a.root.traverse((m) => { m.frustumCulled = false; }); a.update(0.016, 0, { n: 3 }); _keep.add(a.root); await wait(); }
   const rt = new THREE.WebGLRenderTarget(32, 32), old = renderer.getRenderTarget(), un = world?.warm?.(true); fx?.warm?.(true);
   try { renderer.compile(scene, camera); renderer.setRenderTarget(rt); renderer.render(scene, camera); } finally { renderer.setRenderTarget(old); rt.dispose(); world?.warm?.(false); fx?.warm?.(false); _keep.visible = false; }
