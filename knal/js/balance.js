@@ -20,7 +20,6 @@ export const UPGRADES = [
   // stuiter: alles wat je omhoog houdt
   { id: 'laarzen', naam: 'Bounce Boots', kort: 'Bounce higher, lose less speed.', max: 9, base: 1000, op: 0, groep: 'stuiter' },
   { id: 'stuit', naam: 'Super Bounce', kort: 'Dash from high up, bounce back higher.', max: 9, base: 1050, op: 0, groep: 'stuiter' },
-  { id: 'veer', naam: 'Spring Power', kort: 'Bounce shrooms launch you higher.', max: 9, base: 1500, op: 1100, groep: 'stuiter' },
   { id: 'kussen', naam: 'Crash Pad', kort: 'Your first crashes on the ground are free.', max: 4, base: 2500, op: 1700, groep: 'stuiter' },
   { id: 'wolk', naam: 'Cloud Steps', kort: 'Clouds bounce you higher.', max: 6, base: 2200, op: 2500, groep: 'stuiter' },
   { id: 'boei', naam: 'Life Buoy', kort: 'One extra jump when you stall.', max: 5, base: 6000, op: 4400, groep: 'stuiter' },
@@ -70,7 +69,7 @@ export const HELPERS = [
   { id: 'kanonkrab', naam: 'Cannon Crab',   kort: 'Tap: you fly where the barrel points.',  start: 0, op: 700,  prijzen: [4000, 18000, 200000, 1800000] },
   { id: 'feestkever', naam: 'Party Beetle', kort: 'Tap as fast as you can to break it!',         start: 0, na: 1,    prijzen: [12000, 30000, 350000, 3000000] },
   { id: 'vuurvogel', naam: 'Firebird',   kort: 'Tap to flap, follow the cash.', start: 0, op: 1600, prijzen: [15000, 45000, 500000, 4500000] },
-  { id: 'hemelpijl', naam: 'Skyrocket',   kort: 'Shoots you up to the clouds.',      start: 0, op: 2200, prijzen: [25000, 75000, 800000, 7000000] },
+  { id: 'hemelpijl', naam: 'Skyrocket',   kort: 'Tap on green to go higher, three times!',      start: 0, op: 2200, prijzen: [25000, 75000, 800000, 7000000] },
   { id: 'spin',      naam: 'Swing Spider', kort: 'Let go before it eats you!',           start: 0, op: 2900, prijzen: [45000, 130000, 1400000, 12000000] },
   { id: 'bubbel',    naam: 'Bubble',      kort: 'Roll everyone up and tap to pop it.',          start: 0, op: 3500, prijzen: [80000, 240000, 2500000, 22000000] },
   { id: 'pluis',     naam: 'Fluff',       kort: 'Rainbow turbo: good dashes make it last.', start: 0, op: 4300, prijzen: [250000, 750000, 8000000, 70000000] },
@@ -82,7 +81,9 @@ export function helperPrice(id, level) { const h = H[id]; return !h || level >= 
 export const unlockPrice = id => helperPrice(id, 0);
 export function gulleCoins(l) { return [0, 50, 90, 150, 250][l] || 0; }
 
-export const hemelTop = l => 30 + 5 * l, feestBuit = l => 0.7 + 0.3 * l, FEEST_TIKKEN = 14, karTijd = l => 3.3 + 0.2 * l, karBuit = l => 0.9 + 0.2 * l;
+// metertje op de raket: halve breedte van groen en van oranje, als deel van de cirkel (0 = bovenaan); omwentelingen per seconde per knal
+export const METER_GROEN = 0.075, METER_ORANJE = 0.175, METER_TEMPO = [0.80, 0.98, 1.18];
+export const feestBuit = l => 0.7 + 0.3 * l, FEEST_TIKKEN = 14, karTijd = l => 3.3 + 0.2 * l, karBuit = l => 0.9 + 0.2 * l;
 
 // ---------- formules ----------
 export function launchSpeed(l) { return 41 + 6.2 * l; }
@@ -186,7 +187,7 @@ export function derive(upgrades = {}, helpers = {}, poppetje = 'snuf') {
     goudBreed: 1 + 0.12 * l('bril'), pijlTraag: 1 + 0.08 * l('pijl'), ram: 1 + 0.2 * l('ram'), startHoog: 1.3 * l('start'), stoot: 0.2 + 0.08 * l('stoot'), critV: 1.2 + 0.02 * l('vuist'), koGeld: Math.pow(1.5, n('beloning')),
     superstuit: 0.5 + 0.045 * l('stuit'), laad: 1 + 0.12 * l('laad'), dreun: 1 + 0.09 * l('dreun'), wolk: 2 * l('wolk'), lucht: Math.pow(0.95, l('meewind')),
     magneet: 0.5 * l('magneet'), sterWaarde: Math.pow(1.35, n('ster')), reis: Math.pow(1.35, n('reis')), kas: 1 + 0.15 * l('kas'), goudKans: 0.003 * l('goud'), bonusDeel: 0.25 + 0.04 * l('bonus'), schat: Math.pow(1.5, n('schat')),
-    oog: 1 + 0.06 * l('oog'), kussen: l('kussen'), band: 0.07 * l('band'), helm: 1 - 0.18 * l('zolen'), prikT: prikTijd(l('zolen')), prikV: prikVerlies(l('zolen')), veer: 1.5 * l('veer'), veerV: 0.8 * l('veer'), eiKans: 0.08 * l('mand'), boei: l('boei'),
+    oog: 1 + 0.06 * l('oog'), kussen: l('kussen'), band: 0.07 * l('band'), helm: 1 - 0.18 * l('zolen'), prikT: prikTijd(l('zolen')), prikV: prikVerlies(l('zolen')), veer: 0, veerV: 0, eiKans: 0.08 * l('mand'), boei: l('boei'),
     helpers: hl,
   };
 }

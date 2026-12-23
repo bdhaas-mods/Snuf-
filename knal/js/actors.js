@@ -22,6 +22,7 @@ import { TAU, PI, clamp, lerp, damp, sst, fr, hash, back, U, SHADE, FS_HEAD, bui
 import { loadCharacterBase, createCharacter, lodReady } from './character.js';
 import { createBlub, createBlubField, BLUB_KINDS, BLUB_COLORS, opp } from './blubs.js';
 import { VEREN } from './physics.js';
+import { METER_GROEN, METER_ORANJE } from './balance.js';
 export { createBlub, createBlubField, BLUB_KINDS, BLUB_COLORS };
 export const CENTER = 0.9;
 export const HANG = { x: -0.15, y: 1.75 };   // vuurvogel.root = snuf.root + HANG
@@ -404,21 +405,32 @@ const HELP = {
       const b = s.action === 'boing' ? Math.exp(-k * 6) * Math.cos(k * 26) : 0, a = 0.03 * Math.sin(t * 2.2 + (s.ph || 0)); n.lijf.sy = 1 - 0.55 * b + a; n.lijf.sx = n.lijf.sz = 1 + 0.26 * b - a * 0.5; n.lijf.y = -0.3 * b + 0.08 * Math.sin(t * 1.7 + (s.ph || 0)); n.muts.rz = 0.1 * Math.sin(t * 2.2) - 0.5 * b; const w = 1 + 0.5 * Math.sin(t * 2.2); n.mond.sx = n.mond.sy = s.action === 'boing' ? 2.4 : 0.6 + 0.4 * w;
     } });
   },
-  hemelpijl() {   // vuurpijl met laarsjes: rent mee, en gaat dan recht omhoog
-    const N = { lijf: [null, 0, 0.6, 0], kap: ['lijf', 0, 2.1, 0], eL: ['lijf', ...face(-0.21, 1.55, 0.46)], eR: ['lijf', ...face(0.21, 1.55, 0.46)], pL: ['eL', ...face(-0.21, 1.55, 0.46)], pR: ['eR', ...face(0.21, 1.55, 0.46)], mond: ['lijf', ...face(0, 1.16, 0.52)], vlam: ['lijf', 0, 0.45, 0], fL: [null, 0, 0.6, 0.2], fR: [null, 0, 0.6, -0.2], aL: ['lijf', ...face(-0.5, 1.2, 0.05)], aR: ['lijf', ...face(0.5, 1.2, 0.05)] }, B = Rig.bones(N);
+  hemelpijl() {   // paddenstoelmannetje dat een vuurpijl boven zijn hoofd sjouwt; op de pijl zit een metertje met een draaiende wijzer
+    const RY0 = 3.0, MZ = 0.52, N = { man: [null, 0, 0, 0], fL: ['man', 0, 0.42, 0.16], fR: ['man', 0, 0.42, -0.16], raket: [null, 0, RY0, 0], vlam: ['raket', 0, RY0 - 1.42, 0], meter: ['raket', 0, RY0 - 0.12, 0], naald: ['meter', 0, RY0 - 0.12, 0], l0: ['meter', -0.21, RY0 - 0.44, MZ + 0.03], l1: ['meter', 0, RY0 - 0.50, MZ + 0.03], l2: ['meter', 0.21, RY0 - 0.44, MZ + 0.03] }, B = Rig.bones(N);
     const g = geoOf('hemelpijl', (b) => {
-      b.add(new THREE.CylinderGeometry(0.52, 0.52, 1.5, 24), 0xff3f6a, { b: B.lijf, p: [0, 1.25, 0], g: 0.8 }); for (const [y, c] of [[0.62, 0xffd84a], [0.86, 0xffffff], [1.92, 0xffd84a]]) b.add(new THREE.CylinderGeometry(0.55, 0.55, 0.15, 24), c, { b: B.lijf, p: [0, y, 0], g: 0.8, gl: 0.1 });
-      b.add(new THREE.ConeGeometry(0.72, 0.95, 24), 0x35d0ff, { b: B.kap, p: [0, 2.47, 0], g: 0.9, c2: 0x2f6bff, gy: [2.0, 2.9] }); b.ell(0xffe86a, [0, 2.98, 0], 0.15, { b: B.kap, gl: 0.6 });
-      for (let i = 0; i < 3; i++) { const a = i / 3 * TAU + 0.5, f = new THREE.Shape(); f.moveTo(0.42, 1.15); f.quadraticCurveTo(1.0, 0.8, 1.05, 0.2); f.lineTo(0.42, 0.55); const fg = new THREE.ExtrudeGeometry(f, { depth: 0.09, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 1 }); fg.translate(0, 0, -0.045); fg.rotateY(a); b.add(fg, 0x35d0ff, { b: B.lijf, g: 0.8, gl: 0.08 }); }
-      for (const s of [-1, 1]) { const e = s < 0 ? 'eL' : 'eR'; eye(b, { p: N[e].slice(1), r: 0.2, dir: [FD[0], 0, FD[2]], bw: B[e], bp: B[s < 0 ? 'pL' : 'pR'], pr: 0.5 }); const k = B[s < 0 ? 'fR' : 'fL'], z = N[s < 0 ? 'fR' : 'fL'][3]; b.tube(0x5a1fd0, [[0, 0.6, z, 0.09], [0, 0.25, z, 0.08]], { b: k }); b.ell(0xffb02e, [0.1, 0.13, z], [0.27, 0.15, 0.17], { b: k, g: 1 });
-        const a = N[s < 0 ? 'aL' : 'aR'], d = s < 0 ? -1 : 1; b.tube(0x5a1fd0, [[a[1], a[2], a[3], 0.07], [a[1] + 0.24 * d, a[2] - 0.1, a[3] + 0.12, 0.06]], { b: B[s < 0 ? 'aL' : 'aR'] }); b.ell(0xffffff, [a[1] + 0.32 * d, a[2] - 0.1, a[3] + 0.14], 0.12, { b: B[s < 0 ? 'aL' : 'aR'], g: 0.6 }); }
-      { const m = N.mond.slice(1); b.ell(0x4a0f3c, m, [0.22, 0.14, 0.07], { b: B.mond, r: [0, RY, 0] }); b.ell(0xff8fb0, [m[0] + 0.03, m[1] - 0.06, m[2] + 0.04], [0.12, 0.06, 0.05], { b: B.mond, r: [0, RY, 0], gl: 0.2 }); }
-      for (const [R, L, c, gl] of [[0.42, 1.7, 0xff6a1e, 0.8], [0.3, 1.25, 0xffc22e, 1.1], [0.17, 0.8, 0xffffff, 1.4]]) b.add(blobGeo((x, y, z) => [x * R, y > 0 ? y * R * 0.5 : y * L, z * R], 14, 10), c, { b: B.vlam, p: [0, 0.42, (0.42 - R) * 2.2], gl, g: 0 });
+      // mannetje: rood hoedje met stippen, blauw truitje, armen omhoog
+      b.add(lathe([[0, 0.34], [0.30, 0.38], [0.34, 0.6], [0.30, 0.95], [0.32, 1.2], [0.24, 1.42], [0, 1.46]], 20), 0xffd9b8, { b: B.man, g: 0.4 }); b.add(lathe([[0.31, 0.40], [0.365, 0.6], [0.335, 0.86], [0.30, 0.88]], 20), 0x2f6fd8, { b: B.man, g: 0.4 }); b.add(new THREE.SphereGeometry(1, 20, 8, 0, TAU, 0, PI * 0.54), 0xffb02e, { b: B.man, p: [0, 1.36, 0], s: [0.66, 0.42, 0.64], g: 0.8 }); for (const [u, y] of [[-0.32, 1.52], [0.05, 1.62], [0.36, 1.48]]) b.ell(0xffffff, face(u, y, 0.42), [0.1, 0.09, 0.06], { b: B.man, r: [0, RY, 0] });
+      for (const s of [-1, 1]) { eye(b, { p: face(s * 0.17, 1.14, 0.3), r: 0.16, dir: [FD[0], 0.25, FD[2]], bw: B.man, bp: B.man, pr: 0.45 }); const k = B[s < 0 ? 'fR' : 'fL'], z = s < 0 ? -0.16 : 0.16; b.tube(0x3a2f6a, [[0, 0.46, z, 0.12], [0, 0.18, z, 0.09]], { b: k }); b.ell(0x6a3a1e, [0.08, 0.1, z], [0.23, 0.12, 0.14], { b: k, g: 0.8 }); b.tube(0x2f6fd8, [[...face(s * 0.3, 0.78, 0.05), 0.10], [...face(s * 0.60, 1.10, 0.1), 0.09]], { b: B.man, seg: 8 }); b.tube(0xffd9b8, [[...face(s * 0.60, 1.10, 0.1), 0.085], [...face(s * 0.50, 1.85, 0.12), 0.10]], { b: B.man, seg: 8, div: 1 }); }
+      b.ell(0x4a0f3c, face(0, 0.94, 0.33), [0.10, 0.045, 0.05], { b: B.man, r: [0, RY, 0] });
+      // vuurpijl: romp, banden, neus, drie vinnen, straalpijp
+      const Y = RY0; b.add(lathe([[0, -1.25], [0.30, -1.25], [0.44, -0.9], [0.47, -0.2], [0.44, 0.7], [0.36, 1.0], [0, 1.0]].map(([r, y]) => [r, y + Y]), 28), 0xf4f0ff, { b: B.raket, g: 0.8, c2: 0xb9b4dc, gy: [Y - 1.2, Y - 0.2] });
+      b.add(lathe([[0.475, -1.02], [0.50, -0.86], [0.475, -0.72]].map(([r, y]) => [r - 0.02, y + Y]), 28), 0xe8402c, { b: B.raket, g: 0.8 }); b.add(lathe([[0.42, 0.86], [0.45, 0.90], [0.40, 1.05], [0.30, 1.32], [0.13, 1.58], [0, 1.66]].map(([r, y]) => [r, y + Y]), 28), 0xe8402c, { b: B.raket, g: 0.9 }); b.ell(0xffcc3a, [0, Y + 1.68, 0], 0.10, { b: B.raket, gl: 0.3 });
+      for (let i = 0; i < 3; i++) { const f = new THREE.Shape(); f.moveTo(0.36, -0.35); f.quadraticCurveTo(0.95, -0.75, 0.98, -1.55); f.lineTo(0.62, -1.36); f.lineTo(0.34, -1.12); const q = new THREE.ExtrudeGeometry(f, { depth: 0.10, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 1 }); q.translate(0, Y, -0.05); q.rotateY([0, PI, PI / 2][i]); b.add(q, 0xe8402c, { b: B.raket, g: 0.8 }); }
+      b.add(new THREE.CylinderGeometry(0.26, 0.36, 0.26, 20), 0x59607c, { b: B.raket, p: [0, Y - 1.36, 0], g: 1 });
+      for (const [R, L, c, gl] of [[0.36, 1.7, 0xff6a1e, 0.8], [0.25, 1.25, 0xffc22e, 1.1], [0.14, 0.8, 0xffffff, 1.4]]) b.add(blobGeo((x, y, z) => [x * R, y > 0 ? y * R * 0.5 : y * L, z * R], 14, 10), c, { b: B.vlam, p: [0, Y - 1.46, (0.36 - R) * 2.2], gl, g: 0 });
+      // metertje: koperen rand, rode plaat, oranje en groen vak bovenaan
+      const D = [0, Y - 0.12, MZ], vak = (h, van, tot, z, r = 0.60) => b.add(new THREE.CircleGeometry(r, Math.max(6, Math.round((tot - van) * 60)), PI / 2 + van * TAU, (tot - van) * TAU), h, { b: B.meter, p: [0, D[1], D[2] + z], gl: 0.35, g: 0 });
+      b.add(new THREE.CylinderGeometry(0.70, 0.70, 0.22, 36), 0xc98a2e, { b: B.meter, p: [0, D[1], D[2] - 0.12], r: [PI / 2, 0, 0], g: 1 }); b.add(new THREE.TorusGeometry(0.655, 0.06, 10, 40), 0xffd873, { b: B.meter, p: D, g: 1 });
+      vak(0xe8322c, METER_ORANJE, 1 - METER_ORANJE, 0.010); vak(0xffa31a, METER_GROEN, METER_ORANJE, 0.010); vak(0xffa31a, -METER_ORANJE, -METER_GROEN, 0.010); vak(0x1fc83a, -METER_GROEN, METER_GROEN, 0.010);
+      { const w = new THREE.Shape(); w.moveTo(-0.075, -0.12); w.lineTo(0.075, -0.12); w.lineTo(0.022, 0.54); w.lineTo(-0.022, 0.54); w.closePath(); b.add(new THREE.ExtrudeGeometry(w, { depth: 0.04, bevelEnabled: false }), 0x1d1240, { b: B.naald, p: [0, D[1], D[2] + 0.05] }); b.ell(0xfff4d6, [0, D[1], D[2] + 0.08], [0.11, 0.11, 0.06], { b: B.naald, g: 0.6 }); }
+      for (let i = 0; i < 3; i++) { const [, x, y, z] = N['l' + i]; b.ell(0x5a1020, [x, y, z - 0.02], [0.095, 0.095, 0.02], { b: B.meter }); b.ell(0xffe15a, [x, y, z], [0.075, 0.075, 0.04], { b: B['l' + i], gl: 0.8 }); }      // drie lampjes: zoveel knallen heb je nog
     });
-    return rigActor(new Rig(g, N), { start: 'loop', r: 1.0, cy: 1.3, anim(n, dt, t, k, s) {
-      const fly = s.action === 'vlieg', w = t * 23, q = Math.sin(w); n.vlam.sx = n.vlam.sz = fly ? 1 + 0.12 * Math.sin(t * 57) : 0.001; n.vlam.sy = fly ? (1 + 0.25 * Math.sin(t * 43)) * Math.min(1, k * 9) : 0.001;
-      if (fly) { n.fL.rz = n.fR.rz = 0.5; n.fL.y = n.fR.y = 0.25; n.aL.rz = -1.9; n.aR.rz = 1.9; n.mond.sy = 2; n.lijf.rx = 0.05 * Math.sin(t * 60); { const h = k < 0.12 ? -0.34 * Math.sin(k / 0.12 * PI / 2) : 0.34 * Math.exp(-(k - 0.12) * 5); n.lijf.sy = 1 + h; n.lijf.sx = n.lijf.sz = 1 - 0.4 * h; } n.kap.rz = 0.03 * Math.sin(t * 50); }
-      else { n.lijf.y = 0.10 * Math.abs(q); n.lijf.rz = -0.12 + 0.05 * q; n.fL.rz = q * 1.05; n.fR.rz = -q * 1.05; n.fL.y = 0.1 * Math.max(0, Math.cos(w)); n.fR.y = 0.1 * Math.max(0, -Math.cos(w)); n.aL.rz = -0.8 + 0.4 * q; n.aR.rz = 0.8 + 0.4 * q; n.kap.rz = 0.07 * Math.sin(w - 0.6); n.mond.sy = 1; }
+    return rigActor(new Rig(g, N), { start: 'loop', r: 1.0, cy: 1.6, anim(n, dt, t, k, s, q) {
+      const vl = s.action === 'vlieg', w = t * 21, z = Math.sin(w); s.f = vl ? q.wijzer ?? 0 : (s.f || 0) + dt * 0.8; n.naald.rz = -TAU * s.f;
+      if (vl) {      // het mannetje laat los en blijft achter; de raket is nu het draaipunt
+        n.raket.y = -RY0; n.raket.sx = n.raket.sz = 1 + 0.06 * Math.sin(t * 60) * (q.gas || 0); n.raket.sy = 1 + 0.12 * (q.gas || 0); n.meter.rz = -(q.kant || 0); n.meter.sx = n.meter.sy = 1.35; const v = 0.45 + 0.9 * (q.gas || 0); n.vlam.sx = n.vlam.sz = (0.8 + 0.12 * Math.sin(t * 57)) * Math.min(1, 0.6 + v * 0.4); n.vlam.sy = v * (1 + 0.25 * Math.sin(t * 43)) * Math.min(1, k * 9);
+        const m = Math.max(0.001, 1 - k * 2.6); n.man.sx = n.man.sy = n.man.sz = m; n.man.y = -RY0 + 0.4 - 30 * k; n.man.x = -14 * k; n.man.rz = 9 * k; for (let i = 0; i < 3; i++) { const u = i < 3 - (q.knal || 0) ? 1 : 0.001; n['l' + i].sx = n['l' + i].sy = n['l' + i].sz = u; }
+      } else { n.vlam.sx = n.vlam.sy = n.vlam.sz = 0.001; n.man.y = 0.08 * Math.abs(z); n.man.rz = -0.08 + 0.05 * z; n.fL.rz = z * 1.05; n.fR.rz = -z * 1.05; n.raket.y = 0.08 * Math.abs(z) + 0.05; n.raket.rz = -0.12 + 0.07 * Math.sin(w * 0.5); n.meter.rz = -n.raket.rz; }
     } });
   },
   feestkever() {   // papieren feestkever vol geld, hangt aan drie ballonnen; elke tik slaat er repen af
@@ -450,26 +462,6 @@ const HELP = {
     });
     const rig = new Rig(g, N);
     return rigActor(rig, { start: 'loop', r: 1.0, cy: 1.6, anim(n, dt, t) { const w = t * 21, q = Math.sin(w), k = Math.pow(0.5 + 0.5 * Math.sin(t * 11), 3); n.lijf.y = 0.08 * Math.abs(q); n.lijf.rz = -0.08 + 0.05 * q; n.fL.rz = q * 1.05; n.fR.rz = -q * 1.05; n.bom.rz = 0.10 * Math.sin(w * 0.5); n.bom.sx = n.bom.sy = n.bom.sz = 1 + 0.07 * k; n.doods.sx = n.doods.sy = n.doods.sz = 0.8 + 0.4 * k; const v = 0.9 + 0.4 * Math.sin(t * 31) * Math.sin(t * 17); n.vonk.sx = n.vonk.sy = n.vonk.sz = v; n.vonk.rz = t * 9; n.pL.y = n.pR.y = 0.04; n.mond.sy = 1.3; } });
-  },
-  eenhoorn() {   // gevleugelde eenhoorn met regenboogmanen: galoppeert door de lucht
-    const N = { lijf: [null, 0, 1.2, 0], kop: ['lijf', 0.95, 1.55, 0], eL: ['kop', 1.52, 2.10, 0.33], pL: ['eL', 1.52, 2.10, 0.33], oor: ['kop', 1.12, 2.55, 0.12], v1: ['lijf', -0.10, 1.55, 0.45], v2: ['lijf', -0.10, 1.55, -0.45], b1: ['lijf', 0.62, 0.95, 0.28], b2: ['lijf', 0.62, 0.95, -0.28], b3: ['lijf', -0.7, 0.95, 0.28], b4: ['lijf', -0.7, 0.95, -0.28], st: ['lijf', -1.05, 1.4, 0], mond: ['kop', 1.98, 1.72, 0.3] }, B = Rig.bones(N), K = [0xff4f8a, 0xff9a2e, 0xffe04a, 0x4fe08a, 0x3fb8ff, 0xa06bff];
-    const g = geoOf('eenhoorn', (b) => {
-      const w = 0xfff4fc; b.ell(w, [-0.05, 1.28, 0], [1.12, 0.62, 0.60], { b: B.lijf, g: 0.5, seg: [20, 14] }); b.tube(w, [[0.7, 1.45, 0, 0.46], [1.05, 1.85, 0, 0.38], [1.25, 2.15, 0, 0.42]], { b: B.kop, g: 0.5, seg: 14 }); b.ell(w, [1.42, 2.12, 0], [0.56, 0.44, 0.42], { b: B.kop, g: 0.5 }); b.ell(0xffc6dc, [1.88, 1.90, 0], [0.32, 0.27, 0.32], { b: B.kop, g: 0.6 });
-      eye(b, { p: N.eL.slice(1), r: 0.2, dir: [0.45, 0, 0.89], bw: B.eL, bp: B.pL, pr: 0.6 }); b.ell(0x8a3060, N.mond.slice(1), [0.14, 0.05, 0.05], { b: B.mond }); b.ell(0xff9ac0, [1.55, 1.86, 0.4], [0.14, 0.08, 0.04], { b: B.kop, gl: 0.3 });
-      for (let i = 0; i < 5; i++) b.add(new THREE.ConeGeometry(0.17 - i * 0.03, 0.24, 12), i % 2 ? 0xfff0a0 : 0xffc22e, { b: B.kop, p: [1.62 + i * 0.09, 2.60 + i * 0.17, 0], r: [0, 0, -0.45], g: 1, gl: 0.3 });
-      for (const z of [0.16, -0.16]) b.add(new THREE.ConeGeometry(0.12, 0.36, 8), w, { b: B.oor, p: [1.12, 2.62, z], r: [0, 0, 0.25] });
-      for (let i = 0; i < 6; i++) { const u = i / 5; b.ell(K[i], [1.22 - u * 0.62, 2.55 - u * 0.75, 0.04], [0.27, 0.23, 0.30], { b: B.kop, r: [0, 0, 0.6], g: 0.6, gl: 0.08 }); b.tube(K[i], [[-1.0, 1.55 - i * 0.07, (i - 2.5) * 0.06, 0.12], [-1.5, 1.75 - i * 0.16, (i - 2.5) * 0.09, 0.14], [-2.15 + 0.06 * i, 1.45 - i * 0.22, (i - 2.5) * 0.12, 0.05]], { b: B.st, g: 0.5, gl: 0.08, seg: 7 }); }
-      for (const k of ['b1', 'b2', 'b3', 'b4']) { const [, x, y, z] = N[k]; b.tube(w, [[x, y, z, 0.2], [x + 0.04, y - 0.4, z, 0.14], [x, y - 0.62, z, 0.13]], { b: B[k], g: 0.5 }); b.ell(0xb48aff, [x + 0.03, y - 0.72, z], [0.19, 0.12, 0.17], { b: B[k], g: 0.9 }); }
-      // vleugels: arm met een rij lange slagpennen, violette punten; draaipunt op de schoft
-      for (const [k, z] of [['v1', 1], ['v2', -1]]) { const [, x, y] = N[k], zz = z * 0.62; b.tube(w, [[x + 0.1, y, zz, 0.17], [x - 0.35, y + 0.62, zz * 1.1, 0.15], [x - 1.05, y + 1.05, zz * 1.1, 0.10]], { b: B[k], g: 0.6, seg: 9 });
-        for (let i = 0; i < 5; i++) { const u = i / 4, bx = x + lerp(-1.02, -0.12, u), by = y + lerp(1.02, 0.28, u), l = lerp(1.35, 0.72, u), a = lerp(2.62, 3.25, u), dx = Math.cos(a), dy = Math.sin(a), q = zz * 1.1 + z * 0.035 * i; b.ell(i % 2 ? 0xece2ff : 0xffffff, [bx + dx * l * 0.42, by + dy * l * 0.42, q], [l * 0.56, 0.19, 0.055], { b: B[k], r: [0, 0, a], g: 0.6, gl: 0.08 }); b.ell(0xb48aff, [bx + dx * l * 0.84, by + dy * l * 0.84, q + z * 0.012], [l * 0.17, 0.12, 0.055], { b: B[k], r: [0, 0, a], g: 0.6, gl: 0.1 }); } }
-    });
-    return rigActor(new Rig(g, N), { start: 'zweef', r: 1.4, cy: 1.4, anim(n, dt, t, k, s) {
-      // rit: gestrekte galop. slag: vleugels in 0,08 s van hoog naar onder de buik, daarna rustig terug omhoog; tussendoor gespreid zweven
-      const slag = s.action === 'slag', r = s.action === 'rijd' || slag, w = t * (r ? 17 : 9), q = Math.sin(w), om = slag ? (k < 0.08 ? sst(0, 0.08, k) : 1 - sst(0.16, 0.46, k)) : 0, rust = r ? 0.10 * Math.sin(t * 9) : 0.45 + 0.55 * Math.sin(t * 8);
-      n.v1.rz = r ? -0.28 + rust + 2.15 * om : rust; n.v2.rz = (r ? -0.46 + rust + 2.15 * om : rust * 0.9) - 0.12; n.v1.rx = 0.25 * (1 - om); n.v2.rx = -0.25 * (1 - om); n.v1.sx = n.v1.sy = n.v2.sx = n.v2.sy = 1 + 0.12 * om;
-      n.lijf.y = 0.09 * q + 0.16 * om; n.lijf.rz = 0.07 * Math.sin(w * 0.5) + 0.10 * om; n.lijf.sx = r ? 1.04 + 0.04 * q : 1; n.b1.rz = (r ? 1.0 : 0.8) * q + (r ? 0.35 : 0); n.b2.rz = (r ? 1.0 : 0.8) * Math.sin(w + 0.7) + (r ? 0.35 : 0); n.b3.rz = -(r ? 1.0 : 0.8) * q - (r ? 0.35 : 0); n.b4.rz = -(r ? 1.0 : 0.8) * Math.sin(w + 0.7) - (r ? 0.35 : 0);
-      n.st.rz = 0.2 * Math.sin(t * 7) + (r ? 0.12 : 0); n.kop.rz = 0.07 * Math.sin(w - 0.6) - (r ? 0.12 : 0) + 0.2 * om; n.eL.sy = fr(t / 2.9) > 0.95 ? 0.1 : 1; n.mond.sx = r ? 1.6 : 1; } });
   },
   cocon() {   // spinrag om Snuf heen: windingen om zijn lijf, een paar schuin over zijn hoed, en wapperende draden
     const N = { lijf: [null, 0, 0.9, 0], d1: ['lijf', -0.5, 1.0, 0], d2: ['lijf', -0.5, 0.6, 0] }, B = Rig.bones(N);
@@ -717,7 +709,7 @@ export function createEi() {
 let _keep = null;
 export async function prewarm({ renderer, scene, camera, world, fx, pause = true }) {
   if (_keep) return; _keep = new THREE.Group(); _keep.name = 'voorverwarmd'; scene.add(_keep); const wait = () => pause ? new Promise((r) => setTimeout(r, 0)) : null, x = camera.position.x, y = camera.position.y;
-  await loadActors(); const L = [() => createKnalpaddo(), () => createSnuf(), () => createPip(), () => createEi(), ...[0, 1, 2].map((i) => () => createPortier(i)), ...['boembes', 'raketslak', 'vuurvogel', 'pluis', 'bubbel', 'wolk', 'hemelpijl', 'feestkever', 'bommer', 'spin', 'cocon', 'kanonkrab', 'schild', 'veer0', 'veer1', 'veer2'].map((k) => () => createHelper(k)), ...BLUB_KINDS.map((k) => () => createBlub(k))];
+  await loadActors(); const L = [() => createKnalpaddo(), () => createSnuf(), () => createPip(), () => createEi(), ...[0, 1, 2].map((i) => () => createPortier(i)), ...['boembes', 'raketslak', 'vuurvogel', 'pluis', 'bubbel', 'wolk', 'hemelpijl', 'feestkever', 'bommer', 'spin', 'cocon', 'kanonkrab', 'schild'].map((k) => () => createHelper(k)), ...BLUB_KINDS.map((k) => () => createBlub(k))];
   for (const f of L) { const a = f(); a.root.position.set(x, y - 1, 0); a.root.traverse((m) => { m.frustumCulled = false; }); a.update(0.016, 0, { n: 3 }); _keep.add(a.root); await wait(); }
   const rt = new THREE.WebGLRenderTarget(32, 32), old = renderer.getRenderTarget(), un = world?.warm?.(true); fx?.warm?.(true);
   try { renderer.compile(scene, camera); renderer.setRenderTarget(rt); renderer.render(scene, camera); } finally { renderer.setRenderTarget(old); rt.dispose(); world?.warm?.(false); fx?.warm?.(false); _keep.visible = false; }
