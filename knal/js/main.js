@@ -8,6 +8,7 @@ import { meta } from './meta.js';
 import { sfx } from './sfx.js';
 import { createGame } from './game.js';
 import { GATES } from './balance.js';
+import { createAdmin } from './admin.js';
 
 const Q = new URLSearchParams(location.search), TEST = Q.has('test');
 const canvas = document.getElementById('c') || document.body.insertBefore(document.createElement('canvas'), document.body.firstChild);
@@ -58,6 +59,7 @@ async function boot() {
   ui.on('play', toStart); ui.on('home', () => { if (game.paused) { game.paused = false; sfx.pause(false); } toTitle(); });
   ui.on('pause', pause); ui.on('resume', resume);
   ui.on('restart', () => { game.paused = false; sfx.pause(false); toStart(); });
+  const admin = createAdmin({ meta, ui, sfx, pas: () => { if (game.sim && game.phase !== 'vlucht') { if (game.phase === 'titel') { game.title(); game.snapCam(); } } } }); ui.on('admin', admin.open); ui.admin = admin.gebruikt();
   ui.on('character', () => { if (game.phase === 'titel') { game.title(); } });
 
   // invoer: alleen op het canvas; één vinger telt

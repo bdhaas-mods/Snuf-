@@ -132,7 +132,7 @@ export const FS_HEAD = `varying vec3 vC, vN, vW, vM; uniform vec3 uFlash; unifor
 const RIG_FS = FS_HEAD + `
 void main() {
 #if STIJL > 0
-  gl_FragColor = vec4(mix(toon(vC, normalize(vN), vM), vec3(1.0, 0.97, 0.9), step(0.001, uFlash.r) * 0.85), uAlpha); return;
+  gl_FragColor = vec4(mix(toon(vC, normalize(vN), vM), uFlash.b < 0.001 ? vec3(1.0, 0.16, 0.10) : vec3(1.0, 0.97, 0.9), step(0.001, uFlash.r) * (uFlash.b < 0.001 ? 0.55 : 0.85)), uAlpha); return;
 #endif
   vec3 c = knalShade(vC, normalize(vN), normalize(cameraPosition - vW), vM);
   c = mix(c, uFlash, step(0.001, uFlash.r) * 0.75);

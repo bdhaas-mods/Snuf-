@@ -495,6 +495,36 @@ o.sx = o.sy = o.sz = 0.001; }
       const kn = fr(t / 3.3), dicht = Math.max(kn > 0.955 ? 1 : 0, pers > 0.6 ? 0.55 : 0), l = Math.max(0.001, dicht); m.lid.sy = dicht ? l : 0.001; m.lid.sx = m.lid.sz = dicht ? 1 : 0.001; m.lid.y = dicht && dicht < 1 ? 0.10 : 0;
     } });
   },
+  ballon() {   // luchtballon van een vliegenzwamhoed, met een mandje vol biljetten eronder
+    const N = { bol: [null, 0, 1.6, 0], mand: ['bol', 0, 1.35, 0] }, B = Rig.bones(N), IN = 0x1a0b38, RO = 0xff3b4a, WI = 0xffffff, BR = 0xa9683a;
+    const g = geoOf('ballon', (b) => {
+      const ink = (g2, k, c = IN, gl = 0) => b.add(g2, c, { b: k, g: 0, gl }), P = [[0, 1.62, 0, 0.34], [0, 2.02, 0, 0.72], [0, 2.62, 0, 1.18], [0, 3.22, 0, 1.30], [0, 3.72, 0, 0.98]], q = { seg: 34, n: 22, k0: 0.1, k1: 0.55 }, H = vlees(P, q);
+      b.add(H, RO, { b: B.bol, g: 0.3 });
+      for (const [x, y, rx, ry, z] of [[-0.10, 3.36, 0.34, 0.30, 1], [-0.84, 2.98, 0.20, 0.25, 2], [0.72, 3.18, 0.22, 0.27, 3.1], [0.30, 2.62, 0.21, 0.18, 1.7], [-0.40, 2.48, 0.15, 0.13, 2.6], [-0.52, 3.86, 0.20, 0.11, 0.8], [0.42, 3.90, 0.16, 0.09, 2.2], [0.86, 2.62, 0.09, 0.12, 1.1]]) ink(druk([H], vlekje(x, y, rx, ry, 0, z, 12), { d: 0.03 }), B.bol, WI, 0.2);
+      const kr = vlees([[0, 1.50, 0, 0.30], [0, 1.66, 0, 0.36], [0, 1.80, 0, 0.44]], { seg: 24, n: 5, k0: 0.1, k1: 0.1 }); b.add(kr, 0xfff0d8, { b: B.bol, g: 0.2 });
+      for (const x of [-0.28, 0.28]) b.add(vlees([[x, 1.56, 0.12, 0.028], [x * 1.25, 1.0, 0.12, 0.028]], { seg: 6, n: 2 }), IN, { b: B.mand, g: 0 });
+      const M = vlees([[0, 0.22, 0, 0.30, 0.28], [0, 0.44, 0, 0.42, 0.36], [0, 0.86, 0, 0.47, 0.40]], { seg: 22, n: 6, k0: 0.25, k1: 0 }); b.add(M, BR, { b: B.mand, g: 0.3 });
+      for (const y of [0.46, 0.66]) ink(streep([M], [[-0.40, y, 0.010], [-0.1, y - 0.035, 0.026], [0.2, y - 0.03, 0.026], [0.41, y, 0.010]], { sch: 1 }), B.mand, BR); b.add(vlees([[-0.50, 0.88, 0.10, 0.075, 0.30], [0, 0.85, 0.16, 0.085, 0.34], [0.50, 0.88, 0.10, 0.075, 0.30]], { seg: 10, n: 8 }), 0xc89060, { b: B.mand, g: 0 });
+      for (const [x, y, r] of [[-0.24, 1.02, 0.35], [0.05, 1.10, -0.12], [0.30, 1.00, -0.42]]) { b.add(zet(new THREE.BoxGeometry(0.40, 0.24, 0.05), [x, y, 0.02], 1, [0, 0, r]), 0x35b85a, { b: B.mand, g: 0 }); ink(zet(new THREE.BoxGeometry(0.13, 0.245, 0.06), [x, y, 0.025], 1, [0, 0, r]), B.mand, 0xfff0d8); }
+    });
+    return rigActor(new Rig(g, N), { start: 'zweef', r: 1.4, cy: 2.4, anim(n, dt, t, k, s) { const p = s.ph || 0; n.bol.y = 0.16 * Math.sin(t * 1.3 + p); n.bol.rz = 0.045 * Math.sin(t * 0.9 + p); n.bol.sx = n.bol.sz = 1 + 0.018 * Math.sin(t * 2.1 + p); n.mand.rz = 0.13 * Math.sin(t * 0.9 + p - 0.9); } });
+  },
+  kwal() {   // zweefkwal: een bolle glimmende koepel waar je op veert, met slierten die nadeinen
+    const N = { kop: [null, 0, 1.0, 0], oog: ['kop', 0.1, 0.92, 0.9], t0: ['kop', -0.78, 0.80, 0], t1: ['kop', -0.28, 0.72, 0.1], t2: ['kop', 0.26, 0.72, 0.1], t3: ['kop', 0.76, 0.80, 0] }, B = Rig.bones(N), IN = 0x1a0b38, CY = 0x2ff0dc, RZ = 0xff5cae, WI = 0xffffff;
+    const g = geoOf('kwal', (b) => {
+      const ink = (g2, k, c = IN, gl = 0) => b.add(g2, c, { b: k, g: 0, gl });
+      const H = vlees([[0, 0.72, 0, 1.22, 0.95], [0, 0.98, 0, 1.24, 0.96], [0, 1.30, 0, 1.06, 0.84], [0, 1.58, 0, 0.72, 0.60]], { seg: 36, n: 14, k0: 0.12, k1: 0.55 }); b.add(H, CY, { b: B.kop, g: 0.5 });
+      for (const [x, y, rx, ry, z] of [[-0.55, 1.36, 0.15, 0.12, 1], [-0.12, 1.62, 0.18, 0.10, 2], [0.42, 1.48, 0.14, 0.12, 3], [0.84, 1.12, 0.11, 0.13, 1.6]]) ink(druk([H], vlekje(x, y, rx, ry, 0, z, 10), { d: 0.03 }), B.kop, RZ, 0.4);
+      for (let i = 0; i < 7; i++) { const x = -1.02 + i * 0.34; b.add(zet(bol(16, 5), [x, 0.70 + 0.05 * Math.abs(i - 3) * 0.6, 0.10], [0.22, 0.17, 0.5]), RZ, { b: B.kop, g: 0.3 }); }
+      for (const x of [-0.24, 0.36]) { ink(druk([H], vlekje(x, 1.02, 0.105, 0.150, 0, 0, 10), { d: 0.04 }), B.oog); ink(druk([H], vlekje(x + 0.035, 1.075, 0.036, 0.046, 0, 0, 8), { d: 0.06 }), B.oog, WI, 0.6); } ink(streep([H], [[-0.05, 0.885, 0.005], [0.06, 0.855, 0.020], [0.17, 0.885, 0.005]], { d: 0.04 }), B.oog);
+      for (const [k, x, y, l, r, c] of [['t0', -0.80, 0.68, 1.05, 0.13, CY], ['t1', -0.28, 0.62, 1.35, 0.15, RZ], ['t2', 0.26, 0.62, 1.20, 0.15, CY], ['t3', 0.78, 0.68, 0.95, 0.13, RZ]]) b.add(vlees([[x, y, 0, r], [x + 0.10, y - l * 0.35, 0, r * 0.85], [x - 0.10, y - l * 0.70, 0, r * 0.6], [x + 0.06, y - l, 0, r * 0.2]], { seg: 12, n: 12 }), c, { b: B[k], g: 0.3 });
+    });
+    return rigActor(new Rig(g, N), { start: 'zweef', r: 1.5, cy: 0.9, anim(n, dt, t, k, s) {
+      const bo = s.action === 'boing', v = (d) => (bo && k > d ? Math.exp(-(k - d) * 4.6) * Math.cos((k - d) * 21) : 0), b = v(0), p = t * 2.3 + (s.ph || 0), a = Math.sin(p);
+      n.kop.sy = 1 - 0.46 * b + 0.07 * a; n.kop.sx = n.kop.sz = 1 + 0.26 * b - 0.05 * a; n.kop.y = -0.34 * b + 0.12 * Math.sin(p - 0.8); n.oog.sy = bo && k < 0.3 ? 1.3 : fr(t / 3.1 + (s.ph || 0)) > 0.95 ? 0.12 : 1;
+      for (let i = 0; i < 4; i++) { const T = n['t' + i]; T.rz = 0.17 * Math.sin(p - 0.9 - i * 0.7) + 0.5 * v(0.05 + 0.02 * i) * (i < 2 ? -1 : 1); T.sy = 1 - 0.10 * a + 0.5 * v(0.08); }
+    } });
+  },
   wolk() {   // slaapwolk onder een lange slaapmuts: trampoline in de lucht
     const N = { lijf: [null, 0, 0.5, 0], wL: ['lijf', -1.2, 0.5, 0], wR: ['lijf', 1.45, 0.45, 0], muts: ['lijf', 0.74, 1.40, 0], punt: ['muts', 1.34, 1.90, 0], kwast: ['punt', 1.92, 1.62, 0], ogen: ['lijf', 0.22, 0.74, 1.1], wakker: ['lijf', 0.22, 0.78, 1.1], mond: ['lijf', 0.27, 0.44, 1.1] }, B = Rig.bones(N), WI = 0xffffff, IN = 0x1a0b38;
     const g = geoOf('wolk', (b) => {
@@ -1161,7 +1191,7 @@ export function createEi() {
 let _keep = null;
 export async function prewarm({ renderer, scene, camera, world, fx, pause = true }) {
   if (_keep) return; _keep = new THREE.Group(); _keep.name = 'voorverwarmd'; scene.add(_keep); const wait = () => pause ? new Promise((r) => setTimeout(r, 0)) : null, x = camera.position.x, y = camera.position.y;
-  await loadActors(); const L = [() => createKnalpaddo(), () => createSnuf(), () => createPip(), () => createEi(), ...[0, 1, 2].map((i) => () => createPortier(i)), ...['boembes', 'raketslak', 'vuurvogel', 'pluis', 'worm', 'kikker', 'wolk', 'hemelpijl', 'bij', 'onweer', 'egel', 'bommer', 'spin', 'cocon', 'kanonkrab', 'schild'].map((k) => () => createHelper(k)), ...BLUB_KINDS.map((k) => () => createBlub(k))];
+  await loadActors(); const L = [() => createKnalpaddo(), () => createSnuf(), () => createPip(), () => createEi(), ...[0, 1, 2].map((i) => () => createPortier(i)), ...['boembes', 'raketslak', 'vuurvogel', 'pluis', 'worm', 'kikker', 'wolk', 'kwal', 'ballon', 'hemelpijl', 'bij', 'onweer', 'egel', 'bommer', 'spin', 'cocon', 'kanonkrab', 'schild'].map((k) => () => createHelper(k)), ...BLUB_KINDS.map((k) => () => createBlub(k))];
   for (const f of L) { const a = f(); a.root.position.set(x, y - 1, 0); a.root.traverse((m) => { m.frustumCulled = false; }); a.update(0.016, 0, { n: 3 }); _keep.add(a.root); await wait(); }
   const rt = new THREE.WebGLRenderTarget(32, 32), old = renderer.getRenderTarget(), un = world?.warm?.(true); fx?.warm?.(true);
   try { renderer.compile(scene, camera); renderer.setRenderTarget(rt); renderer.render(scene, camera); } finally { renderer.setRenderTarget(old); rt.dispose(); world?.warm?.(false); fx?.warm?.(false); _keep.visible = false; }

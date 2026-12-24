@@ -1,4 +1,5 @@
 // balance.js — alle getallen van SNUF KNALT!. Puur (geen three, geen DOM), ook gebruikt door tests/sim.mjs.
+import { REGEL } from './regel.js';
 export const MAX_LEVEL = 9;
 // Prijstrap: elk niveau is 4 tot 8 keer zo duur als het vorige (prijs = base × TRAP[niveau]).
 export const TAND_TRAP = [1, 2.5, 6, 14, 32];
@@ -62,7 +63,7 @@ const U = Object.fromEntries(UPGRADES.map(u => [u.id, u]));
 /** nette prijs: twee à drie cijfers die ertoe doen */
 const net = v => { const m = Math.pow(10, Math.max(1, Math.floor(Math.log10(v)) - 1)); return Math.round(v / m * 2) / 2 * m; };
 /** prijs om van `level` naar level+1 te gaan (null = maximaal) */
-export function price(id, level) { const u = U[id]; return !u || level >= u.max ? null : net(u.base * (u.trap || TRAP)[level]); }
+export function price(id, level) { const u = U[id]; return !u || level >= u.max ? null : net(u.base * (u.trap || TRAP)[level] * REGEL.prijs); }
 
 // ---------- hulpjes ----------
 // niveau 0 = nog niet ontgrendeld, 1 = ontgrendeld, 2..4 = drie verbeteringen
@@ -87,7 +88,7 @@ export const HELPERS = [
 export const HELPER_IDS = HELPERS.map(h => h.id);
 const H = Object.fromEntries(HELPERS.map(h => [h.id, h]));
 /** prijs om hulpje van `level` naar level+1 te brengen; level 0 -> ontgrendelen (null = maximaal) */
-export function helperPrice(id, level) { const h = H[id]; return !h || level >= HELPER_MAX ? null : h.prijzen[level]; }
+export function helperPrice(id, level) { const h = H[id]; return !h || level >= HELPER_MAX ? null : Math.round(h.prijzen[level] * REGEL.prijs); }
 export const unlockPrice = id => helperPrice(id, 0);
 export function gulleCoins(l) { return [0, 50, 90, 150, 250][l] || 0; }
 
@@ -129,11 +130,11 @@ export const ZONES = [
 export const KOL = 2, RIJ = 1, RIJEN = 24, HAP = 3;      // m per kolom, m per rij, aantal rijen, hoogte van je gang in rijen
 // nodig = zo hard (km/u) moet je minstens gaan om door de huid te knallen; een verse dash of turbo scheelt een kwart
 export const GATES = [
-  { x: 2600,  dik: 200, huid: 12, nodig: 175, taai: 0.40, naam: 'The First Giant Shroom' },
-  { x: 7600,  dik: 200, huid: 34, nodig: 260, taai: 1.1, naam: 'The Old Giant Shroom' },
-  { x: 13000, dik: 200, huid: 54, nodig: 330, taai: 2.4, naam: 'The Glowing Giant Shroom' },
-  { x: 18800, dik: 200, huid: 70, nodig: 390, taai: 4.4, naam: 'The Frozen Giant Shroom' },
-  { x: 25000, dik: 200, huid: 90, nodig: 440, taai: 7.5, naam: 'The Ember Giant Shroom' },
+  { x: 2600,  dik: 200, huid: 12, nodig: 175, taai: 0.29, naam: 'The First Giant Shroom' },
+  { x: 7600,  dik: 200, huid: 34, nodig: 260, taai: 0.85, naam: 'The Old Giant Shroom' },
+  { x: 13000, dik: 200, huid: 54, nodig: 330, taai: 1.85, naam: 'The Glowing Giant Shroom' },
+  { x: 18800, dik: 200, huid: 70, nodig: 390, taai: 3.4, naam: 'The Frozen Giant Shroom' },
+  { x: 25000, dik: 200, huid: 90, nodig: 440, taai: 5.8, naam: 'The Ember Giant Shroom' },
 ];
 // grote geldzakken in het vlees: vaste plek (kolom, rij), één keer te pakken
 export const ZAKKEN = [[[44, 5]], [[30, 9], [74, 4]], [[38, 5], [80, 10]], [[26, 8], [68, 4]], [[34, 4], [78, 9]]], ZAK_GELD = [500, 6000, 80000, 450000, 2500000];
@@ -188,19 +189,19 @@ export function derive(upgrades = {}, helpers = {}, poppetje = 'snuf') {
   const hl = {}; for (const h of HELPERS) hl[h.id] = Math.max(h.start, Math.min(HELPER_MAX, helpers[h.id] | 0));
   return {
     poppetje,
-    launchSpeed: launchSpeed(l('steel')),
-    bounceVy: 22.5 + 0.45 * l('laarzen'),
-    blubLoss: blubLoss(l('laarzen')),
-    groundLoss: groundLoss(l('muts')),
+    launchSpeed: launchSpeed(l('steel')) * REGEL.launch,
+    bounceVy: (22.5 + 0.45 * l('laarzen')) * REGEL.stuiter,
+    blubLoss: blubLoss(l('laarzen')) * REGEL.verlies,
+    groundLoss: groundLoss(l('muts')) * REGEL.verlies,
     maxDives: maxDives(l('neus')),
     diveRadius: diveRadius(l('neus')) * (poppetje === 'snuf' ? 1.2 : 1),
     extraHop: poppetje === 'pip',
     coinMult: coinMult(n('smulzak')),
-    maxSpeed: maxSpeed(l('sjaal')),
+    maxSpeed: maxSpeed(l('sjaal')) * REGEL.top,
     gatePower: gatePower(l('wortel')), tand: GATES.map((_, i) => n('tand' + (i + 1))),
     helperGap: helperGap(l('klaver')),
     goudBreed: 1 + 0.12 * l('bril'), pijlTraag: 1 + 0.08 * l('pijl'), ram: 1 + 0.2 * l('ram'), startHoog: 1.3 * l('start'), stoot: 0.2 + 0.08 * l('stoot'), critV: 1.2 + 0.02 * l('vuist'), koGeld: Math.pow(1.5, n('beloning')),
-    superstuit: 0.5 + 0.045 * l('stuit'), laad: 1 + 0.12 * l('laad'), dreun: 1 + 0.09 * l('dreun'), wolk: 2 * l('wolk'), lucht: Math.pow(0.95, l('meewind')),
+    superstuit: 0.5 + 0.045 * l('stuit'), laad: 1 + 0.12 * l('laad'), dreun: 1 + 0.09 * l('dreun'), wolk: 2 * l('wolk'), lucht: Math.pow(0.95, l('meewind')) * REGEL.verlies,
     magneet: 0.5 * l('magneet'), sterWaarde: Math.pow(1.35, n('ster')), reis: Math.pow(1.35, n('reis')), kas: 1 + 0.15 * l('kas'), goudKans: 0.003 * l('goud'), bonusDeel: 0.25 + 0.04 * l('bonus'), schat: Math.pow(1.5, n('schat')),
     oog: 1 + 0.06 * l('oog'), kussen: l('kussen'), band: 0.07 * l('band'), helm: 1 - 0.18 * l('zolen'), prikT: prikTijd(l('zolen')), prikV: prikVerlies(l('zolen')), veer: 0, veerV: 0, eiKans: 0.08 * l('mand'), boei: l('boei'),
     helpers: hl,

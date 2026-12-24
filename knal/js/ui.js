@@ -257,7 +257,7 @@ function proefStop() { if (proefT) { clearTimeout(proefT); proefT = 0; if (inst)
 function pauze(s, d = {}) {
   if (d.instellingen !== undefined || !d.zelfde) inst = !!d.instellingen; const g = meta.state.geluid, sch = (k, i, t) => knop('zet:' + k, `${ic(i)}${t}<span class="st_">${g[k] ? 'on' : 'off'}</span>`, 'scha' + (g[k] ? '' : ' uit'), `aria-pressed="${g[k]}"`);
   $('.pp', s).innerHTML = d.wis ? `<h2>Erase everything?</h2><p class="vraag">Your cash, upgrades, eggs and record will be gone. This can't be undone.</p><div class="twee">${knop('wisnee', 'No, keep it', 'turq')}${knop('wisja', 'Yes, erase', 'rood')}</div>`
-    : `<h2>${inst ? 'Settings' : 'Pause'}</h2><div class="twee">${sch('effect', g.effect ? 'geluid' : 'stil', 'Sound')}${sch('muziek', 'noot', 'Music')}</div>${inst ? `<div class="twee">${knop('stijl', `Style <span class="st_">${keuze.stijl} ${STIJLNAAM[keuze.stijl]}</span>`, 'scha')}${knop('lied', `Track <span class="st_">${keuze.lied} ${LIEDNAAM[keuze.lied].replace('&', '&amp;')}</span>`, 'scha')}</div>${knop('terug', 'Done', 'goud')}<button type="button" class="wis" data-doe="wis">Erase everything and start over</button>` : `${knop('resume', `${ic('speel')}Resume`, 'goud')}<div class="twee">${knop('home', `${ic('huis')}Quit`)}${knop('restart', 'Restart', 'turq')}</div>`}`;
+    : `<h2>${inst ? 'Settings' : 'Pause'}</h2><div class="twee">${sch('effect', g.effect ? 'geluid' : 'stil', 'Sound')}${sch('muziek', 'noot', 'Music')}</div>${inst ? `<div class="twee">${knop('stijl', `Style <span class="st_">${keuze.stijl} ${STIJLNAAM[keuze.stijl]}</span>`, 'scha')}${knop('lied', `Track <span class="st_">${keuze.lied} ${LIEDNAAM[keuze.lied].replace('&', '&amp;')}</span>`, 'scha')}</div>${knop('terug', 'Done', 'goud')}<div class="onder2"><button type="button" class="wis" data-doe="admin">Admin tool</button><button type="button" class="wis" data-doe="wis">Erase everything and start over</button></div>` : `${knop('resume', `${ic('speel')}Resume`, 'goud')}<div class="twee">${knop('home', `${ic('huis')}Quit`)}${knop('restart', 'Restart', 'turq')}</div>${ui.admin ? '<button type="button" class="wis" data-doe="admin">Admin tool</button>' : ''}`}`;
 }
 
 // ================= HUD per frame =================
@@ -336,6 +336,7 @@ const DOE = {
   kaart(x) { sfx.play(meta.kiesKaart(x) ? 'meter' : 'terug'); kaarten(el.start); }, ei() { eiTik(el.ei); }, eiweer() { sfx.play('klik'); eiScherm(el.ei); munten(); },
   stijl() { sfx.play('klik'); if (window.__stijl) window.__stijl(keuze.volgendeStijl()); pauze(el.pauze, { zelfde: true }); }, lied() { sfx.lied(keuze.volgendLied()); sfx.play('klik'); proef(); pauze(el.pauze, { zelfde: true }); },
   zet(x) { const g = meta.state.geluid; g[x] = !g[x]; meta.save(); sfx.setMute(g); sfx.play('klik'); pauze(el.pauze, { zelfde: true }); emit('mute', { ...g }); }, wis() { sfx.play('klik'); pauze(el.pauze, { zelfde: true, wis: true }); }, wisnee() { sfx.play('terug'); pauze(el.pauze, { zelfde: true }); },
+  admin() { sfx.play('klik'); emit('admin'); },
   wisja() { sfx.play('boem'); meta.reset(); emit('reset'); ui.show('titel'); ui.toast('Fresh start. Have fun!', 'ei'); },
 };
 function hervat() { toon('hud', { hou: true }); sfx.pause(false); emit('resume'); }

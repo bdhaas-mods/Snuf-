@@ -314,6 +314,7 @@ h1,h2,h3,p{margin:0}
 .scha{justify-content:flex-start;font-size:1.2rem;padding-left:.8rem}
 .scha .st_{margin-left:auto;font-size:1.05rem;color:var(--goud)}
 .scha.uit{background:linear-gradient(#77699c,#54467c);box-shadow:inset 0 .18rem 0 #ffffff40,inset 0 -.36rem 0 #372a5c,0 .28rem 0 var(--ink)}.scha.uit .st_{color:#fff}
+.onder2{display:flex;justify-content:center;gap:.6rem}
 .wis{align-self:center;font-size:1rem;min-height:44px;padding:0 1.2rem;text-decoration:underline;text-shadow:0 1px 0 #3a1c0c;pointer-events:auto}
 .vraag{font-size:1.05rem;text-align:center;text-shadow:0 1px 0 #3a1c0c}
 
