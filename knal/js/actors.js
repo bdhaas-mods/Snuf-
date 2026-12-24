@@ -510,27 +510,26 @@ o.sx = o.sy = o.sz = 0.001; }
     return rigActor(new Rig(g, N), { start: 'zweef', r: 1.4, cy: 2.4, anim(n, dt, t, k, s) { const p = s.ph || 0; n.bol.y = 0.16 * Math.sin(t * 1.3 + p); n.bol.rz = 0.045 * Math.sin(t * 0.9 + p); n.bol.sx = n.bol.sz = 1 + 0.018 * Math.sin(t * 2.1 + p); n.mand.rz = 0.13 * Math.sin(t * 0.9 + p - 0.9); } });
   },
   bolkikker() {   // kikker die zich volgezogen heeft met lucht: een buik als een ballon, zijn kop bovenop geduwd, voetjes eronder, en aan een touwtje hangt een paddenstoelmannetje
-    const CY = 2.15, R = 1.95, N = { lijf: [null, 0, CY, 0], buik: ['lijf', 0, CY, 0], kop: ['lijf', 0, 3.86, 0.2], oL: ['kop', -0.52, 4.16, 0.35], oR: ['kop', 0.56, 4.16, 0.35], pL: ['oL', -0.62, 4.62, 0.9], pR: ['oR', 0.66, 4.58, 0.9], aL: ['lijf', -1.84, 2.40, 0.3], hL: ['aL', -2.24, 2.18, 0.3], aR: ['lijf', 1.84, 2.40, 0.3], hR: ['aR', 2.24, 2.18, 0.3], bL: ['lijf', -0.74, 0.42, 0.3], vL: ['bL', -0.92, 0.06, 0.3], bR: ['lijf', 0.78, 0.42, 0.3], vR: ['bR', 0.96, 0.06, 0.3], touw: ['lijf', 0, 0.30, 0], pop: ['touw', 0, -1.20, 0], xL: ['pop', -0.16, -3.12, 0], xR: ['pop', 0.18, -3.12, 0] }, B = Rig.bones(N), IN = 0x1a0b38, GR = 0x3cc45a, DG = 0x1f8a4c, LI = 0xe6f77a, WI = 0xffffff, RZ = 0xff4f86, RO = 0xf0324a, HU = 0xffe0b8, OR = 0xff8a2a;
+    const CY = 2.77, R = 2.55, N = { lijf: [null, 0, CY, 0], buik: ['lijf', 0, CY, 0], kop: ['lijf', 0, 5.06, 0.2], oL: ['kop', -0.26, 5.28, 0.3], oR: ['kop', 0.28, 5.28, 0.3], pL: ['oL', -0.28, 5.42, 0.6], pR: ['oR', 0.30, 5.41, 0.6], aL: ['lijf', -2.44, 3.10, 0.3], hL: ['aL', -2.66, 3.00, 0.3], aR: ['lijf', 2.44, 3.10, 0.3], hR: ['aR', 2.66, 3.00, 0.3], bL: ['lijf', -0.66, 0.44, 0.3], vL: ['bL', -0.76, 0.22, 0.3], bR: ['lijf', 0.70, 0.44, 0.3], vR: ['bR', 0.80, 0.22, 0.3], touw: ['lijf', 0, 0.30, 0], pop: ['touw', 0, -1.20, 0], xL: ['pop', -0.16, -3.12, 0], xR: ['pop', 0.18, -3.12, 0] }, B = Rig.bones(N), IN = 0x1a0b38, GR = 0x3cc45a, LI = 0xe6f77a, WI = 0xffffff, RZ = 0xff4f86, RO = 0xf0324a, HU = 0xffe0b8, OR = 0xff8a2a;
     const g = geoOf('bolkikker', (b) => {
       const ink = (g2, k, c = IN, gl = 0) => b.add(g2, c, { b: k, g: 0, gl });
       // buik: strak als een ballon, het vel is zo ver uitgerekt dat het licht wordt
-      const H = zet(bol(44, 10), [0, CY, 0], [R, R * 0.95, R * 0.86]); b.add(H, GR, { b: B.buik, g: 0.25 }); const BU = zet(bol(44, 10), [0.03, CY - 0.10, 0.62], [R * 0.86, R * 0.82, R * 0.80]); b.add(BU, LI, { b: B.buik, g: 0.25 });
-      for (const [x, y, dx, dy] of [[-1.40, 1.72, 0.38, 0.04], [-1.36, 2.46, 0.36, -0.05], [1.46, 1.72, -0.38, 0.04], [1.42, 2.46, -0.36, -0.05], [-0.80, 0.86, 0.14, 0.30], [0.03, 0.66, 0.0, 0.34], [0.86, 0.86, -0.14, 0.30]]) ink(streep([BU], [[x, y, 0.036], [x + dx * 0.55, y + dy * 0.55, 0.022], [x + dx, y + dy, 0.003]], { d: 0.04 }), B.buik, 0x7ab84a);
-      ink(druk([BU], vlekje(-0.70, 2.86, 0.36, 0.17, 0.72, 0, 10), { d: 0.05 }), B.buik, WI, 0.8); ink(druk([BU], vlekje(-1.14, 2.38, 0.10, 0.13, 0.4, 0, 8), { d: 0.05 }), B.buik, WI, 0.8); ink(streep([BU], [[-0.10, 1.58, 0.02], [0.03, 1.48, 0.055], [0.16, 1.58, 0.02]], { d: 0.05 }), B.buik, 0x7ab84a);
-      // kop: platgeduwd bovenop, met bolle wangen en een dichtgeknepen mond
-      const K = zet(bol(32, 8), [0, 3.92, 0.10], [1.02, 0.52, 0.86]); b.add(K, GR, { b: B.kop, g: 0.2 }); ink(druk([K], vlekje(0.02, 4.30, 0.20, 0.09, 0, 1, 9), { d: 0.03 }), B.kop, DG);
-      for (const [k, x] of [['kop', -0.80], ['kop', 0.84]]) { const W = zet(bol(24, 7), [x, 3.84, 0.52], [0.44, 0.38, 0.40]); b.add(W, GR, { b: B[k], g: 0.2 }); ink(druk([W], vlekje(x + (x < 0 ? -0.05 : 0.05), 3.80, 0.23, 0.18, 0, 0, 12), { d: 0.03 }), B[k], RZ, 0.2); }
-      ink(streep([K], [[-0.34, 3.80, 0.016], [-0.18, 3.74, 0.046], [0.02, 3.80, 0.046], [0.22, 3.74, 0.046], [0.38, 3.80, 0.016]], { d: 0.05 }), B.kop);
-      // ogen: ze puilen er bijna uit, met rode adertjes en een piepkleine pupil
-      for (const [o, p, x, y, r, px] of [['oL', 'pL', -0.60, 4.58, 0.60, -0.03], ['oR', 'pR', 0.64, 4.54, 0.54, 0.03]]) {
-        const u = x < 0 ? -1 : 1; b.add(zet(bol(24, 7), [x - u * 0.06, y - 0.30, 0.20], [r * 0.92, r * 0.70, r]), GR, { b: B[o], g: 0.2 }); const O = zet(bol(30, 8), [x, y, 0.46], [r, r * 1.04, r]); b.add(O, WI, { b: B[o], g: 0 });
-        for (const [h, l] of [[0.4, 0.44], [1.5, 0.34], [2.7, 0.44], [3.6, 0.40], [5.7, 0.42]]) { const c = Math.cos(h), q = Math.sin(h), R1 = r * 0.90, R2 = r * (0.90 - l); ink(streep([O], [[x + c * R1, y + q * R1, 0.028], [x + Math.cos(h + 0.16) * (R1 + R2) / 2, y + Math.sin(h + 0.16) * (R1 + R2) / 2, 0.020], [x + c * R2, y + q * R2, 0.004]], { d: 0.02 }), B[o], RO, 0.1); }
-        ink(druk([O], vlekje(x + px, y + 0.02, 0.125, 0.14, 0, 0, 10), { d: 0.04 }), B[p]); ink(druk([O], vlekje(x + px + 0.042, y + 0.07, 0.04, 0.044, 0, 0, 8), { d: 0.06 }), B[p], WI, 0.6);
+      const H = zet(bol(44, 10), [0, CY, 0], [R, R * 0.96, R * 0.86]); b.add(H, GR, { b: B.buik, g: 0.25 }); const BU = zet(bol(44, 10), [0.03, CY - 0.12, 0.80], [R * 0.88, R * 0.84, R * 0.80]); b.add(BU, LI, { b: B.buik, g: 0.25 });
+      for (const [x, y, dx, dy] of [[-1.86, 2.10, 0.46, 0.05], [-1.98, 2.78, 0.44, -0.02], [-1.74, 3.42, 0.42, -0.08], [1.92, 2.10, -0.46, 0.05], [2.04, 2.78, -0.44, -0.02], [1.80, 3.42, -0.42, -0.08], [-1.12, 1.12, 0.20, 0.34], [-0.38, 0.84, 0.06, 0.38], [0.44, 0.84, -0.06, 0.38], [1.18, 1.12, -0.20, 0.34]]) ink(streep([BU], [[x, y, 0.040], [x + dx * 0.55, y + dy * 0.55, 0.024], [x + dx, y + dy, 0.003]], { d: 0.04 }), B.buik, 0x7ab84a);
+      ink(druk([BU], vlekje(-0.94, 3.78, 0.48, 0.22, 0.72, 0, 12), { d: 0.05 }), B.buik, WI, 0.8); ink(druk([BU], vlekje(-1.52, 3.16, 0.13, 0.17, 0.4, 0, 8), { d: 0.05 }), B.buik, WI, 0.8); ink(streep([BU], [[-0.12, 1.88, 0.02], [0.03, 1.76, 0.06], [0.18, 1.88, 0.02]], { d: 0.05 }), B.buik, 0x7ab84a);
+      // kop: piepklein, als het knoopje bovenop een ballon
+      const K = zet(bol(26, 7), [0, 5.14, 0.10], [0.62, 0.33, 0.54]); b.add(K, GR, { b: B.kop, g: 0.2 });
+      for (const x of [-0.45, 0.47]) { const W = zet(bol(20, 6), [x, 5.08, 0.34], [0.25, 0.21, 0.23]); b.add(W, GR, { b: B.kop, g: 0.2 }); ink(druk([W], vlekje(x + (x < 0 ? -0.03 : 0.03), 5.06, 0.12, 0.09, 0, 0, 10), { d: 0.03 }), B.kop, RZ, 0.2); }
+      ink(streep([K], [[-0.18, 5.07, 0.014], [-0.08, 5.03, 0.034], [0.02, 5.07, 0.034], [0.12, 5.03, 0.034], [0.22, 5.07, 0.014]], { d: 0.05 }), B.kop);
+      // kleine kraaloogjes die benauwd rondkijken
+      for (const [o, p, x, y, r, px] of [['oL', 'pL', -0.27, 5.41, 0.25, 0.01], ['oR', 'pR', 0.29, 5.40, 0.235, 0.02]]) {
+        const u = x < 0 ? -1 : 1; b.add(zet(bol(20, 6), [x - u * 0.02, y - 0.09, 0.14], [r * 1.10, r * 0.92, r]), GR, { b: B[o], g: 0.2 }); const O = zet(bol(24, 7), [x, y, 0.30], [r, r * 1.02, r]); b.add(O, WI, { b: B[o], g: 0 });
+        ink(druk([O], vlekje(x + px, y + 0.01, 0.088, 0.100, 0, 0, 10), { d: 0.04 }), B[p]); ink(druk([O], vlekje(x + px + 0.03, y + 0.045, 0.030, 0.034, 0, 0, 8), { d: 0.06 }), B[p], WI, 0.6);
       }
       // spartelpootjes met zwemvliezen
       const poot = (k, v, P, V, r, T) => { b.add(vlees([[...P, r], [(P[0] + V[0]) / 2, (P[1] + V[1]) / 2, P[2], r * 0.86], [...V, r * 0.72]], { seg: 14, n: 6 }), GR, { b: B[k], g: 0.2 }); for (const [dx, dy] of T) { b.add(vlees([[...V, r * 0.66], [V[0] + dx * 0.6, V[1] + dy * 0.6, V[2], r * 0.42], [V[0] + dx, V[1] + dy, V[2], r * 0.36]], { seg: 10, n: 5 }), GR, { b: B[v], g: 0 }); b.add(zet(bol(12, 4), [V[0] + dx, V[1] + dy, V[2] + 0.02], [r * 0.56, r * 0.56, r * 0.5]), LI, { b: B[v], g: 0 }); } };
-      poot('aL', 'hL', [-1.74, 2.44, 0.3], [-2.26, 2.16, 0.3], 0.18, [[-0.32, 0.14], [-0.38, -0.10], [-0.20, -0.32]]); poot('aR', 'hR', [1.74, 2.44, 0.3], [2.26, 2.16, 0.3], 0.18, [[0.32, 0.14], [0.38, -0.10], [0.20, -0.32]]);
-      poot('bL', 'vL', [-0.70, 0.50, 0.3], [-0.94, 0.04, 0.3], 0.22, [[-0.46, -0.02], [-0.38, -0.22], [-0.12, -0.30]]); poot('bR', 'vR', [0.74, 0.50, 0.3], [0.98, 0.04, 0.3], 0.22, [[0.46, -0.02], [0.38, -0.22], [0.12, -0.30]]);
+      poot('aL', 'hL', [-2.38, 3.12, 0.3], [-2.68, 2.99, 0.3], 0.13, [[-0.19, 0.10], [-0.23, -0.05], [-0.12, -0.18]]); poot('aR', 'hR', [2.38, 3.12, 0.3], [2.68, 2.99, 0.3], 0.13, [[0.19, 0.10], [0.23, -0.05], [0.12, -0.18]]);
+      poot('bL', 'vL', [-0.64, 0.50, 0.3], [-0.78, 0.18, 0.3], 0.15, [[-0.28, -0.01], [-0.24, -0.14], [-0.07, -0.19]]); poot('bR', 'vR', [0.68, 0.50, 0.3], [0.82, 0.18, 0.3], 0.15, [[0.28, -0.01], [0.24, -0.14], [0.07, -0.19]]);
       // touwtje en het paddenstoelmannetje dat eraan hangt
       b.add(vlees([[0, 0.45, 0, 0.045], [0.03, -0.5, 0, 0.045], [0, -1.55, 0, 0.045]], { seg: 7, n: 8 }), 0xfff1cf, { b: B.touw, g: 0 });
       const X = B.pop; for (const u of [-1, 1]) { b.add(vlees([[u * 0.28, -2.70, -0.10, 0.10], [u * 0.52, -2.20, -0.62, 0.10], [u * 0.30, -1.62, -0.40, 0.10], [u * 0.05, -1.26 + u * 0.09, 0.02, 0.09]], { seg: 10, n: 12 }), 0x7a3ad0, { b: X, g: 0 }); b.add(zet(bol(14, 5), [u * 0.04, -1.24 + u * 0.10, 0.14], [0.14, 0.13, 0.13]), HU, { b: X, g: 0 }); }
@@ -540,15 +539,15 @@ o.sx = o.sy = o.sz = 0.001; }
       for (const [x, y, rx, ry] of [[-0.40, -2.02, 0.15, 0.12], [0.16, -1.88, 0.16, 0.12], [0.54, -2.08, 0.10, 0.10]]) ink(druk([C], vlekje(x, y, rx, ry, 0, 1, 10), { d: 0.04 }), X, WI, 0.2);
       for (const x of [-0.13, 0.19]) { ink(druk([F], vlekje(x, -2.32, 0.105, 0.125, 0, 0, 10), { d: 0.03 }), X, WI); ink(druk([F], vlekje(x + 0.02, -2.30, 0.045, 0.055, 0, 0, 8), { d: 0.05 }), X); } b.add(zet(bol(14, 5), [0.04, -2.44, 0.46], [0.13, 0.10, 0.12]), 0xff9a7a, { b: X, g: 0 });
     });
-    return rigActor(new Rig(g, N), { start: 'zweef', r: 2.1, cy: CY, anim(n, dt, t, k, s) {
-      // hij hapt steeds een teug lucht: de buik schiet een stukje op, zakt wat terug, en weer. Komt Snuf eraan, dan pompt hij zich tot barstens toe vol en schieten zijn ogen eruit
+    return rigActor(new Rig(g, N), { start: 'zweef', r: 2.7, cy: CY, anim(n, dt, t, k, s) {
+      // hij hapt steeds een teug lucht: de buik schiet een stukje op, zakt wat terug, en weer. Komt Snuf eraan, dan pompt hij zich tot barstens toe vol en staat hij te trillen
       const doel = s.action === 'bang' ? 1 : 0; s.bg = (s.bg || 0) + (doel - (s.bg || 0)) * Math.min(1, dt * 7); const g = s.bg, p = s.ph || 0, w = t * 13 + p + (s.wx = (s.wx || 0) + dt * 13 * g), a = 1 + 0.25 * g, z = Math.sin(t * 2.0 + p);
       const fa = ((t * (0.9 + 1.6 * g) + p) % 1 + 1) % 1, hap = fa < 0.22 ? sst(0, 0.22, fa) : 1 - sst(0.22, 1, fa), tr = (0.004 + 0.026 * g) * Math.sin(t * 78), sw = (i, d = 0) => Math.sin(w * (1 + 0.07 * i) - d + i * 1.9);
-      const bx = 0.86 + 0.10 * hap + 0.24 * g + tr, by = 0.88 + 0.07 * hap + 0.17 * g - tr, top = (by - 1) * R * 0.95, zij = (bx - 1) * R;
+      const bx = 0.90 + 0.09 * hap + 0.21 * g + tr, by = 0.91 + 0.07 * hap + 0.17 * g - tr, top = (by - 1) * R * 0.96, zij = (bx - 1) * R;
       n.lijf.rz = 0.09 * Math.sin(t * 1.3 + p); n.lijf.y = 0.18 * Math.sin(t * 1.7 + p); n.buik.sx = bx; n.buik.sy = by; n.buik.sz = bx;
-      n.kop.y = top; n.kop.sx = 1 + 0.10 * g + 0.05 * hap; n.kop.sy = 1 + 0.16 * hap * (1 - g) - 0.10 * g; n.kop.rz = 0.04 * z + tr;
-      n.oL.sx = n.oL.sy = 0.92 + 0.12 * hap + 0.34 * g + tr; n.oR.sx = n.oR.sy = 0.92 + 0.12 * hap + 0.38 * g - tr; n.oL.rz = 0.10 * g; n.oR.rz = -0.10 * g; n.pL.x = 0.08 * Math.sin(t * 1.3 + p) - 0.12 * g; n.pR.x = 0.08 * Math.sin(t * 1.7 + p + 1) - 0.12 * g; n.pL.sx = n.pL.sy = n.pR.sx = n.pR.sy = 1 - 0.36 * g;
-      n.aL.x = -zij; n.aR.x = zij; n.bL.y = n.bR.y = -top; n.aL.rz = 0.7 * a * sw(0); n.hL.rz = 0.7 * a * sw(0, 1.1); n.aR.rz = 0.7 * a * sw(1); n.hR.rz = 0.7 * a * sw(1, 1.1); n.bL.rz = 0.6 * a * sw(2); n.vL.rz = 0.8 * a * sw(2, 1.2); n.bR.rz = 0.6 * a * sw(3); n.vR.rz = 0.8 * a * sw(3, 1.2);
+      n.kop.y = top + 0.24; n.kop.z = 0.5; n.kop.sx = 1 + 0.10 * g + 0.05 * hap; n.kop.sy = 1 + 0.16 * hap * (1 - g) - 0.10 * g; n.kop.rz = 0.04 * z + tr;
+      n.oL.sx = n.oL.sy = 0.95 + 0.08 * hap + 0.12 * g + tr; n.oR.sx = n.oR.sy = 0.95 + 0.08 * hap + 0.14 * g - tr; n.pL.x = 0.05 * Math.sin(t * 1.3 + p) - 0.07 * g; n.pR.x = 0.05 * Math.sin(t * 1.3 + p) - 0.07 * g; n.pL.sx = n.pL.sy = n.pR.sx = n.pR.sy = 1 - 0.25 * g;
+      n.aL.x = -zij - 0.07; n.aR.x = zij + 0.07; n.bL.y = n.bR.y = -top; n.aL.rz = 0.7 * a * sw(0); n.hL.rz = 0.7 * a * sw(0, 1.1); n.aR.rz = 0.7 * a * sw(1); n.hR.rz = 0.7 * a * sw(1, 1.1); n.bL.rz = 0.6 * a * sw(2); n.vL.rz = 0.8 * a * sw(2, 1.2); n.bR.rz = 0.6 * a * sw(3); n.vR.rz = 0.8 * a * sw(3, 1.2);
       n.touw.y = -top; n.touw.rz = 0.16 * Math.sin(t * 1.9 + p - 0.8) - n.lijf.rz; n.pop.rz = 0.14 * Math.sin(t * 1.9 + p - 1.7); n.xL.rz = 0.45 * Math.sin(t * 5.2 + p) * (1 + g); n.xR.rz = 0.45 * Math.sin(t * 5.2 + p + 2.4) * (1 + g);
     } });
   },
