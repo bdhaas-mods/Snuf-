@@ -15,7 +15,7 @@ const KAR_V = 21, KAR_V2 = 17, KAR_G = 56, KAR_DT = 0.095, KAR_BILJET = 2.0;    
 const G_UP = 58, G_DOWN = 62, V_TERM = -62, DASH_V = 78, HOLD = 0.11;     // zwaar en direct; nergens zweeftijd
 const SPAWN_AHEAD = 66, DESPAWN = 14;
 const RIT_V = 38;      // hoogste vaart in de kar en onder de grond: je moet het geld kunnen zien aankomen
-const BEK = 0.7, PLAFOND = 18.5, BAL_MAX = 60, BAL_G = 34, VLEES_G = 5.5, VLEES_REM = 2.6, KRUIP = 5, KLEM = 13, KETS = 0.5, PLAK_T = 0.45;      // hap-afstand voor Snuf (m); hoogste punt waar je binnenkomt; de bal: hoogste vaart, zwaartekracht in lege ruimte en in vlees, hoe stroperig vlees is, kruipvaart en hoelang hij die volhoudt, terugkaats op de bodem
+const BEK = 0.7, PLAFOND = 18.5, BAL_MAX = 60, BAL_G = 34, VLEES_G = 5.5, VLEES_REM = 2.6, KRUIP = 5, KLEM = 13, KETS = 0.5, PLAK_T = 0.75;      // hap-afstand voor Snuf (m); hoogste punt waar je binnenkomt; de bal: hoogste vaart, zwaartekracht in lege ruimte en in vlees, hoe stroperig vlees is, kruipvaart en hoelang hij die volhoudt, terugkaats op de bodem
 const TAP_BUFFER = 0.22, VEER_MAX = 74;      // hoogste stuiter: ongeveer 47 m
 
 export function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -562,8 +562,8 @@ export function createSim(cfg) {
     if (s.vx <= 0) {
       s.vx = 0; s.eetV = 0; s.vast += dt;
       if (s.inHuid) {      // plat als een pannenkoek tegen de huid: even plakken, dan omlaag glijden, en onderaan valt hij achterover
-        if (s.vast > PLAK_T && !s.flop) { s.wy = Math.max(-17, s.wy - 30 * dt); s.y += s.wy * dt; if (s.y <= 0) { s.y = 0; s.wy = 0; s.flop = s.vast; ev('flop'); } }
-        if (s.flop && s.vast > s.flop + 0.45) end('wal'); return;
+        if (s.vast > PLAK_T && !s.flop) { s.wy = Math.max(-26, s.wy - 60 * dt); s.y += s.wy * dt; if (s.y <= 0) { s.y = 0; s.wy = 0; s.flop = s.vast; ev('flop'); } }
+        if (s.flop && s.vast > s.flop + 0.7) end('wal'); return;
       }
       if (s.vast > 0.7) end('wal'); return;
     }
@@ -640,7 +640,7 @@ export function createSim(cfg) {
   // wie achter een poort staat, wacht daar tot jij erdoor komt (anders is de weg erna leeg)
   const wacht = () => { for (const g of gates) if (s.x < g.x + g.dik - 6) return g.x + g.dik - 2; return Infinity; };
   function moveEnts(dt, idle) {
-    let w = 0; const v = Math.max(0, s.vx), glad = Math.min(1, dt * 5);
+    let w = 0; const v = s.gate >= 0 && s.inHuid && s.vx <= 0 ? 15 : Math.max(0, s.vx), glad = Math.min(1, dt * 5);
     if (!idle && s.mode !== 'einde' && s.mode !== 'boor') { const w = wacht(); if (nextBlub < w) nextBlub += MEE * v * dt * XK; if (nextAir < w) nextAir += MEE_LUCHT * v * dt * XK; if (nextSky < w) nextSky += 0.35 * v * dt * XK; }
     const grens = wacht();
     for (let i = 0; i < ents.length; i++) {
@@ -656,7 +656,7 @@ export function createSim(cfg) {
           if (e === s.prik) { e.vx = s.vx; e.x = s.x; } else if (!rust) e.x += e.vx * dt * XK; if (s.prik && e !== s.prik && e.type === 'blub' && !e.eigen && !e.fly && Math.abs(e.x - s.x) < 2.3) e.x += (e.x < s.x ? -16 : 16) * dt;      // wie te dicht bij de tol komt, stuift opzij
           if (e.fly) e.y = e.type === 'hulp' ? e.y0 + Math.sin(s.t * 2.2 + e.ph) * GOLF : e.y0 + Math.sin(s.t * 5 + e.ph) * 0.4;
           const g = nearGate(e.x); if (g && e.vx > 0 && e.px < g.x) {       // niemand rent de zwam in: buiten beeld wachten ze, en zodra je het ziet rennen ze zich te pletter tegen de huid
-            const stop = g.x - 3 - e.ph * 2.2; if (e.type === 'blub' && e.kind !== 'gulle' && s.x > g.x - 36 && s.mode !== 'einde') { if (e.x > g.x - 1.1) { e.x = g.x - 1; kill(e, 'muur', 2); } }
+            const stop = g.x - 3 - e.ph * 2.2; if (e.type === 'blub' && e.kind !== 'gulle' && s.x > g.x - 36 && (s.mode !== 'einde' || s.inHuid)) { if (e.x > g.x - 1.1) { e.x = g.x - 1; kill(e, 'muur', 2); } }
             else if (e.x > stop) e.x = Math.min(g.x - 1.5, Math.max(stop, e.x - e.vx * dt * XK));
           }
         }
