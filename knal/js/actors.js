@@ -70,10 +70,13 @@ const POSES = {
   bal(o, k, t, c) {   // opgerold: knieën tegen de borst, armen eromheen, kin op de borst; de hele bal rolt om zijn midden
     gL(o, -0.40, 0.62, 0.52, -1.1, 0, 0.7); gR(o, 0.40, 0.62, 0.52, -1.1, 0, -0.7); sL(o, -0.02, 0.46, 0.34, -0.5); sR(o, 0.02, 0.46, 0.30, -0.5); o[I.lx] = 0.42; o[I.udy] = -0.16; o[I.hrx] = 0.42; o[I.sq] = 0.86; o[I.eye] = 0.7; o[I.brow] = -0.02; o[I.mo] = -0.2; o[I.yaw] = 0.95; o[I.tilt] = c.rol || 0;
   },
+  pannenkoek(o, k, t) {   // platgeslagen: gezicht naar de kijker, armen en benen wijd, duizelige ogen
+    const f = Math.sin(t * 13) * 0.03; gL(o, -0.92, 1.30 + f, 0.10, 0, 0, 0.9); gR(o, 0.92, 1.22 - f, 0.10, 0, 0, -0.9); sL(o, -0.34, 0.04, 0.06, -0.9); sR(o, 0.34, 0.04, 0.06, -0.9); o[I.mo] = 1; o[I.eye] = 1.35; o[I.brow] = 0.05; o[I.hrx] = -0.42; o[I.hrz] = 0.12 * Math.sin(t * 5); o[I.yaw] = 0; o[I.sq] = 0.92;
+  },
   juich(o, k, t) { const h = Math.max(0, Math.sin(t * 10)); gL(o, -0.72, 1.62 + 0.20 * h, 0.22, 0, 0, 0.2); gR(o, 0.40, 0.70, 0.30, -1.1, 0, -0.3); o[I.udy] = 0.14 * h; sL(o, -0.12, 0.1 * h, 0.04); sR(o, 0.12, 0.1 * h, 0.04); o[I.sq] = 0.95 + 0.08 * h; o[I.mo] = 0.9; o[I.hrx] = -0.22; o[I.eye] = 0.95; o[I.brow] = -0.012; o[I.yaw] = 0.55; },   // vuist in de lucht
 };
 export const SNUF_ACTIONS = Object.keys(POSES);
-const FAST = { duik: 75, inslag: 90, stuiter: 60, vlieg: 34, gespannen: 40 };
+const FAST = { pannenkoek: 90, duik: 75, inslag: 90, stuiter: 60, vlieg: 34, gespannen: 40 };
 function makeHero(opt, scale) {
   const ch = createCharacter({ lod: true, scale, ...opt }); ch.setLodForce(true);
   const root = new THREE.Group(), dirG = new THREE.Group(), strG = new THREE.Group(), tilt = new THREE.Group(), inner = new THREE.Group(), C = 0.9 * scale;
@@ -93,7 +96,7 @@ function makeHero(opt, scale) {
       if (action === 'stuiter' && k > 0.31) { cur[I.tilt] += TAU; action = 'vlieg'; }
       tgt.fill(0); tgt[I.eye] = tgt[I.eyeS] = tgt[I.nose] = tgt[I.sq] = 1; POSES[action](tgt, k, t, ctx);
       const r = first ? 1 : 1 - Math.exp(-(FAST[action] || 28) * dt); first = false; for (let i = 0; i < NP; i++) cur[i] += (tgt[i] - cur[i]) * r;
-      if (action === 'inslag' || action === 'stuiter') cur[I.sq] = tgt[I.sq]; if (action === 'stuiter' || action === 'bal') cur[I.tilt] = tgt[I.tilt];
+      if (action === 'pannenkoek') { cur[I.tilt] = 0; cur[I.yaw] = 0; } if (action === 'inslag' || action === 'stuiter') cur[I.sq] = tgt[I.sq]; if (action === 'stuiter' || action === 'bal') cur[I.tilt] = tgt[I.tilt];
       for (let i = 0; i < 6; i++) { pose.gL[i] = cur[i]; pose.gR[i] = cur[6 + i]; pose.sL[i] = cur[12 + i]; pose.sR[i] = cur[18 + i]; }
       pose.lx = cur[I.lx]; pose.lz = cur[I.lz]; pose.udy = cur[I.udy]; pose.hrx = cur[I.hrx]; pose.hry = cur[I.hry]; pose.hrz = cur[I.hrz]; pose.mo = cur[I.mo]; pose.eye = cur[I.eye]; pose.eyeS = cur[I.eyeS]; pose.brow = cur[I.brow];
       pose.boot = cur[I.boot];
@@ -101,7 +104,7 @@ function makeHero(opt, scale) {
       // rek langs de vliegrichting (in de lucht) of recht omhoog (op de grond)
       const air = action === 'vlieg' || action === 'duik', a = action === 'duik' ? -PI / 2 + 0.2 : air && ctx.speed > 3 ? Math.atan2(ctx.vy, ctx.vx) : PI / 2, s = clamp((air ? (action === 'duik' ? 1.20 : 1) + (cur[I.sq] - 1) : cur[I.sq]) + spr, 0.3, 1.8), q = 1 / Math.sqrt(s);
       dirG.rotation.z = a; strG.scale.set(s, Math.min(q, 1.7), Math.min(q, 1.7)); tilt.rotation.z = -a + cur[I.tilt];
-      dirG.position.y = C * (air || action === 'stuiter' || action === 'bal' || action === 'vuurvogelhang' || action === 'bubbel' ? CENTER / C : s);   // op de grond: voeten blijven staan
+      dirG.position.y = C * (air || action === 'stuiter' || action === 'bal' || action === 'vuurvogelhang' || action === 'bubbel' || action === 'pannenkoek' ? CENTER / C : s);   // op de grond: voeten blijven staan
       if (ST.n) { const sm = ch.smeer, sp2 = ctx.speed; let x = 0, y = 0; if (action === 'duik') y = k < 0.03 ? 0.8 : 1.7; else if (action === 'inslag' && k < 0.05) y = 0.6; else if ((action === 'vlieg' || action === 'stuiter') && sp2 > 26) { const q = clamp((sp2 - 40) / 60, 0, 1) * 0.35 + (k < 0.08 ? 1.3 : 0); x = -ctx.vx / sp2 * q; y = -ctx.vy / sp2 * q; } sm.set(x, y); }   // smear: één kant van de tekening wordt uitgetrokken
       inner.children[0].rotation.y = cur[I.yaw]; ch.update(dt, arg);
     },
@@ -402,7 +405,7 @@ const HELP = {
     } });
   },
   worm() {   // reuzenregenworm met een leren zadel: elk lid is een eigen botje, het spel legt ze op het gegraven spoor
-    const n = 14, R = [0.64, 0.73, 0.76, 0.76, 0.79, 0.80, 0.77, 0.70, 0.65, 0.60, 0.53, 0.45, 0.35, 0.24], N = {}; for (let i = 0; i < n; i++) N['s' + i] = [null, 0, 0, 0]; N.kaakB = ['s0', 0.22, 0.10, 0]; N.kaakO = ['s0', 0.22, -0.16, 0]; N.hoop = [null, -0.75, 0, 0]; N.oog = ['kaakB', 0.40, 0.36, 0.46]; const B = Rig.bones(N), A = 0xff8a6a, L = 0xffd0a8, IN = 0x1a0b38;
+    const n = 14, R = [0.64, 0.73, 0.76, 0.76, 0.79, 0.80, 0.77, 0.70, 0.65, 0.60, 0.53, 0.45, 0.35, 0.24], N = {}; for (let i = 0; i < n; i++) N['s' + i] = [null, 0, 0, 0]; N.kaakB = ['s0', 0.22, 0.10, 0]; N.kaakO = ['s0', 0.22, -0.16, 0]; N.hoop = [null, 0, 0, 0]; for (let i = 0; i < 4; i++) { N['wal' + i] = [null, -2 - i, 0, 0]; N['kl' + i] = [null, 0, 0, 0]; } N.oog = ['kaakB', 0.40, 0.36, 0.46]; const B = Rig.bones(N), A = 0xff8a6a, L = 0xffd0a8, IN = 0x1a0b38;
     const g = geoOf('worm', (b) => {
       const ink = (g2, k, c = IN, gl = 0) => b.add(g2, c, { b: k, g: 0, gl });
       // leden: tonnetjes die in elkaar schuiven; lid 4-6 is het lichte, gezwollen zadel dat elke regenworm heeft
@@ -424,21 +427,25 @@ const HELP = {
       b.add(flap, 0x8a4a28, { b: B.s2, g: 0.2 }); ink(streep([flap], [[0.23, Z * 0.80, 0.008], [0.17, Z * 0.42, 0.012], [-0.03, Z * 0.26, 0.013], [-0.23, Z * 0.42, 0.012], [-0.29, Z * 0.76, 0.006]]), B.s2, 0xc89060);
       b.add(vlees([[-0.50, Z + 0.21, 0, 0.10, 0.24], [-0.38, Z + 0.12, 0, 0.13, 0.33], [-0.12, Z + 0.05, 0, 0.16, 0.37], [0.18, Z + 0.06, 0, 0.15, 0.33], [0.40, Z + 0.17, 0, 0.10, 0.18], [0.46, Z + 0.29, 0, 0.085, 0.10]], { seg: 16, n: 14 }), 0x8a4a28, { b: B.s2, g: 0.65 });
       { const gx = -0.03, gy = -0.12, gz = 0.85; b.add(blad([[gx - 0.10, gy - 0.085], [gx + 0.10, gy - 0.085], [gx + 0.10, gy + 0.085], [gx - 0.10, gy + 0.085]], 0.04, gz, 2), 0xffcf2e, { b: B.s2, g: 0.3 }); ink(druk(null || [zet(bol(8, 4), [gx, gy, gz - 0.2], [0.2, 0.2, 0.225])], [[gx - 0.05, gy - 0.04], [gx + 0.05, gy - 0.04], [gx + 0.05, gy + 0.04], [gx - 0.05, gy + 0.04]], { hoek: 1, r: 1, d: 0.025 }), B.s2, 0x4a2a6e); }
-      // omgewoelde aarde om het gat waar hij uit steekt
-      const wal = (z, h, P, s) => { const v = vlees(P.map(([x, y, r]) => [x, y + h, z, r, r * 1.1]), { seg: s, n: 20 }), Q = v.attributes.position; for (let i = 0; i < Q.count; i++) { const x = Q.getX(i), y = Q.getY(i); Q.setY(i, y + 0.055 * Math.sin(x * 7 + z) * (y > 0 ? 1 : 0.2) + 0.022 * Math.sin(x * 15)); } return v; };
-      b.add(wal(-0.35, 0.10, [[-1.75, 0, 0.16], [-1.35, 0.10, 0.28], [-0.70, 0.14, 0.34], [-0.1, 0.08, 0.27], [0.28, 0, 0.14]], 9), 0x8a4a28, { b: B.hoop, g: 0 });
-      const voor = wal(0.72, 0.03, [[-1.98, -0.02, 0.14], [-1.62, 0.12, 0.33], [-1.10, 0.20, 0.44], [-0.45, 0.15, 0.42], [0.05, 0.10, 0.34], [0.46, 0.0, 0.15]], 16); b.add(voor, 0x8a4a28, { b: B.hoop, g: 0 });
-      for (const [x, y, w] of [[-1.22, 0.30, 0.26], [-0.42, 0.24, 0.24]]) ink(streep([voor], [[x - w, y - 0.10, 0.006], [x - w * 0.2, y - 0.02, 0.024], [x + w, y - 0.16, 0.005]], { sch: 1 }), B.hoop, 0x8a4a28);
-      for (const [x, y, z, r, q] of [[-1.62, 0.32, 0.55, 0.17, 1], [-0.12, 0.33, 0.6, 0.20, 2], [0.62, -0.02, 0.7, 0.13, 3], [-2.12, 0.02, 0.6, 0.11, 4], [-0.72, 0.03, 1.12, 0.15, 5]]) b.add(zet(blobGeo((u, v, w) => 1 + 0.16 * Math.sin(u * 5 + q) + 0.13 * Math.sin(v * 6 + q * 2), 10, 7), [x, y, z], [r * 1.2, r * 0.85, r]), 0x8a4a28, { b: B.hoop, g: 0 });
+      // de hoop aarde waar hij onder zit: steile boeg vooraan, losse kluiten, barsten; erachter een ril die in stukken wegzakt
+      const AA = 0x8a4a28, AL = 0xc89060, wal = (P, z, bone, seg = 16, q = 0) => { const v = vlees(P.map(([x, y, r]) => [x, y, z, r, r * 1.05]), { seg, n: 22 }), Q = v.attributes.position; for (let i = 0; i < Q.count; i++) { const x = Q.getX(i), y = Q.getY(i); Q.setY(i, Math.max(-0.06, y + (y > 0.05 ? 0.07 * Math.sin(x * 6.3 + q) + 0.035 * Math.sin(x * 13 + q * 2) : 0))); } b.add(v, AA, { b: bone, g: 0.3 }); return v; };
+      wal([[-1.35, 0.15, 0.25], [-0.75, 0.55, 0.62], [0.0, 0.80, 0.80], [0.60, 0.62, 0.66], [1.05, 0.25, 0.30]], -0.45, B.hoop, 12, 2);
+      const voor = wal([[-1.85, 0.0, 0.16], [-1.30, 0.16, 0.40], [-0.55, 0.40, 0.66], [0.20, 0.52, 0.78], [0.85, 0.34, 0.62], [1.32, 0.10, 0.36], [1.55, 0.0, 0.16]], 0.35, B.hoop, 18);
+      for (const P of [[[-0.95, 0.42, 0.006], [-0.62, 0.62, 0.030], [-0.40, 0.50, 0.026], [-0.10, 0.74, 0.007]], [[0.18, 0.92, 0.006], [0.34, 0.66, 0.036], [0.62, 0.60, 0.028], [0.78, 0.36, 0.007]], [[-0.30, 0.22, 0.005], [0.02, 0.32, 0.022], [0.30, 0.22, 0.005]]]) ink(streep([voor], P, {}), B.hoop, 0x4a2a6e);
+      for (const [x, y, w] of [[-0.25, 1.02, 0.22], [0.98, 0.62, 0.16], [-1.15, 0.42, 0.18]]) ink(streep([voor], [[x - w, y - 0.05, 0.006], [x, y, 0.034], [x + w, y - 0.07, 0.006]], {}), B.hoop, AL);
+      const kluit = (x, y, z, r, q, bone, c = AA) => b.add(zet(blobGeo((u, v) => 1 + 0.17 * Math.sin(u * 5 + q) + 0.14 * Math.sin(v * 6 + q * 2), 10, 7), [x, y, z], [r * 1.2, r * 0.9, r]), c, { b: bone, g: 0.2 });
+      for (const [x, y, z, r, q, c] of [[-0.62, 1.12, 0.1, 0.20, 1], [0.10, 1.36, 0.0, 0.24, 2], [0.72, 1.02, 0.25, 0.20, 3], [1.28, 0.36, 0.55, 0.22, 4], [-1.30, 0.50, 0.45, 0.17, 5], [0.42, 0.20, 1.02, 0.19, 6, 0xb8a8d0], [-0.72, 0.12, 0.95, 0.20, 7], [1.62, 0.08, 0.7, 0.14, 8, 0xb8a8d0]]) kluit(x, y, z, r, q, B.hoop, c || AA);
+      for (let i = 0; i < 4; i++) { wal([[-0.55, 0, 0.12], [-0.2, 0.08, 0.32], [0.2, 0.08, 0.34], [0.55, 0, 0.14]], 0.3, B['wal' + i], 10, i); kluit(0.1, 0.36, 0.35, 0.13, i, B['wal' + i]); kluit(0, 0, 0.5, 0.15, i + 3, B['kl' + i]); }
     });
-    const K = new THREE.CatmullRomCurve3([[1.25, 2.02], [0.62, 2.46], [-0.10, 2.42], [-0.62, 1.86], [-0.78, 1.05], [-0.78, 0.2], [-0.78, -0.9]].map(([x, y]) => new THREE.Vector3(x, y, 0))), p = new THREE.Vector3(), q0 = new THREE.Vector3(), KL = K.getLength();
     return rigActor(new Rig(g, N), { start: 'gat', r: 1.4, cy: 1.8, anim(m, dt, t, k, s, q) {
-      const graaf = s.action === 'graaf', hap = Math.max(0, 1 - (t - (s.hapT ?? -9)) * 6), hz = graaf ? 0.001 : 1; m.hoop.sx = m.hoop.sy = m.hoop.sz = hz;
-      // kijkt rond in houdingen: even hier, even daar, met een snelle draai ertussen; de rest van het lijf volgt later
-      const c = t / 1.7, w0 = Math.floor(c), gl = sst(0, 0.22, fr(c)), hier = lerp(hash(w0 * 1.7), hash((w0 + 1) * 1.7), gl) - 0.5, smak = Math.max(0, Math.sin(t * 9)) * (hash(w0 * 2.3) > 0.55 ? 1 : 0), open = graaf ? 0.10 + 0.10 * Math.sin(t * 22) + 0.32 * hap : 0.05 + 0.03 * Math.sin(t * 2.4) + 0.16 * smak; m.kaakB.rz = open * 0.8; m.kaakO.rz = -open * 1.2;
+      const graaf = s.action === 'graaf', hap = Math.max(0, 1 - (t - (s.hapT ?? -9)) * 6), hz = graaf ? 0.001 : 1; 
+      // de hoop schudt en bolt op terwijl hij schuift; erachter blijft een ril omgewoelde aarde liggen die wegzakt, en er springen kluiten op
+      m.hoop.sx = hz * (1 + 0.035 * Math.sin(t * 17)); m.hoop.sy = hz * (1 + 0.075 * Math.sin(t * 17 + 2) + 0.04 * Math.sin(t * 27)); m.hoop.sz = hz; m.hoop.rz = graaf ? 0 : 0.03 * Math.sin(t * 12);
+      for (let i = 0; i < 4; i++) { const w = m['wal' + i], u = (i + fr(t * 3.2)) / 4, g2 = hz * (1 - u) * Math.min(1, (u + 0.08) * 8); w.x = -1.15 - 2.6 * u; w.sx = w.sz = Math.max(0.001, 0.55 + 0.45 * g2) * hz; w.sy = Math.max(0.001, g2); const K2 = m['kl' + i], v = fr(t * 2.3 + i * 0.27), n2 = Math.floor(t * 2.3 + i * 0.27); K2.x = 0.75 - 0.35 * i - v * (0.9 + hash(n2 + i * 7)); K2.y = 0.75 + (2.6 + hash(n2 * 3 + i)) * v * (1 - v) * 1.25 - 0.75 * v; K2.rz = v * 7 * (i % 2 ? 1 : -1); K2.sx = K2.sy = K2.sz = hz * (0.75 + 0.5 * hash(n2 + i)); }
+      const open = graaf ? 0.10 + 0.10 * Math.sin(t * 22) + 0.32 * hap : 0.05; m.kaakB.rz = open * 0.8; m.kaakO.rz = -open * 1.2;
       const kn = fr(t / 2.7); m.oog.sy = kn > 0.95 || hap > 0.5 ? 0.12 : graaf ? 0.82 : 1; m.oog.sx = kn > 0.95 ? 1.1 : 1;
       for (let i = 0; i < n; i++) { const o = m['s' + i]; if (graaf) { const w = q.leden && q.leden[i]; if (w) { o.x = w[0]; o.y = w[1]; o.rz = w[2]; } const f = 1 + 0.075 * Math.sin(t * 20 - i * 1.1) * (i ? 1 : 0.4); o.sx = 1 / f; o.sy = o.sz = f; continue; }
-        const u = Math.min(1, i * 0.46 / KL); K.getPointAt(u, p); K.getTangentAt(u, q0); const f = (1 - u) ** 1.3, z = 0.42 * hier * f + 0.06 * Math.sin(t * 2.1 - i * 0.25) * f, bult = 1 + 0.045 * Math.max(0, Math.sin(t * 3.0 - i * 0.55)) ** 2; o.x = p.x + z; o.y = p.y + (0.10 * Math.sin(t * 2.6 - i * 0.3) - 0.20 * hier) * f; o.rz = Math.atan2(-q0.y, -q0.x) - 0.28 * hier * f; const v = i * 0.46 > KL ? 0.001 : 1; o.sx = v; o.sy = o.sz = v * bult; }
+o.sx = o.sy = o.sz = 0.001; }
     } });
   },
   kikker() {   // Bullfrog: blauwe pijlgifkikker met gespierde dijen en hechtschijfjes aan zijn tenen; hurkt bij de landing en strekt zich helemaal uit in de sprong

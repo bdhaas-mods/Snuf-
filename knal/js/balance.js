@@ -79,7 +79,7 @@ export const HELPERS = [
   { id: 'vuurvogel', naam: 'Firebird',   kort: 'Tap to flap, follow the cash.', start: 0, thuis: 1, na: 1, prijzen: [35000, 90000, 600000, 4500000] },
   { id: 'hemelpijl', naam: 'Skyrocket',   kort: 'Tap on green to go higher, three times!',      start: 0, thuis: 2, na: 2, gratis: true, prijzen: [90000, 200000, 1000000, 7000000] },
   { id: 'spin',      naam: 'Swing Spider', kort: 'Let go before it eats you!',           start: 0, thuis: 2, na: 2, prijzen: [120000, 300000, 1800000, 12000000] },
-  { id: 'worm',      naam: 'Tunnel Worm', kort: 'Hold to dive, let go to rise.',          start: 0, thuis: 2, na: 2, prijzen: [250000, 600000, 3500000, 22000000] },
+  { id: 'worm',      naam: 'Tunnel Worm', kort: 'Hold to dive, let go to leap out.',          start: 0, thuis: 2, na: 2, prijzen: [250000, 600000, 3500000, 22000000] },
   { id: 'onweer',    naam: 'Storm Cloud', kort: 'Tap: lightning strikes the crowd below!', start: 0, thuis: 3, na: 3, gratis: true, prijzen: [600000, 1200000, 7000000, 45000000] },
   { id: 'pluis',     naam: 'Fluff',       kort: 'Rainbow turbo: good dashes make it last.', start: 0, thuis: 3, na: 3, prijzen: [1200000, 2500000, 14000000, 70000000] },
   { id: 'egel',      naam: 'Roller Hog',  kort: 'Rolls through everyone. Tap to jump!', start: 0, thuis: 4, na: 4, gratis: true, prijzen: [3000000, 6000000, 30000000, 150000000] },
