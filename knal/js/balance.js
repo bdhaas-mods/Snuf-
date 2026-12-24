@@ -70,7 +70,7 @@ export function price(id, level) { const u = U[id]; return !u || level >= u.max 
 export const HELPER_MAX = 4;
 export const HELPERS = [
   { id: 'boembes',   naam: 'Bomber',      kort: 'Land on him: BOOM, way up!',         start: 1, thuis: 0, prijzen: [0, 2500, 30000, 330000] },
-  { id: 'bolkikker', naam: 'Bloated Frog', kort: 'Where you hit him is where you go!', start: 1, thuis: 0, prijzen: [0, 3000, 35000, 360000] },
+  { id: 'bolkikker', naam: 'Bloated Frog', kort: 'Hit him anywhere: sky high!', start: 1, thuis: 0, prijzen: [0, 3000, 35000, 360000] },
   { id: 'gulle',     naam: 'Golden Shroom', kort: 'Stuffed with cash.',                      start: 1, thuis: 0, prijzen: [0, 2000, 25000, 300000] },
   // thuis = in dat gebied komt hij het vaakst langs. op = zo ver moet je ooit gekomen zijn; na = na die zwam in de winkel (gratis = dan krijg je hem cadeau)
   { id: 'raketslak', naam: 'Rocket Snail',   kort: 'Load him up, tap to fire, hold on!',       start: 0, thuis: 0, op: 0,    prijzen: [1250, 9000, 100000, 900000] },

@@ -50,7 +50,7 @@ export const HELPER_DEF = {
   geldkar:   { hw: 1.90, h: 2.0, run: 8 },
   onweer:    { hw: 2.40, h: 2.6, run: 12, air: true },
   egel:      { hw: 2.00, h: 3.2, run: 8 },
-  bolkikker: { hw: 2.70, h: 5.5, run: 0 },          // opgeblazen kikker: ontploft, en waar je hem raakt bepaalt waar je heen vliegt
+  bolkikker: { hw: 2.70, h: 5.5, run: 0 },          // opgeblazen kikker: ontploft en schiet je omhoog, waar je hem ook raakt
   kwal:      { hw: 2.10, h: 1.8, run: 0 },          // zweefkwal: veert je nog hoger dan een wolk
   ballon:    { hw: 1.70, h: 4.4, run: 0 },          // geldballon: vlieg erdoorheen en hij knapt
   wolk:      { hw: 2.70, h: 1.5, run: 0 },          // slaapwolk: een trampoline in de lucht
@@ -658,12 +658,12 @@ export function createSim(cfg) {
       if (e.kind === 'ballon') {      // knapt van elke kant: geld, en een zetje omhoog
         if ((s.mode === 'vlieg' || s.mode === 'vogel' || s.mode === 'pijl' || s.mode === 'raket' || s.mode === 'kanon') && y < e.y + e.h && y + 1.8 > e.y) { e.alive = false; const c = coins(22); if (s.mode === 'vlieg') { s.vx += 4; fly(Math.max(s.vy, 33 + st.wolk * 0.5)); } s.combo++; s.lastHit = 'wolk'; ev('ballon', { id: e.id, x: e.x, y: e.y + 2.6, coins: c }); return; } continue;
       }
-      if (e.kind === 'bolkikker') {      // BOEM: midden bovenop = recht omhoog, op zijn neus = vooruit, op zijn rug = terug, van onderen = naar beneden
+      if (e.kind === 'bolkikker') {      // BOEM: waar je hem ook raakt, je schiet omhoog
         if (s.mode === 'vlieg' && y < e.y + e.h && y + 1.8 > e.y - (dx < 1.6 ? 3.2 : 0)) {
-          e.alive = false; const lv = Math.max(1, hl.bolkikker | 0), P = (1 + 0.14 * (lv - 1) + st.band) * REGEL.band, k = clamp((x - e.x) / (e.hw + PAD), -1, 1), onder = y + 0.9 < e.y + e.h * 0.3 && s.vy > 0, dash = !!s.dive, kant = onder ? 'neer' : k > 0.3 ? 'voor' : k < -0.45 ? 'terug' : 'op';
+          e.alive = false; const lv = Math.max(1, hl.bolkikker | 0), P = (1 + 0.14 * (lv - 1) + st.band) * REGEL.band, dash = !!s.dive, kant = 'op';
           for (const o of ents) if (o.alive && o.type === 'blub' && Math.abs(o.x - e.x) < 6 && Math.abs(o.y - e.y) < 6) kill(o, 'knal');
           res.hulpjes++; res.hulp.bolkikker = (res.hulp.bolkikker | 0) + 1; miss = 0; lastHelpT = s.t; s.combo++;
-          if (kant === 'op') { s.vx += 3 * P; fly((dash ? 60 : 52) + 4 * P + st.wolk); } else if (kant === 'voor') { s.vx += (dash ? 20 : 15) * P; fly(30 + st.wolk); } else if (kant === 'terug') { s.vx = Math.max(14, s.vx - 5); fly(44 + st.wolk); } else { s.vx += 4 * P; fly(-34); }
+          s.vx += 5 * P; fly((dash ? 60 : 52) + 4 * P + st.wolk);
           coins(6); s.lastHit = 'wolk'; ev('bolkikker', { id: e.id, x: e.x, y: e.y + 2.6, kant }); return;
         } continue;
       }

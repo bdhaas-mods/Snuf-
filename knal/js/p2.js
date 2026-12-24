@@ -69,9 +69,11 @@ class Pen {
 }
 
 // ---- vel: alle delen van een figuur op één textuur, plus de platte mesh ----
-const _vel = new Map();
+const _vel = new Map(), RUIM = typeof navigator === 'undefined' || (navigator.deviceMemory || 8) > 3;
+/** hoe fijn een vel getekend wordt: grote stukken krijgen genoeg pixels voor een scherp telefoonscherm */
+const scherp = (s, p) => !RUIM ? p : p < 12 ? 14 : s.startsWith('d_') ? (p <= 60 ? Math.round(p * 1.45) : p) : p <= 110 ? Math.round(p * 1.22) : p;
 export function vel(soort, B, N) {
-  if (_vel.has(soort)) return _vel.get(soort); const T = TEK[soort]; if (!T) return null; const ppu = T.ppu || 96, delen = T.delen.map(([bot, f, o = {}]) => { const P = new Pen(null, true); f(P); const b = P.b; if (b[0] > b[2]) throw new Error('p2: leeg deel in ' + soort + ' (' + bot + ')'); const w = Math.ceil((b[2] - b[0]) * ppu) + 4, h = Math.ceil((b[3] - b[1]) * ppu) + 4; return { bot, f, o, b, w, h }; });
+  if (_vel.has(soort)) return _vel.get(soort); const T = TEK[soort]; if (!T) return null; const ppu = scherp(soort, T.ppu || 96), delen = T.delen.map(([bot, f, o = {}]) => { const P = new Pen(null, true); f(P); const b = P.b; if (b[0] > b[2]) throw new Error('p2: leeg deel in ' + soort + ' (' + bot + ')'); const w = Math.ceil((b[2] - b[0]) * ppu) + 4, h = Math.ceil((b[3] - b[1]) * ppu) + 4; return { bot, f, o, b, w, h }; });
   const opp = delen.reduce((s, d) => s + d.w * d.h, 0), W = Math.min(2048, Math.max(64, ...delen.map((d) => d.w), Math.ceil(Math.sqrt(opp) * 1.12))), rij = [...delen].sort((a, b) => b.h - a.h); let x = 0, y = 0, rh = 0; for (const d of rij) { if (x + d.w > W) { x = 0; y += rh; rh = 0; } d.x = x; d.y = y; x += d.w; rh = Math.max(rh, d.h); } const H = y + rh;
   if (H > 4096) throw new Error('p2: vel te groot ' + soort); const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d'); const pos = [], uv = [], ab = [], pz = [], I = [];
   for (const d of delen) {
@@ -82,7 +84,7 @@ export function vel(soort, B, N) {
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.NoColorSpace; t.premultiplyAlpha = true; t.anisotropy = 4; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('aB', new THREE.Float32BufferAttribute(ab, 1)); g.setIndex(I);
   const r = { tex: t, geo: g, W, H, orde: T.orde ?? 3 }; t.onUpdate = () => { cv.width = cv.height = 0; t.onUpdate = null; }; if (typeof window !== 'undefined' && window.__p2houd) t.onUpdate = null; _vel.set(soort, r); return r;
 }
-export const FSP = 'varying vec2 vU; uniform sampler2D map; uniform vec3 uFlash; uniform float uAlpha; void main(){ vec4 c = texture2D(map, vU); if (c.a < 0.004) discard; c.rgb = mix(c.rgb, (uFlash.b < 0.001 ? vec3(1.0, 0.16, 0.10) : vec3(1.0, 0.97, 0.90)) * c.a, step(0.001, uFlash.r) * (uFlash.b < 0.001 ? 0.55 : 0.88)); gl_FragColor = c * uAlpha; }';
+export const FSP = 'varying vec2 vU; uniform sampler2D map; uniform vec3 uFlash; uniform float uAlpha; void main(){ vec4 c = texture2D(map, vU, -0.8); if (c.a < 0.004) discard; c.rgb = mix(c.rgb, (uFlash.b < 0.001 ? vec3(1.0, 0.16, 0.10) : vec3(1.0, 0.97, 0.90)) * c.a, step(0.001, uFlash.r) * (uFlash.b < 0.001 ? 0.55 : 0.88)); gl_FragColor = c * uAlpha; }';
 const NULF = { value: new THREE.Color(0, 0, 0) }, EEN = { value: 1 };
 export const platMat = (vs, tex, uni = {}, fs = FSP) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, premultipliedAlpha: true, side: THREE.DoubleSide, uniforms: { map: { value: tex }, uFlash: NULF, uAlpha: EEN, ...uni }, vertexShader: vs, fragmentShader: fs });
 const VSR = (n, bend) => `attribute float aB; uniform mat4 uB[${n}]; varying vec2 vU; ${bend ? 'uniform vec2 uP1, uP2; uniform float uH, uFat;' : ''}

@@ -8,7 +8,7 @@ import { meta } from './meta.js';
 import { sfx } from './sfx.js';
 import { createGame } from './game.js';
 import { GATES } from './balance.js';
-import { tekenPas } from './stijl.js';
+import { tekenPas, onStyle, ST } from './stijl.js';
 import { createAdmin } from './admin.js';
 
 const Q = new URLSearchParams(location.search), TEST = Q.has('test');
@@ -19,19 +19,20 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(36, 2, 1, 
 
 // ---------- kwaliteit ----------
 // pixelratio-plafond en een trap naar beneden; de laatst gebruikte trede wordt onthouden
-const LADDER = [1.75, 1.45, 1.2, 1, 0.8];
-let lvl = TEST ? 4 : 0, W = 0, H = 0; try { if (!TEST) lvl = Math.max(0, Math.min(4, (+localStorage.getItem('knal_q') || 0) - 1)); } catch (e) {}
+// elke stijl onthoudt zijn eigen trede: een zware stijl mag de andere niet wazig maken. "Real 2D" is licht en tekent op (bijna) volle schermscherpte
+const LADDERS = { 3: [1.75, 1.45, 1.2, 1, 0.8], 5: [3, 2.5, 2.1, 1.8, 1.5] }, trap = () => LADDERS[ST.n === 5 ? 5 : 3], qKey = () => 'knal_q_' + ST.n;
+let lvl = 0, W = 0, H = 0; const leesQ = () => { lvl = TEST ? 4 : 0; try { if (!TEST) lvl = Math.max(0, Math.min(4, (+localStorage.getItem(qKey()) || 0) - 1)); } catch (e) {} }; leesQ();
 function resize() {
   W = Math.max(1, innerWidth); H = Math.max(1, innerHeight);
-  const cap = Math.sqrt(1.25e6 / (W * H));                 // nooit meer dan ~1,25 miljoen pixels
-  renderer.setPixelRatio(TEST ? 0.6 : Math.min(devicePixelRatio || 1, LADDER[lvl], cap)); renderer.setSize(W, H, false);
+  const cap = Math.sqrt((ST.n === 5 ? 4e6 : 1.25e6) / (W * H));                 // grens aan het aantal pixels
+  renderer.setPixelRatio(TEST ? 0.6 : Math.min(devicePixelRatio || 1, trap()[lvl], cap)); renderer.setSize(W, H, false);
   camera.aspect = W / H; camera.updateProjectionMatrix(); if (game && game.sim) game.snapCam();
 }
 let qSum = 0, qN = 0, wait = 0;
 function watch(ms) {   // elke 24 beelden (~0,4 s) kijken; onder ~52 beelden/s meteen een trede lager, onder ~32 twee
   if (TEST || Q.has('hi') || ms > 250) return; if (wait > 0) { wait -= ms; return; }
   qSum += ms; if (++qN < 24) return; const avg = qSum / qN; qSum = qN = 0;
-  if (avg > 19.2 && lvl < LADDER.length - 1) { lvl = Math.min(LADDER.length - 1, lvl + (avg > 31 ? 2 : 1)); wait = 350; resize(); applyQ(); try { localStorage.setItem('knal_q', lvl); } catch (e) {} }
+  if (avg > (ST.n === 5 ? 21 : 19.2) && lvl < 4) { lvl = Math.min(4, lvl + (avg > 31 ? 2 : 1)); wait = 350; resize(); applyQ(); try { localStorage.setItem(qKey(), lvl); } catch (e) {} }
 }
 function applyQ() { if (world) world.setQuality(TEST ? 0 : lvl < 1 ? 2 : lvl < 3 ? 1 : 0); }
 
@@ -55,6 +56,7 @@ async function boot() {
   game = createGame({ scene, camera, world, actors, fx, sfx, ui, meta,
     onLaunch() { show('hud'); sfx.music('vlucht', 0.6); },
     onEnd(result) { const o = meta.endRun(result); show('uitslag', o); sfx.music('winkel'); why(result.redenTekst); } });
+  let stijl0 = ST.n; onStyle((n) => { if (n === stijl0) return; stijl0 = n; leesQ(); qSum = qN = 0; wait = 1500; resize(); applyQ(); });
   resize(); addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 250));
 
   ui.on('play', toStart); ui.on('home', () => { if (game.paused) { game.paused = false; sfx.pause(false); } toTitle(); });

@@ -330,7 +330,7 @@ void main() {
 // platte versie (stijl 5): zelfde beweging, maar de botjes dragen platte tekeningen in plaats van een model
 const VSP = VS.slice(0, VS.indexOf('#if STIJL > 0\n  { vec2 o')).replace(/#if STIJL > 0\nattribute vec2 iE; varying float vFl;\n#endif/, 'attribute vec2 iE; varying vec2 vU;').replace('attribute vec3 color; attribute vec3 aMat;', '').replace(V2D, '').replace('n = NRM;', 'n = vec3(0.0, 0.0, 1.0); vU = uv;').replace('vC = color; vM = aMat;', '')
   + ' w = vec4((modelMatrix * vec4(p * iA.w + iA.xyz, 1.0)).xy, modelMatrix[3].z + iA.z, 1.0); gl_Position = projectionMatrix * viewMatrix * w; }';
-const FSB = 'varying vec2 vU; varying float vF; uniform sampler2D map; void main(){ vec4 c = texture2D(map, vU); if (c.a < 0.004) discard; c.rgb = mix(c.rgb, vec3(1.0, 0.97, 0.90) * c.a, step(0.35, vF) * 0.9); gl_FragColor = c; }';
+const FSB = 'varying vec2 vU; varying float vF; uniform sampler2D map; void main(){ vec4 c = texture2D(map, vU, -0.8); if (c.a < 0.004) discard; c.rgb = mix(c.rgb, vec3(1.0, 0.97, 0.90) * c.a, step(0.35, vF) * 0.9); gl_FragColor = c; }';
 class Batch {
   constructor(kind, cap) {
     const g0 = blubGeo(kind), g = this.geo = new THREE.InstancedBufferGeometry(); g.index = g0.index; for (const k in g0.attributes) g.setAttribute(k, g0.attributes[k]);
