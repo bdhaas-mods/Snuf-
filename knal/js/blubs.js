@@ -7,7 +7,7 @@ import { ST, V2D, F2D, HULL_FS, reg, hullMat, regHull, dropHull, schilGeo } from
 import { TAU, PI, clamp, lerp, damp, sst, hash, U, SHADE, builder, blobGeo, lathe, sph, eye, detail, IMPACT } from './artkit.js';
 
 // het volk: drie gebieden met elk vijf typetjes (Puntje, Bolle, Slungel, Ukkie, Stoer)
-const HOED = [[0x5fe07a, 0x9be83a, 0x35dfa8, 0xc4ec4a, 0x7ee85a], [0xff8a2e, 0xff6a4a, 0xffa04a, 0xff7a66, 0xff9a2e], [0xff5cae, 0xff7ac0, 0xff8a9a, 0xff6a8a, 0xff9ad0]];
+const HOED = [[0x5fe07a, 0x9be83a, 0x35dfa8, 0xc4ec4a, 0x7ee85a], [0xff8a2e, 0xff6a4a, 0xffa04a, 0xff7a66, 0xff9a2e], [0xff5cae, 0xff7ac0, 0xff8a9a, 0xff6a8a, 0xff9ad0], [0x4a90ff, 0xb4d0f4, 0x3ad0f0, 0x6ab0ff, 0xc4d8f4], [0xff4b4b, 0xff8a6a, 0xe83a48, 0xff6a4a, 0xff9a80]];   // per gebied
 const VOLK = HOED.flatMap((r, z) => r.map((_, w) => 'zwam' + z + w));
 const VLIEG = ['ballon0', 'ballon1', 'ballon2', 'ballon3'], VKL = [0xff9a2e, 0x5ad0ff, 0xb0f03a, 0xff7ac0];      // ballon, paraplu, propellerpet, ballontros
 export const BLUB_KINDS = ['drup', 'bolle', 'sliert', 'knob', 'gulle', 'plak', 'rover', 'helm', 'juicher', ...VOLK, 'goud', ...VLIEG];

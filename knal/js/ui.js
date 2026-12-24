@@ -177,13 +177,14 @@ const OUDE_TAB = { krachten: 'lancering', knal: 'lancering', vlucht: 'stuiter', 
 let tab = 'lancering'; const isH = (u) => !!u.prijzen, maxVan = (u) => isH(u) ? B.HELPER_MAX : u.max, defVan = (id) => B.HELPERS.find((x) => x.id === id) || B.UPGRADES.find((x) => x.id === id);
 const lijstVan = (t) => [...B.UPGRADES.filter((u) => u.groep === t), ...(t === 'hulpjes' ? B.HELPERS : [])], tabVan = (u) => isH(u) ? 'hulpjes' : u.groep;
 // beste koop: eerst je eerste figuur, dan een nieuw figuur, dan de kracht die voor zijn prijs het meest doet
-const KERN = { steel: 1.6, laarzen: 1.6, sjaal: 1.4, neus: 1.5, smulzak: 1.5, stuit: 1.2, wortel: 1.2 };
+const KERN = { steel: 1.6, laarzen: 1.6, sjaal: 1.4, neus: 1.5, smulzak: 1.5, stuit: 1.2, wortel: 1.2, tand1: 1.4, tand2: 1.4, tand3: 1.4, tand4: 1.4, tand5: 1.4 };
 function besteKoop() {
   if (!(meta.state.hulp.raketslak > 0) && meta.canBuy('raketslak')) return 'raketslak'; const k = meta.affordable(), n = k.filter((id) => meta.isHelper(id) && !meta.level(id)); if (n.length) return n[0];
   return k.map((id) => [id, (KERN[id] || (meta.isHelper(id) ? 0.9 : 1)) / meta.price(id)]).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
 }
-const vrijVan = (t) => lijstVan(t).filter((u) => !meta.dicht(u.id)), slotVan = (t) => lijstVan(t).filter((u) => meta.dicht(u.id)).sort((a, b) => (a.op || B.GATES[0].x) - (b.op || B.GATES[0].x));
-const eis = (u) => u.na ? 'Break through the first Giant Shroom' : `Fly ${nl(u.op)} m`;
+const eisX = (u) => u.na ? B.GATES[u.na - 1].x : u.op || 0;
+const vrijVan = (t) => lijstVan(t).filter((u) => !meta.dicht(u.id)), slotVan = (t) => lijstVan(t).filter((u) => meta.dicht(u.id)).sort((a, b) => eisX(a) - eisX(b));
+const eis = (u) => u.na ? `Break through Giant Shroom ${u.na}` : `Fly ${nl(u.op)} m`;
 function kaartInh(u, beste) {
   const l = meta.level(u.id), max = maxVan(u), p = meta.price(u.id), vol = meta.fullPrice(u.id), kan = meta.canBuy(u.id), h = isH(u);
   const cls = `kaart hout${h ? ' fig' : ''}${p === null ? ' max' : kan ? ' kan' : ''}${h && !l ? ' dicht' : ''}`;

@@ -1,6 +1,6 @@
 // physics.js — pure, deterministische simulatie (geen three, geen DOM, geen Math.random/Date).
 // Vaste stap STEP. De buitenwereld doet: launch() / tap() / step(), en leest `s`, `ents` en `events`.
-import { ZAKKEN, ZAK_GELD, WAARDE, gebied, GATES, END_SIGN, portierHp, koCoins, gulleCoins, TOUGH_X, TOUGH_T, COIN_K, KOL, RIJEN, HAP, kolommen, gangVan, gangDiepte, gangMeters, schatRij, METER_GROEN, METER_ORANJE, METER_TEMPO, bijBuit, BIJ_TIJD, BIJ_TIK, bijLek, karTijd, karBuit } from './balance.js';
+import { HELPERS, ZAKKEN, ZAK_GELD, WAARDE, gebied, GATES, END_SIGN, portierHp, koCoins, gulleCoins, TOUGH_X, TOUGH_T, COIN_K, KOL, RIJEN, HAP, kolommen, gangVan, gangDiepte, gangMeters, schatRij, METER_GROEN, METER_ORANJE, METER_TEMPO, bijBuit, BIJ_TIJD, BIJ_TIK, bijLek, karTijd, karBuit } from './balance.js';
 
 export const STEP = 1 / 120;
 // XK: zoveel meter schuift de wereld voorbij per 1 m/s vaart in de rekenregels. Snelheid op het scherm en op de teller = vx * XK.
@@ -44,6 +44,8 @@ export const HELPER_DEF = {
   spin:      { hw: 0.55, h: 8.6, run: 11, air: true },          // hangt hoog; wat je raakt is zijn draad, die tot vlak boven de weg hangt
   kanonkrab: { hw: 1.90, h: 2.0, run: 7 },
   geldkar:   { hw: 1.90, h: 2.0, run: 8 },
+  onweer:    { hw: 2.40, h: 2.6, run: 12, air: true },
+  egel:      { hw: 2.00, h: 3.2, run: 8 },
   wolk:      { hw: 2.70, h: 1.5, run: 0 },          // slaapwolk: een trampoline in de lucht
 };
 // stuiterpaddenstoelen: hoog op een steel. Door de steel vlieg je gewoon heen, alleen van boven op de hoed kaats je. hw = halve hoed, h = bovenkant hoed, vy/vx = afzet, diep = zo ver veert hij in
@@ -59,7 +61,7 @@ const MEE = 0.70, MEE_LUCHT = 0.62;
 const LANG = [2.0, 1.85, 2.2, 1.8, 2.1];      // zo hoog zijn ze ook echt in beeld (Puntje, Bolle, Slungel, Ukkie, Stoer)
 const PAD = 0.95;      // vergevende extra trefbreedte rond Snuf
 // hulpjes volgen hun eigen vaste baan en komen NOOIT naar je toe: jij moet ze raken. Daarvoor zijn ze iets breder, en bij een dash nog wat meer.
-const WORM_V = 15, WORM_D = -10.2, WORM_T = -3.2, KIK_G = 74, KIK_VOOR = 0.13, KIK_NA = 0.17;      // graafsnelheid, diepste en hoogste baan · zwaartekracht van de kikker, hoeveel s te vroeg / te laat nog goed is
+const WORM_A = 108, WORM_C = 5.2, WORM_V = 31, WORM_D = -10.4, WORM_T = -2.9, KIK_G = 74, KIK_VOOR = 0.13, KIK_NA = 0.17;      // graafsnelheid, diepste en hoogste baan · zwaartekracht van de kikker, hoeveel s te vroeg / te laat nog goed is
 export const SPIN_OP = 10.2, SPIN_LAAG = 3.0;      // zo hoog hangt de spin boven het eind van zijn draad · en dat eind boven de weg
 const WEB_Y = SPIN_OP + 6.8, WEB_R = 3.0;      // spinnenweb boven de spin: midden en straal waarbinnen je blijft hangen
 const HULP_PAD = 0.6, HULP_DASH = 0.45, VLIEG_LAAG = 3.4, VLIEG_HOOG = 6.6, GOLF = 0.5;      // extra breedte (m) · hoogtes van vliegers: binnen een gewone stuiter · uitslag van hun golf
@@ -77,7 +79,7 @@ export function createSim(cfg) {
   const gates = GATES.map((g, i) => {
     const q = cfg.gates ? cfg.gates[i] : null, n = kolommen(i), gang = new Uint32Array(n); let open = false;
     if (typeof q === 'number') { gang.set(gangVan(i, 1 - q)); open = q <= 0; } else if (q) { open = !!q.open; if (q.gang) gang.set(q.gang.subarray ? q.gang.subarray(0, n) : q.gang.slice(0, n)); }
-    return { ...g, i, n, gang, open, huidNu: g.huid, max: g.dik, hp: open ? 0 : Math.max(1, g.dik - gangMeters(gang)), seen: false, klaar: false, D: null };
+    return { ...g, nodig: Math.round(g.nodig * (1 - 0.05 * (st.tand ? st.tand[i] || 0 : 0))), i, n, gang, open, huidNu: g.huid, max: g.dik, hp: open ? 0 : Math.max(1, g.dik - gangMeters(gang)), seen: false, klaar: false, D: null };
   });
   const portier = { n: cfg.portier ? cfg.portier.n : 0, hp: 0 }; portier.max = portierHp(portier.n); portier.hp = cfg.portier && cfg.portier.hp != null ? cfg.portier.hp : portier.max;
   let boosts = cfg.boosts || {};
@@ -86,7 +88,7 @@ export function createSim(cfg) {
     dives: Math.min(st.maxDives + (boosts.raket ? 2 : 0), st.maxDives + 2), maxDives: st.maxDives, meter: 0,
     dive: 0, diveT: 0, auto: false, diveY: 0, apex: LAUNCH_Y, spin: false, buf: 0,
     combo: 0, turboT: 0, stickT: 0, hopCd: 0, reserve: boosts.reserve ? 1 : 0, gate: -1, grounded: 0, lastHit: '', ended: false, reason: '',
-    maxVx: st.maxSpeed, portierDone: false,  hold: 0, holdY: 0, nextVy: 0, chain: 0, perfect: 0, launchV: 0, endT: 0, signed: false, kussens: 0, boeiOp: false, vast: 0, dashT: -9, inHuid: false, tel: 0, wy: 0, kruip: 0, traag: 0, kol: -1, eetV: 0, eetRest: 0,
+    maxVx: st.maxSpeed, portierDone: false,  hold: 0, holdY: 0, nextVy: 0, chain: 0, perfect: 0, launchV: 0, endT: 0, signed: false, kussens: 0, boeiOp: false, vast: 0, dashT: -9, inHuid: false, druk: false, lading: 0, flits: 0, rolG: 0, tel: 0, wy: 0, kruip: 0, traag: 0, kol: -1, eetV: 0, eetRest: 0,
   };
   const res = { afstand: 0, blubs: 0, combo: 0, munten: 0, voltreffer: 0, ko: 0, hulpjes: 0, duiken: 0, raakduiken: 0, perfect: 0, eieren: 0, tijd: 0, topsnelheid: 0, hoogte: 0, poorten: 0, gegeten: 0, eetgeld: 0, grond: 0, hulp: {} };
   const ev = (type, o) => { const e = o || {}; e.type = type; if (e.x === undefined) { e.x = s.x; e.y = s.y; } events.push(e); };
@@ -104,9 +106,11 @@ export function createSim(cfg) {
     ents.push(e); return e;
   }
   const nearGate = x => { for (const g of gates) if (x > g.x - 7 && x < g.x + g.dik + 6) return g; return null; };
+  let bagZ = 0;
   function helperBag() {
+    const thuis = Math.min(4, gebied(s.x)); if (thuis !== bagZ) { bag.length = 0; bagZ = thuis; }      // elk gebied heeft zijn eigen vaste gasten
     if (!bag.length) {
-      const w = { boembes: 3, raketslak: 2, worm: 2, kikker: 2, pluis: 2, vuurvogel: 3, gulle: 2, hemelpijl: 2, bij: 2, spin: 2, kanonkrab: 2, geldkar: 2 };
+      const w = { boembes: 3, raketslak: 2, worm: 2, kikker: 2, pluis: 2, vuurvogel: 3, gulle: 2, hemelpijl: 2, bij: 2, spin: 2, kanonkrab: 2, geldkar: 2, onweer: 2, egel: 2 }; for (const h of HELPERS) if (h.thuis === thuis && thuis) w[h.id] *= 2.5;
       for (const k in w) if (hl[k] > 0 && !(kaal && k === 'boembes')) for (let i = 0; i < w[k]; i++) bag.push(k);
       for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); const t = bag[i]; bag[i] = bag[j]; bag[j] = t; }
     }
@@ -127,9 +131,9 @@ export function createSim(cfg) {
     const lim = s.x + SPAWN_AHEAD;
     while (nextBlub < lim) {
       const x = nextBlub, g = nearGate(x); if (g) { nextBlub = g.x + g.dik + 8; continue; }
-      const z = x < GATES[0].x ? 0 : x < GATES[1].x ? 1 : 2, r = R();
+      const z = GATES.reduce((q, g, i) => q + (i < 4 && x >= g.x), 0), r = R();
       // ieder rent voor zich, met een eigen tempo; af en toe eentje met een helm
-      if (x > 900 && r < 0.012 + z * 0.012) { add('blub', 'helm', x, 0, BLUBS.helm, BLUBS.helm.run).zn = z; nextBlub += 5 + R() * 2; continue; }
+      if (x > 900 && r < 0.012 + Math.min(z, 3) * 0.012) { add('blub', 'helm', x, 0, BLUBS.helm, BLUBS.helm.run).zn = z; nextBlub += 5 + R() * 2; continue; }
       const e = add('blub', 'gewoon', x, 0, BLUBS.gewoon, BLUBS.gewoon.run * (0.7 + R() * 0.7)); e.zn = z; e.wie = trek(wieZak, 5); e.h = LANG[e.wie]; if (st.goudKans && R2() < st.goudKans) { e.kind = 'gulle'; e.wie = undefined; e.h = BLUBS.gulle.h; e.hw = BLUBS.gulle.hw; } e.mee = 0.66 + R() * 0.54;
       nextBlub += (1.45 + R() * 1.65) * (1 + Math.min(0.35, x / 60000));
     }
@@ -173,7 +177,7 @@ export function createSim(cfg) {
     e.alive = false; res.blubs++; if (how !== 'muur') { s.combo++; if (s.combo > res.combo) res.combo = s.combo; }
     const c = e.kind === 'gulle' ? munt(gulleCoins(Math.max(1, hl.gulle | 0))) : coins(BLUBS[e.kind].coins * (cm || 1));
     if (e.kind === 'gulle') { res.hulpjes++; res.hulp.gulle = (res.hulp.gulle | 0) + 1; miss = 0; lastHelpT = s.t; }
-    ev('plet', { id: e.id, kind: e.kind, x: e.x, y: e.y + e.h * 0.5, how, coins: c, combo: s.combo });
+    ev('plet', { id: e.id, kind: e.kind, zn: e.zn, wie: e.wie, x: e.x, y: e.y + e.h * 0.5, how, coins: c, combo: s.combo });
   }
   function killRadius(cx, r, how, maxY) { let n = 0; for (let i = 0; i < ents.length; i++) { const e = ents[i]; if (e.alive && e.type === 'blub' && Math.abs(e.x - cx) < r + e.hw * 0.5 && e.y < maxY) { kill(e, how); n++; } } return n; }
   function setMode(m, max) { s.mode = m; s.modeT = 0; s.modeMax = max || 0; s.hold = 0; s.dive = 0; s.spin = false; s.apex = s.y; }
@@ -268,9 +272,10 @@ export function createSim(cfg) {
     }
     else if (e.kind === 'kanonkrab') { setMode('kanon', LOOP * 2.35); s.level = l; s.vx = Math.max(s.vx, 26); s.vy = 0; }
     else if (e.kind === 'bij') { setMode('bij', BIJ_TIJD); s.level = l; s.vx = Math.max(s.vx, 28) + 3; s.hits = 0; s.vy = 6; s.grip = 0.8; s.wip = -1; }
+    else if (e.kind === 'onweer' || e.kind === 'egel') { const O = e.kind === 'onweer'; setMode(e.kind, (O ? 5.2 : 4.0 + 0.3 * l) * st.oog); s.level = l; s.bewaar = Math.max(s.vx, 32) + 4; s.vx = s.pv = Math.min(RIT_V, s.bewaar); s.maxVx = Math.max(s.maxVx, s.bewaar); s.raak = 0; s.ritG = 0; s.lading = 0.4; s.flits = 5 + l; s.vy = O ? 8 : 0; s.rolG = 0; if (!O) s.y = 0; }
     else if (e.kind === 'pluis') { s.turboT = (3 + 0.6 * l) * st.oog; s.vx += 10; s.hold = 0; if (s.dive || s.vy < 14) { s.dive = 0; s.vy = 22; } }
     else if (e.kind === 'raketslak') { setMode('slak', SLAK_MAX); s.level = l; s.vx = Math.max(s.vx, 30) + 3; s.vy = 0; }
-    else if (e.kind === 'worm') { setMode('worm', (4.4 + 0.35 * l) * st.oog); s.level = l; s.bewaar = Math.max(s.vx, 32) + 4; s.vx = s.pv = Math.min(RIT_V, s.bewaar); s.maxVx = Math.max(s.maxVx, s.bewaar); s.vy = -6; s.gr = -1; s.op = false; s.raak = 0; s.wormG = 0; s.rotsen = []; s.wormN = wormBaan(); }
+    else if (e.kind === 'worm') { setMode('worm', (4.4 + 0.35 * l) * st.oog); s.level = l; s.bewaar = Math.max(s.vx, 32) + 4; s.vx = s.pv = Math.min(WORM_V, s.bewaar); s.maxVx = Math.max(s.maxVx, s.bewaar); s.vy = -8; s.gr = -1; s.op = false; s.raak = 0; s.wormG = 0; s.rotsen = []; s.wormN = wormBaan(); }
     else if (e.kind === 'kikker') { setMode('kikker', 99); s.level = l; s.vx = Math.max(s.vx, 28) + 2; s.vy = 0; s.hop = 0; s.goed = 0; s.hurk = 0.20; s.sOk = false; s.sFout = false; }
   }
   // ---------- ritten: de uitkomst volgt vloeiend uit wat je ziet ----------
@@ -324,13 +329,17 @@ export function createSim(cfg) {
   // precies de kant op en met de vaart die je aan de draad hebt
   function spinLos(tapped) { const a = zwaai(s.modeT), v = zwaaiV(s.modeT), q = kans() * (tapped ? 1 : 0.5), k = tapped ? 1 : 0.6; const h = 0.84 + 0.80 * haalK(); s.vx = Math.max(s.pv * 0.9, s.pv + (0.26 * v * Math.cos(a) * k + 6 * q) * kracht() * h); fly(Math.max(5, 7 + 1.75 * v * Math.sin(a) * k * h)); ev('spinlos', { q, tapped, a }); }
   function vuur(tapped) { const a = loop(s.modeT), q = kans() * (tapped ? 1 : 0.5); s.y = 1.9 + 1.6 * Math.sin(a); s.vx += (15 * Math.cos(a) * (0.45 + 0.55 * q)) * (tapped ? 1 : 0.5) * kracht(); fly((tapped ? 48 : 30) * Math.sin(a) + 2); ev('vuur', { q, tapped, a }); }
-// ---------- Tunnelworm: elke tik draait hij om (omhoog/omlaag); volg de geldader, ontwijk de rotsen ----------
-  const wormStuur = (o, dt) => { o.vy += (o.gr * WORM_V - o.vy) * Math.min(1, 11 * dt); o.y += o.vy * dt; if (o.y < WORM_D) { o.y = WORM_D; if (o.vy < 0) o.vy = 0; } if (o.y > WORM_T && o.vy > 0 && !o.op) { o.y = WORM_T; o.vy = 0; } };
-  function wormBaan() {      // een denkbeeldige ruiter graaft vooruit: zijn spoor is het geld, dus de ader is altijd te halen
-    const eind = s.modeMax - 0.25, o = { y: s.y, vy: -6, gr: -1, op: true }; let n = 0, keer = 0.62 + R() * 0.2, rots = 1.0, ster = 0.5; const pad = [];
+// ---------- Tunnelworm: vasthouden = omlaag, loslaten = omhoog. Hij heeft massa, dus zijn baan is altijd een vloeiende golf ----------
+  const wormStuur = (o, dt) => {
+    let a = o.gr * WORM_A - o.vy * WORM_C; const on = WORM_D + 1.9 - o.y, bo = o.y - (WORM_T - 1.9); if (on > 0) a += on * 95; if (bo > 0 && !o.op) a -= bo * 95;      // langs de rand buigt hij vanzelf mee
+    o.vy += a * dt; o.y += o.vy * dt; if (o.y < WORM_D) { o.y = WORM_D; if (o.vy < 0) o.vy = 0; } if (o.y > WORM_T && !o.op) { o.y = WORM_T; if (o.vy > 0) o.vy = 0; }
+  };
+  function wormBaan() {      // het geld ligt in een slangenlijn die precies bij zijn stuurgedrag past
+    const eind = s.modeMax - 0.25, mid = (WORM_D + WORM_T) / 2, pad = [], y0 = s.y; let n = 0, rots = 1.0, ster = 0.42, f = Math.PI * 1.02, w = 3.5, amp = 2.5, doelW = 3.5, doelA = 2.5, wissel = 0.9;
     for (let T = 0; T < eind; T += STEP) {
-      if (T > 0.3) o.op = false; if (T >= keer || (o.gr < 0 && o.y < WORM_D + 0.7) || (o.gr > 0 && o.y > WORM_T - 0.7 && !o.op)) { if (T > 0.45) { o.gr = -o.gr; keer = T + 0.34 + R() * 0.42; } } wormStuur(o, STEP); const x = s.x + s.pv * T * XK; pad.push([x, o.y]); if (nearGate(x + 19)) break;
-      if (T >= ster) { ster += 0.072; add('ster', 'ster', x, o.y + 1, { hw: 0.7, h: 0.7 }, 0).rit = true; n++; }
+      if (T > wissel) { wissel = T + 0.7 + R() * 0.8; doelW = 3.1 + R() * 1.5; doelA = 1.7 + R() * 1.1; } w += (doelW - w) * 1.6 * STEP; amp += (doelA - amp) * 1.6 * STEP; f += w * STEP;
+      const u = clamp(T / 0.75, 0, 1), k = u * u * (3 - 2 * u), y = y0 + (mid + amp * Math.sin(f) - y0) * k, x = s.x + s.pv * T * XK; pad.push([x, y]); if (nearGate(x + 19)) break;
+      if (T >= ster) { ster += 0.072; add('ster', 'ster', x, y + 1, { hw: 0.7, h: 0.7 }, 0).rit = true; n++; }
     }
     for (let k = Math.round(rots / STEP); k < pad.length - 30; k += Math.round((0.42 + R() * 0.24) / STEP)) {      // rotsen naast het spoor, nooit erop
       const [x, y] = pad[k], r = 1.15 + R() * 0.6, kant = y > (WORM_D + WORM_T) / 2 ? -1 : 1, ry = y + 1 + kant * (r + 2.1 + R() * 1.6); let vrij = ry > WORM_D - 0.6 && ry < WORM_T + 0.9; for (const [px, py] of pad) if (Math.abs(px - x) < r + 2 && Math.hypot(px - x, py + 1 - ry) < r + 1.75) { vrij = false; break; } if (vrij) s.rotsen.push({ x, y: ry, r, heel: true, ph: R() * 6.28 });
@@ -350,6 +359,14 @@ export function createSim(cfg) {
     if (s.hop >= 4) { const q = s.goed / 5; s.y = 1.8; fly(27 + 4.4 * s.goed); s.vx += 3 * kracht(); s.dives = Math.min(s.dives + 1, s.maxDives); ev('kiklos', { q, n: s.goed }); return; }
     s.vy = (24 + 4.2 * s.goed) * (1 + 0.03 * (s.level - 1)); ev('kiksprong', { ok: s.sOk, n: s.goed }); s.sOk = s.sFout = false;
   }
+  // ---------- Storm Cloud: elke tik een bliksem recht onder je; mik op de drukte ----------
+  function flits() {
+    if (s.lading < 1 || s.flits <= 0) return; s.lading = 0; s.flits--; const x = s.x + 2.2; let c0 = res.munten; const n = killRadius(x, 3.0 + 0.25 * s.level, 'knal', 9); s.raak += n; s.bewaar += Math.min(n, 6) * 0.55 * kracht(); const b = n ? coins(n * 1.6 * bijBuit(s.level)) : 0; ev('bliksem', { x, n, coins: b, over: s.flits });
+    if (s.flits <= 0) s.modeMax = Math.min(s.modeMax, s.modeT + 0.45);
+  }
+  // ---------- Roller Hog: rolt iedereen plat en groeit; tik = sprong, de landing dreunt ----------
+  function hogSprong() { if (s.y > 0) { s.karBuf = 0.14; return; } s.vy = 25; s.y = 0.01; ev('hogsprong'); }
+  function ritLos(k) { const O = k === 'onweer', q = clamp(s.raak / (O ? 22 : 34), 0, 1), b = coins((8 + 26 * q) * bijBuit(s.level)); s.vx = Math.max(s.vx, s.bewaar); s.y = Math.max(s.y, O ? 0 : 3); fly(24 + 17 * q); s.vx += (3 + 7 * q) * kracht(); s.dives = Math.min(s.dives + (q > 0.7 ? 2 : 1), s.maxDives); ev('ritlos', { kind: k, q, n: s.raak, coins: b }); }
   // ---------- Rodeobij: tik snel; elke tik gooit haar omhoog of omlaag en geeft jou grip ----------
   function bijTik() {
     s.hits++; s.combo++; if (s.combo > res.combo) res.combo = s.combo; s.grip = Math.min(1, s.grip + BIJ_TIK); s.wip = -s.wip; s.vy = s.wip * 30; s.vx += 0.28 * kracht();
@@ -365,6 +382,8 @@ export function createSim(cfg) {
     s.dive = 1; s.diveT = 0; s.diveY = s.y; ev('duik', { auto });
   }
 
+  /** vinger op het scherm of eraf: alleen de worm let daarop */
+  function druk(aan) { s.druk = !!aan; }
   /** geeft true als de tik iets deed */
   function tap() {
     if (s.ended || s.mode === 'klaar') return false;
@@ -375,10 +394,12 @@ export function createSim(cfg) {
       if (s.modeT < 0.22) return true;      // natikken van je dash telt nog niet
       if (s.mode === 'slak') slakJump(true); else if (s.mode === 'spin') spinLos(true); else vuur(true); return true;
     }
-    if (s.mode === 'worm') { if (s.modeT > 0.42 && !s.op) { s.gr = -s.gr; ev('wormkeer', { gr: s.gr }); } return true; }
+    if (s.mode === 'worm') return true;      // stuurt met druk()
     if (s.mode === 'kikker') { if (s.modeT > 0.10) kikTik(); return true; }
     if (s.mode === 'bij') { if (s.modeT > 0.12) bijTik(); return true; }
     if (s.mode === 'smak') return true;
+    if (s.mode === 'onweer') { if (s.modeT > 0.15) flits(); return true; }
+    if (s.mode === 'egel') { if (s.modeT > 0.12) hogSprong(); return true; }
     if (s.mode === 'boor') return false;      // in de Reuzenzwam kun je niet dashen: het gaat om de vaart waarmee je binnenkomt
     if (s.mode === 'prik') { if (s.modeT < s.modeMax) { s.modeT += 0.09; ev('priktik'); } return true; }      // elke tik wrikt je iets sneller los
     if (s.mode === 'veer') return false;
@@ -472,11 +493,17 @@ export function createSim(cfg) {
     } else if (s.mode === 'bij') {      // wild op en neer om haar vaste hoogte; de grip lekt steeds sneller weg
       s.vy += ((8.4 - s.y) * 46 - s.vy * 3.2) * dt; s.y = clamp(s.y + s.vy * dt, 2.5, 60); if (s.modeT > 0.55) s.grip -= bijLek(s.modeT, s.level) * dt;
       let nabij = false; for (const g of gates) if (s.x < g.x && s.x > g.x - 35) nabij = true; if (s.grip <= 0) bijAf(); else if (nabij || s.modeT >= s.modeMax) bijLos();
+    } else if (s.mode === 'onweer') {      // drijft op vaste hoogte boven de menigte en laadt steeds weer op
+      s.vx = s.pv; s.vy += ((10.2 - s.y) * 30 - s.vy * 8) * dt; s.y += s.vy * dt; s.lading = Math.min(1, s.lading + dt / 0.42);
+      let nabij = false; for (const g of gates) if (s.x < g.x && s.x > g.x - 32) nabij = true; if (nabij || s.modeT >= s.modeMax) ritLos('onweer');
+    } else if (s.mode === 'egel') {
+      s.vx = s.pv; s.karBuf -= dt; if (s.y > 0 || s.vy > 0) { s.vy -= 78 * dt; s.y += s.vy * dt; if (s.y <= 0) { s.y = 0; s.vy = 0; const n = killRadius(s.x + 1, 4.6 + 2.2 * s.rolG, 'slak', 5); s.raak += n; s.bewaar += Math.min(n, 6) * 0.3 * kracht(); ev('hogland', { n }); if (s.karBuf > 0) { s.karBuf = 0; hogSprong(); } } }
+      s.rolG = clamp(s.raak / 26, 0, 1); let nabij = false; for (const g of gates) if (s.x < g.x && s.x > g.x - 14) nabij = true; if (nabij || s.modeT >= s.modeMax) ritLos('egel');
     } else if (s.mode === 'smak') {      // tegen de grond gesmeten: veel vaart kwijt, daarna een lage stuiter
       s.vy = Math.max(-62, s.vy - 90 * dt); s.y += s.vy * dt; if (s.y <= 0) { s.y = 0; s.vx = Math.max(12, s.vx * 0.58); s.lastHit = 'smak'; fly(17); ev('bijsmak'); }
     } else if (s.mode === 'worm') {      // onder de grond; tegen het einde (of vlak voor een Reuzenzwam) schiet hij naar boven
       s.vx = s.pv; if (!s.op) { let nabij = false; for (const g of gates) if (s.x < g.x && s.x > g.x - 38) nabij = true; if (nabij || s.modeT >= s.modeMax) { s.op = true; ev('wormop'); } }
-      if (s.op) { s.vy += (30 - s.vy) * Math.min(1, 12 * dt); s.y += s.vy * dt; if (s.y >= 0) wormLos(); } else { const o = { y: s.y, vy: s.vy, gr: s.gr, op: s.modeT < 0.3 }; wormStuur(o, dt); s.y = o.y; s.vy = o.vy; }
+      if (s.op) { s.vy += (30 - s.vy) * Math.min(1, 12 * dt); s.y += s.vy * dt; if (s.y >= 0) wormLos(); } else { const wil = s.modeT < 0.34 || s.druk ? -1 : 1; if (wil !== s.gr) { s.gr = wil; ev('wormkeer', { gr: wil }); } const o = { y: s.y, vy: s.vy, gr: s.gr, op: s.modeT < 0.3 }; wormStuur(o, dt); s.y = o.y; s.vy = o.vy; }
       for (const r of s.rotsen) if (r.heel && Math.hypot(r.x - s.x, r.y - s.y - 1) < r.r + 0.75) { r.heel = false; s.bewaar = Math.max(18, s.bewaar * 0.84); s.pv = Math.max(18, Math.min(s.pv * 0.9, s.bewaar)); s.vx = s.pv; ev('rots', { x: r.x, y: r.y }); }
     } else if (s.mode === 'kikker') {
       if (s.hurk > 0) { s.y = 0; s.hurk -= dt; if (s.hurk <= 0) kikSprong(); }
@@ -504,7 +531,8 @@ export function createSim(cfg) {
     if (s.mode === 'vlieg' && s.vx < 2.5) { s.vx = Math.max(0, s.vx); end(s.stickT > 0 ? 'plak' : 'op'); }
   }
   // ---------- de Reuzenzwam ----------
-  const gateCoins = (i, eerste) => Math.round([3000, 25000, 250000][i] * (eerste ? 1 : 0.2) * st.schat);
+  const bijt = (i) => 1 + 0.55 * (st.tand ? st.tand[i] || 0 : 0);      // het gebit voor deze ene zwam
+  const gateCoins = (i, eerste) => Math.round([3000, 25000, 200000, 1200000, 8000000][i] * (eerste ? 1 : 0.2) * st.schat);
   const BITS = (1 << HAP) - 1, RMAX = RIJEN - HAP, ROL = 0.07;      // vaart die een meter over de bodem rollen kost
   /** munten in de gang die er al ligt: een lint dat je onderweg opraapt */
   function gangMunten(g) {
@@ -541,8 +569,8 @@ export function createSim(cfg) {
       const nieuw = (BITS << rij) & ~g.gang[c];
       if (nieuw) { s.happen++;
         for (const [zc, zr] of ZAKKEN[g.i] || []) if (zc === c && Math.abs(zr - rij - 1) <= 2 && !(g.gang[c] >>> zr & 1)) { if (!(g.gang[c] >>> Math.max(0, zr - 2) & 31)) { const m = Math.round(ZAK_GELD[g.i] * Math.sqrt(st.coinMult) * st.schat); res.munten += m; ev('geldzak', { x: s.x, y: s.y, coins: m }); } }
-        let n = 0; for (let b = nieuw; b; b &= b - 1) n++; const kaal0 = g.gang[c] === 0, deel = n / HAP; g.gang[c] |= nieuw; s.tel = Math.min(0.5, KOL * 1.1 / Math.max(4, s.eetV)); s.vx -= g.taai * KOL * deel / st.gatePower; res.gegeten += KOL * deel;
-        let m = (1.6 + 1.6 * g.i) * deel * WAARDE[g.i] * Math.sqrt(st.coinMult) * st.schat, sch = kaal0 && schatRij(g.i, c) >= 0; if (sch) m += (14 + 22 * g.i) * WAARDE[g.i] * Math.sqrt(st.coinMult) * st.schat; s.eetRest += m; const heel = Math.floor(s.eetRest); s.eetRest -= heel; res.munten += heel; res.eetgeld += heel;
+        let n = 0; for (let b = nieuw; b; b &= b - 1) n++; const kaal0 = g.gang[c] === 0, deel = n / HAP; g.gang[c] |= nieuw; s.tel = Math.min(0.5, KOL * 1.1 / Math.max(4, s.eetV)); s.vx -= g.taai * KOL * deel / (st.gatePower * bijt(g.i)); res.gegeten += KOL * deel;
+        let m = 2 * deel * WAARDE[g.i] * Math.sqrt(st.coinMult) * st.schat, sch = kaal0 && schatRij(g.i, c) >= 0; if (sch) m += 18 * WAARDE[g.i] * Math.sqrt(st.coinMult) * st.schat; s.eetRest += m; const heel = Math.floor(s.eetRest); s.eetRest -= heel; res.munten += heel; res.eetgeld += heel;
         ev('hap', { i: g.i, kolom: c, bits: nieuw, vers: deel, coins: heel, schat: sch });
       }
     }
@@ -554,7 +582,7 @@ export function createSim(cfg) {
   const meet = (g) => { if (!g.open) g.hp = Math.max(1, g.dik - gangMeters(g.gang)); };
   function uitZwam(g) {
     const eerste = !g.open, c = gateCoins(g.i, eerste); g.open = true; g.klaar = true; g.hp = 0; g.D = null; res.munten += c; res.poorten++; if (eerste) res.eieren++; plusDash(1, 1);
-    s.x = g.x + g.dik; s.vx = Math.max(s.vx + (eerste ? 16 : 12), 42 + 4 * g.i); s.maxVx = Math.max(s.maxVx, s.vx); fly(eerste ? 44 : 38); s.gate = -1; ev('doorbraak', { i: g.i, eerste, coins: c });
+    s.x = g.x + g.dik; s.vx = Math.max(s.vx + (eerste ? 16 : 12), 42 + 5 * g.i); s.maxVx = Math.max(s.maxVx, s.vx); fly(eerste ? 44 : 38); s.gate = -1; ev('doorbraak', { i: g.i, eerste, coins: c });
   }
   /** deel van de dikte dat op jouw hoogte al open is (0..1) */
   function voortgang() { const g = gates[s.gate]; return g ? clamp((s.x + BEK - g.x) / g.dik, 0, 1) : 0; }
@@ -582,7 +610,7 @@ export function createSim(cfg) {
       // Blub
       if (s.mode === 'kikker') { if (s.y > 0.5 && Math.abs(e.y - y - 0.6) < 2.2) kill(e, 'slak'); continue; }
       if (s.mode === 'pijl') { if (Math.abs(e.y - y) < 3) kill(e, 'vuur'); continue; }
-      if (s.mode === 'bij') continue; if (s.mode === 'smak') { if (y < e.y + e.h && y + 1.7 > e.y) kill(e, 'slak'); continue; } if (s.mode === 'vogel' || s.mode === 'kanon' || s.mode === 'spin') { if (Math.abs(e.y - y) < 2.4) kill(e, 'slak'); continue; }
+      if (s.mode === 'bij' || s.mode === 'onweer') continue; if (s.mode === 'egel') { if (e.y < s.y + 3.6 + 1.2 * s.rolG && e.y + e.h > s.y) { kill(e, 'slak', 1.8); s.raak++; s.bewaar += 0.3 * kracht(); } continue; } if (s.mode === 'smak') { if (y < e.y + e.h && y + 1.7 > e.y) kill(e, 'slak'); continue; } if (s.mode === 'vogel' || s.mode === 'kanon' || s.mode === 'spin') { if (Math.abs(e.y - y) < 2.4) kill(e, 'slak'); continue; }
       if (s.mode === 'kar') { if (Math.abs(e.y - y) < 2.2) kill(e, 'slak', 0.25); continue; }      // spatten opzij; het geld zit in de biljetten
       if (s.mode === 'slak') { if (Math.abs(e.y - y) < 2.2) kill(e, 'slak'); continue; }
       if (e.kind === 'helm' && s.turboT <= 0 && s.mode === 'vlieg' && !s.dive) {      // van boven: vast op de stekels · van opzij tegen zijn harnas: alleen een tik
@@ -630,7 +658,7 @@ export function createSim(cfg) {
   }
   for (const g of gates) g.bonus = false;
   spawn();
-  return { s, ents, events, gates, portier, res, stats: st, step, tap, launch, voortgang, landX, kans, karVol, wormVol, loop, haalK, slakHoek, addTest: (type, kind, x, y) => add(type, kind, x, y, type === 'veer' ? VEREN[+kind[4]] : (type === 'blub' ? BLUBS : HELPER_DEF)[kind], 0) };
+  return { s, ents, events, gates, portier, res, stats: st, step, tap, druk, launch, voortgang, landX, kans, karVol, wormVol, loop, haalK, slakHoek, addTest: (type, kind, x, y) => add(type, kind, x, y, type === 'veer' ? VEREN[+kind[4]] : (type === 'blub' ? BLUBS : HELPER_DEF)[kind], 0) };
 }
 /** geld voor de afgelegde afstand (los van Blubs) */
 export function distanceCoins(res, st) { let som = 0, van = 0; WAARDE.forEach((w, i) => { const tot = i < GATES.length ? GATES[i].x + GATES[i].dik : 1e9; som += Math.max(0, Math.min(res.afstand, tot) - van) * w; van = tot; }); return Math.round(som / 36 * Math.sqrt(st.coinMult) * st.reis); }

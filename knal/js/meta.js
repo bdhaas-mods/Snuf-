@@ -83,7 +83,7 @@ export function clean(raw) {
   return s;
 }
 // wie een poort doorbreekt, krijgt het hulpje dat erbij hoort cadeau
-function vrij(s) { for (const h of B.HELPERS) if (h.na && s.zwam[h.na - 1].open && !s.hulp[h.id]) s.hulp[h.id] = 1; }
+function vrij(s) { for (const h of B.HELPERS) if (h.gratis && s.zwam[h.na - 1].open && !s.hulp[h.id]) s.hulp[h.id] = 1; }
 function vulMissies(s) {
   for (let n = 0; s.missies.length < 3 && n < 40; n++) {
     const d = B.MISSIONS[s.rij++ % B.MISSIONS.length];
@@ -121,7 +121,7 @@ export const meta = {
   price(id) { const p = meta.fullPrice(id); return p === null ? null : meta.state.kortingen > 0 ? Math.max(5, Math.round(p * 0.7 / 10) * 10) : p; },
   // sommige hulpjes komen pas in de winkel na een doorbraak
   // geeft '' als het open is, anders wat je nog moet doen ('Poort 1' of '1600 m')
-  dicht(id) { const h = B.HELPERS.find((x) => x.id === id) || B.UPGRADES.find((x) => x.id === id); if (!h || meta.level(id) > 0) return ''; if (h.na) return meta.state.zwam[h.na - 1].open ? '' : 'Gate ' + h.na; return h.op > meta.state.record ? h.op + ' m' : ''; },
+  dicht(id) { const h = B.HELPERS.find((x) => x.id === id) || B.UPGRADES.find((x) => x.id === id); if (!h || meta.level(id) > 0) return ''; if (h.na) return meta.state.zwam[h.na - 1].open ? '' : 'Shroom ' + h.na; return h.op > meta.state.record ? h.op + ' m' : ''; },
   /** het eerstvolgende figuur dat je met afstand vrijspeelt */
   volgende() { return B.HELPERS.filter((h) => h.op > meta.state.record && !(meta.state.hulp[h.id] > 0)).sort((a, b) => a.op - b.op)[0] || null; },
   /** net gekocht en nog nooit ontmoet: die komt als eerste langs */
