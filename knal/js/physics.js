@@ -48,6 +48,7 @@ export const HELPER_DEF = {
   geldkar:   { hw: 1.90, h: 2.0, run: 8 },
   onweer:    { hw: 2.40, h: 2.6, run: 12, air: true },
   egel:      { hw: 2.00, h: 3.2, run: 8 },
+  bolkikker: { hw: 2.00, h: 3.7, run: 0 },          // opgeblazen kikker: ontploft, en waar je hem raakt bepaalt waar je heen vliegt
   kwal:      { hw: 2.10, h: 1.8, run: 0 },          // zweefkwal: veert je nog hoger dan een wolk
   ballon:    { hw: 1.70, h: 4.4, run: 0 },          // geldballon: vlieg erdoorheen en hij knapt
   wolk:      { hw: 2.70, h: 1.5, run: 0 },          // slaapwolk: een trampoline in de lucht
@@ -150,9 +151,10 @@ export function createSim(cfg) {
       const x = nextSky[l], [y0, dy] = LAGEN[l], y = y0 + R5() * dy, q = R5(); let br = 6;
       const vlieger = (dx, h) => { add('blub', 'vlieger', x + dx, h, BLUBS.vlieger, BLUBS.vlieger.run).zn = trek(vlZak, 4); }, biljet = (dx, h) => add('ster', 'ster', x + dx, h, { hw: 0.7, h: 0.7 }, 0);
       if (!nearGate(x) && !nearGate(x + 20)) {
-        if (q < 0.22) add('wolk', 'wolk', x, y, HELPER_DEF.wolk, 4);
-        else if (q < 0.36) add('wolk', 'kwal', x, y, HELPER_DEF.kwal, 4);
-        else if (q < 0.50) add('wolk', 'ballon', x, y - 1.5, HELPER_DEF.ballon, 4);
+        if (q < (l ? 0.16 : 0)) add('wolk', 'bolkikker', x, y - 1, HELPER_DEF.bolkikker, 4);
+        else if (q < 0.30) add('wolk', 'wolk', x, y, HELPER_DEF.wolk, 4);
+        else if (q < 0.41) add('wolk', 'kwal', x, y, HELPER_DEF.kwal, 4);
+        else if (q < 0.53) add('wolk', 'ballon', x, y - 1.5, HELPER_DEF.ballon, 4);
         else if (q < 0.76) { const n = 2 + Math.floor(R5() * 2), v = R5() < 0.5; for (let i = 0; i < n; i++) vlieger(i * 2.8, y + (v ? Math.abs(i - (n - 1) / 2) * 1.3 : i * 0.9)); br = n * 2.8; }      // een zwermpje: in een punt of schuin omhoog
         else { const k = Math.floor(R5() * 3), n = 8 + Math.floor(R5() * 4); br = n * 2.3; for (let i = 0; i < n; i++) { const u = i / (n - 1); if (k === 2) biljet((i >> 1) * 2.4, y + (i & 1) * 2.1); else biljet(i * 2.3, y + (k ? Math.sin(u * TAU) * 1.9 : Math.sin(u * Math.PI) * (2 + dy * 0.12))); } if (k === 2) br = n * 1.2; }
       }
@@ -630,6 +632,14 @@ export function createSim(cfg) {
       if (s.mode === 'boor' || dx > e.hw + PAD + (e.eigen ? HULP_PAD + (s.dive ? HULP_DASH : 0) : 0)) continue;
       if (e.kind === 'ballon') {      // knapt van elke kant: geld, en een zetje omhoog
         if ((s.mode === 'vlieg' || s.mode === 'vogel' || s.mode === 'pijl' || s.mode === 'kanon') && y < e.y + e.h && y + 1.8 > e.y) { e.alive = false; const c = coins(22); if (s.mode === 'vlieg') { s.vx += 4; fly(Math.max(s.vy, 33 + st.wolk * 0.5)); } s.combo++; s.lastHit = 'wolk'; ev('ballon', { id: e.id, x: e.x, y: e.y + 2.6, coins: c }); return; } continue;
+      }
+      if (e.kind === 'bolkikker') {      // BOEM: midden bovenop = recht omhoog, op zijn neus = vooruit, op zijn rug = terug, van onderen = naar beneden
+        if (s.mode === 'vlieg' && y < e.y + e.h && y + 1.8 > e.y) {
+          e.alive = false; const k = clamp((x - e.x) / (e.hw + PAD), -1, 1), onder = y + 0.9 < e.y + e.h * 0.3 && s.vy > 0, dash = !!s.dive, kant = onder ? 'neer' : k > 0.3 ? 'voor' : k < -0.45 ? 'terug' : 'op';
+          for (const o of ents) if (o.alive && o.type === 'blub' && Math.abs(o.x - e.x) < 6 && Math.abs(o.y - e.y) < 6) kill(o, 'knal');
+          if (kant === 'op') { s.vx += 3; fly((dash ? 64 : 56) + st.wolk); } else if (kant === 'voor') { s.vx += (dash ? 20 : 15); fly(30 + st.wolk); } else if (kant === 'terug') { s.vx = Math.max(14, s.vx - 5); fly(44 + st.wolk); } else { s.vx += 4; fly(-34); }
+          coins(6); s.lastHit = 'wolk'; ev('bolkikker', { id: e.id, x: e.x, y: e.y + 1.8, kant }); return;
+        } continue;
       }
       if (e.kind === 'kwal') {
         if (s.mode === 'vlieg' && down && s.py >= e.y + 0.3 && y <= e.y + e.h) { const dash = !!s.dive; s.dive = 0; s.spin = false; if (e.n++ > 1) e.alive = false; s.vx += dash ? 5 : 3; contact((dash ? 54 : 45) + st.wolk, e.y + 1.2, 0.09); s.lastHit = 'wolk'; ev('kwal', { id: e.id, x: e.x, y: e.y, dash }); return; } continue;
