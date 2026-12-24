@@ -14,6 +14,7 @@ export const schotTijd = (v) => (PORTIER_X - 1.4) / v;
 const SLINGER = 1.8, ZWAAI = 1.18, DRAAD = 8.4, KORT = 1.5, HAP_T = 0.75, LOOP = 1.5, SLAK_VOL = 1.25, STEILST = Math.PI / 4;
 const KAR_V = 21, KAR_V2 = 17, KAR_G = 56, KAR_DT = 0.095, KAR_BILJET = 2.0;      // Geldkar: afzet, tweede sprong, zwaartekracht, tijd tussen twee biljetten en wat er een extra waard is
 const G_UP = 58, G_DOWN = 62, V_TERM = -62, DASH_V = 78, HOLD = 0.11;     // zwaar en direct; nergens zweeftijd
+const GELDRIJ = [1, 2, 2, 3, 3];      // verderop hangt het geld in meer rijen boven elkaar (samen evenveel waard)
 const SPAWN_AHEAD = 66, DESPAWN = 14;
 const RIT_V = 38;      // hoogste vaart in de kar en onder de grond: je moet het geld kunnen zien aankomen
 const BEK = 0.7, PLAFOND = 18.5, BAL_MAX = 60, BAL_G = 34, VLEES_G = 5.5, VLEES_REM = 2.6, KRUIP = 5, KLEM = 13, KETS = 0.5, PLAK_T = 0.75;      // hap-afstand voor Snuf (m); hoogste punt waar je binnenkomt; de bal: hoogste vaart, zwaartekracht in lege ruimte en in vlees, hoe stroperig vlees is, kruipvaart en hoelang hij die volhoudt, terugkaats op de bodem
@@ -48,7 +49,7 @@ export const HELPER_DEF = {
   geldkar:   { hw: 1.90, h: 2.0, run: 8 },
   onweer:    { hw: 2.40, h: 2.6, run: 12, air: true },
   egel:      { hw: 2.00, h: 3.2, run: 8 },
-  bolkikker: { hw: 2.00, h: 3.7, run: 0 },          // opgeblazen kikker: ontploft, en waar je hem raakt bepaalt waar je heen vliegt
+  bolkikker: { hw: 2.35, h: 4.5, run: 0 },          // opgeblazen kikker: ontploft, en waar je hem raakt bepaalt waar je heen vliegt
   kwal:      { hw: 2.10, h: 1.8, run: 0 },          // zweefkwal: veert je nog hoger dan een wolk
   ballon:    { hw: 1.70, h: 4.4, run: 0 },          // geldballon: vlieg erdoorheen en hij knapt
   wolk:      { hw: 2.70, h: 1.5, run: 0 },          // slaapwolk: een trampoline in de lucht
@@ -72,7 +73,7 @@ const WEB_Y = SPIN_OP + 6.8, WEB_R = 3.0;      // spinnenweb boven de spin: midd
 const HULP_PAD = 0.6, HULP_DASH = 0.45, VLIEG_LAAG = 3.4, VLIEG_HOOG = 6.6, GOLF = 0.5;      // extra breedte (m) · hoogtes van vliegers: binnen een gewone stuiter · uitslag van hun golf
 const BEELD = 34, MOE = 0.08;      // pas ruim buiten beeld (m vooruit) kiest een hulpje zijn tempo; daarna ligt het vast en wordt hij alleen heel rustig moe
 const tempo = (v) => Math.max(5, Math.min(v * 0.82, v - 9));      // zo loop je een hulpje met ongeveer 13 m/s in: lang genoeg in beeld om te mikken
-const EERSTE = 260, ZELDEN = 3, NOOD_X = 30;      // zolang je er nog geen hebt: meters tot de volgende kans · hoe ver vooruit de redding klaarstaat (net buiten beeld)
+const EERSTE = 320, ZELDEN = 5.4, NOOD_X = 30;      // zolang je er nog geen hebt: meters tot de volgende kans · hoe ver vooruit de redding klaarstaat (net buiten beeld)
 
 /**
  * cfg: {stats, seed, gates:[{open, gang:Uint32Array}..] (of een getal: deel dat nog dicht is, 0 = open), portier:{n,hp}, boosts:{reserve,raket,voltreffer}, eggChance, ronde (aantal gespeelde rondes; de eerste twee zijn kaal), eerst (figuur dat als eerste langskomt)}
@@ -116,8 +117,8 @@ export function createSim(cfg) {
   function helperBag() {
     const thuis = Math.min(4, gebied(s.x)); if (thuis !== bagZ) { bag.length = 0; bagZ = thuis; }      // elk gebied heeft zijn eigen vaste gasten
     if (!bag.length) {
-      const w = { boembes: 3, raketslak: 2, worm: 2, kikker: 2, pluis: 2, vuurvogel: 3, gulle: 2, hemelpijl: 2, bij: 2, spin: 2, kanonkrab: 2, geldkar: 2, onweer: 2, egel: 2 }; for (const h of HELPERS) if (h.thuis === thuis && thuis) w[h.id] *= 2.5;
-      for (const k in w) if (hl[k] > 0 && !isUit(k) && !(kaal && k === 'boembes')) for (let i = 0; i < w[k]; i++) bag.push(k);
+      const w = { boembes: 3, bolkikker: 2, raketslak: 2, worm: 2, kikker: 2, pluis: 2, vuurvogel: 3, gulle: 2, hemelpijl: 2, bij: 2, spin: 2, kanonkrab: 2, geldkar: 2, onweer: 2, egel: 2 }; for (const h of HELPERS) if (h.thuis === thuis && thuis) w[h.id] *= 2.5;
+      for (const k in w) if (hl[k] > 0 && !isUit(k) && !(kaal && (k === 'boembes' || k === 'bolkikker'))) for (let i = 0; i < w[k]; i++) bag.push(k);
       for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); const t = bag[i]; bag[i] = bag[j]; bag[j] = t; }
     }
     return bag.pop();
@@ -128,6 +129,7 @@ export function createSim(cfg) {
     const begin = first, k0 = first ? (kaal ? 'gulle' : cfg.eerst || 'boembes') : !kaal && cfg.eerst && !res.hulp[cfg.eerst] ? cfg.eerst : helperBag(); first = false; const k = REGEL.alleen || k0; if (!k || isUit(k)) return;
     if (k === 'gulle') { eigen(add('blub', 'gulle', x, 0, BLUBS.gulle, tempo(s.vx)), begin); return; }
     const d = HELPER_DEF[k];
+    if (k === 'bolkikker') { for (const e of ents) if (e.type === 'blub' && e.fly && Math.abs(e.x - x) < 5) e.alive = false; eigen(add('wolk', k, x, 5.0 + R3() * 2.6, d, 3)); return; }
     if (k === 'spin') for (const e of ents) if ((e.type === 'wolk' || (e.type === 'blub' && e.fly)) && Math.abs(e.x - x) < 7) e.alive = false;      // vrij zicht op de spin en zijn draad
     if (!d.air) { for (const e of ents) if (e.type === 'blub' && !e.fly && Math.abs(e.x - x) < 5) e.alive = false; nextBlub = Math.max(nextBlub, x + 5.5); }      // vrije ruimte: je ziet meteen wie bijzonder is
     eigen(add('hulp', k, x, k === 'spin' ? SPIN_LAAG + R3() * 0.8 : d.air ? VLIEG_LAAG + R3() * (VLIEG_HOOG - VLIEG_LAAG) : 0, d, tempo(s.vx)), begin);
@@ -149,23 +151,22 @@ export function createSim(cfg) {
     }
     if (REGEL.lucht > 0) for (let l = 0; l < LAGEN.length; l++) while (nextSky[l] < lim) {
       const x = nextSky[l], [y0, dy] = LAGEN[l], y = y0 + R5() * dy, q = R5(); let br = 6;
-      const vlieger = (dx, h) => { add('blub', 'vlieger', x + dx, h, BLUBS.vlieger, BLUBS.vlieger.run).zn = trek(vlZak, 4); }, biljet = (dx, h) => add('ster', 'ster', x + dx, h, { hw: 0.7, h: 0.7 }, 0);
+      const vlieger = (dx, h) => { add('blub', 'vlieger', x + dx, h, BLUBS.vlieger, BLUBS.vlieger.run).zn = trek(vlZak, 4); }, rij = Math.min(2, GELDRIJ[gebied(x)] || 1), biljet = (dx, h) => { for (let q = 0; q < rij; q++) add('ster', 'ster', x + dx + q * 1.2, h + q * 1.7, { hw: 0.7, h: 0.7 }, 0).deel = 1 / rij; };
       if (!nearGate(x) && !nearGate(x + 20)) {
-        if (q < (l ? 0.16 : 0)) add('wolk', 'bolkikker', x, y - 1, HELPER_DEF.bolkikker, 4);
-        else if (q < 0.30) add('wolk', 'wolk', x, y, HELPER_DEF.wolk, 4);
-        else if (q < 0.41) add('wolk', 'kwal', x, y, HELPER_DEF.kwal, 4);
-        else if (q < 0.53) add('wolk', 'ballon', x, y - 1.5, HELPER_DEF.ballon, 4);
+        if (q < 0.24) add('wolk', 'wolk', x, y, HELPER_DEF.wolk, 4);
+        else if (q < 0.33) add('wolk', 'kwal', x, y, HELPER_DEF.kwal, 4);
+        else if (q < 0.45) add('wolk', 'ballon', x, y - 1.5, HELPER_DEF.ballon, 4);
         else if (q < 0.76) { const n = 2 + Math.floor(R5() * 2), v = R5() < 0.5; for (let i = 0; i < n; i++) vlieger(i * 2.8, y + (v ? Math.abs(i - (n - 1) / 2) * 1.3 : i * 0.9)); br = n * 2.8; }      // een zwermpje: in een punt of schuin omhoog
         else { const k = Math.floor(R5() * 3), n = 8 + Math.floor(R5() * 4); br = n * 2.3; for (let i = 0; i < n; i++) { const u = i / (n - 1); if (k === 2) biljet((i >> 1) * 2.4, y + (i & 1) * 2.1); else biljet(i * 2.3, y + (k ? Math.sin(u * TAU) * 1.9 : Math.sin(u * Math.PI) * (2 + dy * 0.12))); } if (k === 2) br = n * 1.2; }
       }
-      nextSky[l] += br + (6 + R5() * 12) / REGEL.lucht;
+      nextSky[l] += br + (30 + R5() * 44) / REGEL.lucht;
     }
     while (nextHelper < lim) {
       const g = nearGate(nextHelper); if (g) { nextHelper = g.x + g.dik + 20; continue; }
       if (REGEL.hulp <= 0) { nextHelper = Infinity; break; } spawnHelper(nextHelper); nextHelper += !res.hulpjes ? EERSTE * (0.8 + R() * 0.4) / REGEL.hulp : (300 + R() * 180) * (0.77 + s.vx / 150) * ZELDEN * st.helperGap * (kaal ? 0.6 : 1) / REGEL.hulp;
     }
     while (nextStar < lim) {
-      if (!nearGate(nextStar) && !nearGate(nextStar + 18)) { const n = 5 + Math.floor(R() * 4), h = 3 + R() * 10, a = 1 + R() * 2.5; for (let i = 0; i < n; i++) add('ster', 'ster', nextStar + i * 2.4, h + Math.sin(i / (n - 1) * Math.PI) * a, { hw: 0.7, h: 0.7 }, 0); }
+      if (!nearGate(nextStar) && !nearGate(nextStar + 18)) { const rij = GELDRIJ[gebied(nextStar)] || 1, n = 5 + Math.floor(R() * 4), h = 3 + R() * 10, a = 1 + R() * 2.5; for (let i = 0; i < n; i++) for (let q = 0; q < rij; q++) add('ster', 'ster', nextStar + i * 2.4 + q * 1.2, h + Math.sin(i / (n - 1) * Math.PI) * a + q * 1.7, { hw: 0.7, h: 0.7 }, 0).deel = 1 / rij; }
       nextStar += 90 + R() * 110;
     }
     for (const g of gates) if (!g.bonus && g.x + 8 < lim && s.x < g.x) { g.bonus = true; for (let i = 0; i < 18; i++) add('ster', 'ster', g.x + g.dik + 8 + (i >> 1) * 2.6, (i & 1 ? 12.2 : 8.4) + Math.sin(i * 0.45) * 1.2, { hw: 0.7, h: 0.7 }, 0); gangMunten(g); }
@@ -290,7 +291,7 @@ export function createSim(cfg) {
   }
   // ---------- ritten: de uitkomst volgt vloeiend uit wat je ziet ----------
   const kracht = () => (1 + 0.18 * ((s.level || 1) - 1) + st.band) * REGEL.band;
-  const veer = (t) => Math.min(1, t / SLAK_VOL);                                        // raketslak: hoe ver hij in elkaar zit
+  const veer = (t) => Math.min(1, t / Math.min(SLAK_VOL + 0.4, REGEL.lont * 0.88));                                        // raketslak: hoe ver hij in elkaar zit
   const slakHoek = (t) => 0.04 + 0.56 * veer(t);                                        // ... en hoe ver zijn neus omhoog wijst
   const loop = (t) => 0.78 - 0.66 * Math.cos(t * 6.2832 / LOOP);                        // kanonkrab: hoek van de loop (7 tot 83 graden)
   // slingerspin: hij haalt de draad in. Hoe korter de draad, hoe sneller je zwaait en hoe harder je wegschiet, maar aan het eind wachten zijn kaken
@@ -306,10 +307,15 @@ export function createSim(cfg) {
   }
   /** te lang gewacht: zijn schelp houdt het niet meer en ontploft onder je. Je vliegt eraf, zonder zijn snelheid */
   function slakBoem() {
-    s.vx *= 0.8; s.y = Math.max(s.y, 1.2); killRadius(s.x, 5, 'knal', 4); fly(27); s.spin = false; s.auto = false; ev('slakboem');
+    s.y = Math.max(s.y, 1.2); killRadius(s.x, 5, 'knal', 4); fly(27); s.spin = false; s.auto = false; ev('slakboem');
+  }
+  // en midden in de lucht knalt hij uit elkaar: je raakt niets kwijt en vliegt gewoon door
+  function raketKnal() {
+    const q = s.rq; killRadius(s.x, 5, 'knal', 4); s.vx += 1 + 2 * q; fly(17 + 8 * q); s.spin = true; ev('raketboem', { q });
   }
   function slakJump(tapped) {
-    const q = tapped ? veer(s.modeT) : 0.5, a = tapped ? slakHoek(s.modeT) : 0.35, V = 24 + 26 * q; s.vx += (2 + 13 * q * q) * kracht(); s.y = Math.max(s.y, 1.2); fly(5 + V * Math.sin(a)); s.spin = tapped; s.auto = false;
+    // los! De raket schiet weg met Snuf erop en trekt een boog: hoe langer opgeladen, hoe harder, hoger en verder
+    const q = tapped ? veer(s.modeT) : 0.5, l = s.level, a = slakHoek(s.modeT); s.vx += (2 + 14 * q * q) * kracht(); s.y = Math.max(s.y, 1.2); setMode('raket', 0.55 + 0.80 * q); s.level = l; s.rq = q; s.vy = s.rv = 13 + 23 * q; s.auto = false;
     ev('slaksprong', { q, tapped, a });
   }
   // vuurpijl met een metertje: 2 = groen, 1 = oranje, 0 = rood
@@ -407,6 +413,7 @@ export function createSim(cfg) {
   function tap() {
     if (s.ended || s.mode === 'klaar') return false;
     if (s.mode === 'pijl') { pijlTik(); return true; }
+    if (s.mode === 'raket') return true;
     if (s.mode === 'vogel') { s.vy = 13.5; ev('slag'); return true; }
     if (s.mode === 'kar') { if (s.modeT > 0.12) karSprong(); return true; }
     if (s.mode === 'slak' || s.mode === 'spin' || s.mode === 'kanon' ) {
@@ -490,6 +497,8 @@ export function createSim(cfg) {
       if (s.y > s.apex) s.apex = s.y;
     } else if (s.mode === 'slak') {
       s.y += (0.15 - s.y) * Math.min(1, dt * 14); s.vx += 2.4 * dt; if (s.modeT >= s.modeMax) slakBoem();      // kruipt ineen terwijl hij over de weg glijdt
+    } else if (s.mode === 'raket') {
+      s.vy -= (s.rv + 9) / s.modeMax * dt; s.y = Math.max(0.6, s.y + s.vy * dt); if (s.modeT >= s.modeMax) raketKnal();
     } else if (s.mode === 'pijl') {
       s.sinds += dt; if (s.knal < 3) s.wijzer += METER_TEMPO[s.knal] / (1 + 0.09 * (s.level - 1)) * dt; s.vy += (2.5 - s.vy) * Math.min(1, 4 * dt); s.y = Math.min(58, s.y + s.vy * dt);
       if (s.sinds > (s.knal >= 3 ? 0.55 : 3.4)) pijlLos();      // alle drie op, of de brandstof is op
@@ -624,28 +633,29 @@ export function createSim(cfg) {
       const e = ents[i]; if (!e.alive || e.type === 'dorp') continue; const dx = Math.abs(e.x - x); if (dx > 4) continue;
       if (e.type === 'ster' && s.mode === 'kar' && e.rit) { if (dx < 1.5 && Math.abs(e.y - (y + 1.3)) < 1.4 + 0.15 * st.magneet) { e.alive = false; const c = Math.round(W() * st.coinMult * st.sterWaarde); res.munten += c; s.karG += c + coins(KAR_BILJET * karBuit(s.level)); s.raak++; ev('ster', { id: e.id, x: e.x, y: e.y, rit: s.raak }); } continue; }
       if (s.mode === 'worm') { if (e.type === 'ster' && e.rit && dx < 1.7 && Math.abs(e.y - (y + 1)) < 1.75 + 0.15 * st.magneet) { e.alive = false; const c = Math.round(W() * st.coinMult * st.sterWaarde), b = c + coins(KAR_BILJET * 0.5 * karBuit(s.level)); res.munten += b; s.wormG += b; s.raak++; ev('ster', { id: e.id, x: e.x, y: e.y, rit: s.raak }); } else if (e.type === 'blub' && y > -2.5 && dx < e.hw + 1.4 && e.y < y + 2.8 && e.y + e.h > y - 0.4) { kill(e, 'slak', 1.5); } continue; }
-      if (e.type === 'ster') { if (dx < 1.7 + st.magneet && Math.abs(e.y - (y + 0.8)) < 2.1 + st.magneet) { e.alive = false; res.munten += Math.max(2, Math.round(2 * W() * st.coinMult * st.sterWaarde)); if (s.mode === 'vogel') { s.raak++; s.vx += 0.35 * kracht(); } ev('ster', { id: e.id, x: e.x, y: e.y, rit: s.mode === 'vogel' ? s.raak : 0 }); } continue; }
+      if (e.type === 'ster') { if (dx < 1.7 + st.magneet && Math.abs(e.y - (y + 0.8)) < 2.1 + st.magneet) { e.alive = false; res.munten += Math.max(1, Math.round(2 * W() * st.coinMult * st.sterWaarde * (e.deel || 1))); if (s.mode === 'vogel') { if (e.rit) s.raak++; s.vx += 0.35 * kracht() * (e.deel || 1); } ev('ster', { id: e.id, x: e.x, y: e.y, rit: s.mode === 'vogel' ? s.raak : 0 }); } continue; }
       if (e.kind === 'spin' && s.mode === 'vlieg' && !e.webStuk && s.turboT <= 0 && dx * dx + (y + 1 - e.y - WEB_Y) ** 2 < WEB_R * WEB_R) {      // dwars door zijn web: je breekt er gewoon doorheen en maakt je boog af, maar wel ingepakt
         e.webStuk = true; const vy = s.vy; setMode('web'); s.vy = vy < -40 ? -40 : vy; s.vx = Math.max(12, s.vx * 0.92); ev('web', { id: e.id, x, y }); return;
       }
       if (s.mode === 'web') { if (e.type === 'blub' && dx < e.hw + 0.9 && y < e.y + e.h && y + 2 > e.y) kill(e, 'slak'); continue; }
       if (s.mode === 'boor' || dx > e.hw + PAD + (e.eigen ? HULP_PAD + (s.dive ? HULP_DASH : 0) : 0)) continue;
       if (e.kind === 'ballon') {      // knapt van elke kant: geld, en een zetje omhoog
-        if ((s.mode === 'vlieg' || s.mode === 'vogel' || s.mode === 'pijl' || s.mode === 'kanon') && y < e.y + e.h && y + 1.8 > e.y) { e.alive = false; const c = coins(22); if (s.mode === 'vlieg') { s.vx += 4; fly(Math.max(s.vy, 33 + st.wolk * 0.5)); } s.combo++; s.lastHit = 'wolk'; ev('ballon', { id: e.id, x: e.x, y: e.y + 2.6, coins: c }); return; } continue;
+        if ((s.mode === 'vlieg' || s.mode === 'vogel' || s.mode === 'pijl' || s.mode === 'raket' || s.mode === 'kanon') && y < e.y + e.h && y + 1.8 > e.y) { e.alive = false; const c = coins(22); if (s.mode === 'vlieg') { s.vx += 4; fly(Math.max(s.vy, 33 + st.wolk * 0.5)); } s.combo++; s.lastHit = 'wolk'; ev('ballon', { id: e.id, x: e.x, y: e.y + 2.6, coins: c }); return; } continue;
       }
       if (e.kind === 'bolkikker') {      // BOEM: midden bovenop = recht omhoog, op zijn neus = vooruit, op zijn rug = terug, van onderen = naar beneden
-        if (s.mode === 'vlieg' && y < e.y + e.h && y + 1.8 > e.y) {
-          e.alive = false; const k = clamp((x - e.x) / (e.hw + PAD), -1, 1), onder = y + 0.9 < e.y + e.h * 0.3 && s.vy > 0, dash = !!s.dive, kant = onder ? 'neer' : k > 0.3 ? 'voor' : k < -0.45 ? 'terug' : 'op';
+        if (s.mode === 'vlieg' && y < e.y + e.h && y + 1.8 > e.y - (dx < 1.6 ? 3.2 : 0)) {
+          e.alive = false; const lv = Math.max(1, hl.bolkikker | 0), P = (1 + 0.14 * (lv - 1) + st.band) * REGEL.band, k = clamp((x - e.x) / (e.hw + PAD), -1, 1), onder = y + 0.9 < e.y + e.h * 0.3 && s.vy > 0, dash = !!s.dive, kant = onder ? 'neer' : k > 0.3 ? 'voor' : k < -0.45 ? 'terug' : 'op';
           for (const o of ents) if (o.alive && o.type === 'blub' && Math.abs(o.x - e.x) < 6 && Math.abs(o.y - e.y) < 6) kill(o, 'knal');
-          if (kant === 'op') { s.vx += 3; fly((dash ? 64 : 56) + st.wolk); } else if (kant === 'voor') { s.vx += (dash ? 20 : 15); fly(30 + st.wolk); } else if (kant === 'terug') { s.vx = Math.max(14, s.vx - 5); fly(44 + st.wolk); } else { s.vx += 4; fly(-34); }
+          res.hulpjes++; res.hulp.bolkikker = (res.hulp.bolkikker | 0) + 1; miss = 0; lastHelpT = s.t; s.combo++;
+          if (kant === 'op') { s.vx += 3 * P; fly((dash ? 60 : 52) + 4 * P + st.wolk); } else if (kant === 'voor') { s.vx += (dash ? 20 : 15) * P; fly(30 + st.wolk); } else if (kant === 'terug') { s.vx = Math.max(14, s.vx - 5); fly(44 + st.wolk); } else { s.vx += 4 * P; fly(-34); }
           coins(6); s.lastHit = 'wolk'; ev('bolkikker', { id: e.id, x: e.x, y: e.y + 1.8, kant }); return;
         } continue;
       }
       if (e.kind === 'kwal') {
-        if (s.mode === 'vlieg' && down && s.py >= e.y + 0.3 && y <= e.y + e.h) { const dash = !!s.dive; s.dive = 0; s.spin = false; if (e.n++ > 1) e.alive = false; s.vx += dash ? 5 : 3; contact((dash ? 54 : 45) + st.wolk, e.y + 1.2, 0.09); s.lastHit = 'wolk'; ev('kwal', { id: e.id, x: e.x, y: e.y, dash }); return; } continue;
+        if (s.mode === 'vlieg' && down && s.py >= e.y + 0.3 && y <= e.y + e.h) { const dash = !!s.dive; s.dive = 0; s.spin = false; if (e.n++ > 1) e.alive = false; s.vx += dash ? 5 : 3; contact((dash ? 50 : 38) + st.wolk, e.y + 1.2, 0.09); s.lastHit = 'wolk'; ev('kwal', { id: e.id, x: e.x, y: e.y, dash }); return; } continue;
       }
       if (e.type === 'wolk') {       // alleen van boven: kaatst je verder omhoog zonder vaart te kosten
-        if (s.mode === 'vlieg' && down && s.py >= e.y + 0.3 && y <= e.y + e.h) { const dash = !!s.dive; s.dive = 0; s.spin = false; if (e.n++) { e.alive = false; } s.vx += dash ? 4 : 2.2; contact((dash ? 48 : 38) + st.wolk, e.y + 0.9, 0.07); s.lastHit = 'wolk'; ev('wolk', { id: e.id, x: e.x, y: e.y, dash }); return; } continue;
+        if (s.mode === 'vlieg' && down && s.py >= e.y + 0.3 && y <= e.y + e.h) { const dash = !!s.dive; s.dive = 0; s.spin = false; if (e.n++) { e.alive = false; } s.vx += dash ? 4 : 2.2; contact((dash ? 44 : 32) + st.wolk, e.y + 0.9, 0.07); s.lastHit = 'wolk'; ev('wolk', { id: e.id, x: e.x, y: e.y, dash }); return; } continue;
       }
       if (e.type === 'veer') { if (s.mode === 'vlieg' && down && s.py >= e.h - 0.5 && y <= e.h) { veerLand(e); return; } continue; }
       if (e.type === 'hulp') {
@@ -656,7 +666,7 @@ export function createSim(cfg) {
       // Blub
       if (s.mode === 'kikker') { if (s.y > 0.5 && Math.abs(e.y - y - 0.6) < 2.2) kill(e, 'slak'); continue; }
       if (s.mode === 'pijl') { if (Math.abs(e.y - y) < 3) kill(e, 'vuur'); continue; }
-      if (s.mode === 'bij' || s.mode === 'onweer') continue; if (s.mode === 'egel') { if (e.y < s.y + 3.6 + 1.2 * s.rolG && e.y + e.h > s.y) { kill(e, 'slak', 1.8); s.raak++; s.bewaar += 0.3 * kracht(); } continue; } if (s.mode === 'smak') { if (y < e.y + e.h && y + 1.7 > e.y) kill(e, 'slak'); continue; } if (s.mode === 'vogel' || s.mode === 'kanon' || s.mode === 'spin') { if (Math.abs(e.y - y) < 2.4) kill(e, 'slak'); continue; }
+      if (s.mode === 'bij' || s.mode === 'onweer') continue; if (s.mode === 'egel') { if (e.y < s.y + 3.6 + 1.2 * s.rolG && e.y + e.h > s.y) { kill(e, 'slak', 1.8); s.raak++; s.bewaar += 0.3 * kracht(); } continue; } if (s.mode === 'smak') { if (y < e.y + e.h && y + 1.7 > e.y) kill(e, 'slak'); continue; } if (s.mode === 'vogel' || s.mode === 'raket' || s.mode === 'kanon' || s.mode === 'spin') { if (Math.abs(e.y - y) < 2.4) kill(e, 'slak'); continue; }
       if (s.mode === 'kar') { if (Math.abs(e.y - y) < 2.2) kill(e, 'slak', 0.25); continue; }      // spatten opzij; het geld zit in de biljetten
       if (s.mode === 'slak') { if (Math.abs(e.y - y) < 2.2) kill(e, 'slak'); continue; }
       if (e.kind === 'helm' && s.turboT <= 0 && s.mode === 'vlieg' && !s.dive) {      // van boven: vast op de stekels · van opzij tegen zijn harnas: alleen een tik
@@ -685,7 +695,7 @@ export function createSim(cfg) {
       if (e.alive) {
         if (e.x < s.x - DESPAWN) { if (e.type === 'hulp') { miss++; ev('weg', { id: e.id, etype: 'hulp' }); } else ev('weg', { id: e.id, etype: e.type }); e.alive = false; }
         else if (e.type !== 'ster' && !idle) {       // voor het schot staan ze uitdagend klaar
-          if ((e.type === 'blub' && !e.eigen) || e.type === 'wolk') { const m = e.type === 'wolk' ? 0.35 : e.fly ? MEE_LUCHT : MEE, want = e.x > grens ? 0 : clamp(v * m * e.mee * (e.wie !== undefined ? 1 + 0.10 * Math.sin(s.t * 1.3 + e.ph) : 1), Math.min(e.run, v * 0.8 + 1), 80); if (e.vx > -1) e.vx += (want - e.vx) * glad; }
+          if ((e.type === 'blub' && !e.eigen) || (e.type === 'wolk' && !e.eigen)) { const m = e.type === 'wolk' ? 0.35 : e.fly ? MEE_LUCHT : MEE, want = e.x > grens ? 0 : clamp(v * m * e.mee * (e.wie !== undefined ? 1 + 0.10 * Math.sin(s.t * 1.3 + e.ph) : 1), Math.min(e.run, v * 0.8 + 1), 80); if (e.vx > -1) e.vx += (want - e.vx) * glad; }
           const rust = e.eigen && e.x > grens;
           // buiten beeld kiest hij een tempo dat bij jouw vaart past (zo zie je hem lang genoeg); eenmaal in beeld ligt dat vast
           if (e.eigen && !e.vast) { if (e.x < s.x + BEELD) e.vast = true; else if (!rust) e.vx += (tempo(v) - e.vx) * glad; } else if (e.eigen && !rust && e.vx > 4) e.vx -= (e.vx - 4) * MOE * dt;

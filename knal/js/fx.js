@@ -17,7 +17,7 @@ import { ST, SU, F2D, reg, setStyle, setZone } from './stijl.js';
 import { TAU, PI, clamp, lerp, damp, sst, IMPACT, KO } from './artkit.js';
 import { BLUB_COLORS } from './blubs.js';
 
-const N = 900, S = { gloed: 0, ster4: 1, ring: 2, gelei: 3, wolk: 4, ster: 5, snipper: 6, blad: 7, streep: 8, splinter: 9, klodder: 10, hart: 11, punt: 12, druppel: 13, rots: 14, splat: 15, oog: 16, biljet: 17 };
+const N = 900, S = { gloed: 0, ster4: 1, ring: 2, gelei: 3, wolk: 4, ster: 5, snipper: 6, blad: 7, streep: 8, splinter: 9, klodder: 10, hart: 11, punt: 12, druppel: 13, rots: 14, splat: 15, oog: 16, biljet: 17, goud: 18 };
 const rnd = Math.random, R = (a, b) => a + (b - a) * rnd();
 const _c = new THREE.Color(), _w = new THREE.Color(0xffffff);
 const FEEST = [0xff5fae, 0xffd84a, 0x35e6d2, 0x8f7bff, 0xff8a3a, 0xa6f23a];
@@ -67,6 +67,7 @@ void main() {
   if (sh < 0.5) { a = pow(max(0.0, 1.0 - r), 2.0) * f; }
   else if (sh < 1.5) { vec2 u = abs(q); a = (smoothstep(0.10, 0.0, u.x * u.y * 3.0) * smoothstep(1.0, 0.1, r) + pow(max(0.0, 1.0 - r * 1.6), 2.0)) * sin(min(1.0, k * 1.02) * 3.1416); x = mix(x, vec3(1.0), smoothstep(0.45, 0.0, r)); }
   else if (sh < 2.5) { float w = mix(0.17, 0.02, k); a = smoothstep(w, w * 0.4, abs(r - 0.96 + w)) * f * 0.95; }
+  else if (sh > 17.5) { vec2 u = q * 1.05; float w = 0.86 - 0.28 * (u.y + 0.5), d = max(abs(u.x) - w, abs(u.y) - 0.52); a = step(d, 0.0) * step(0.05, f); x = d > -0.15 ? INKC(0.1) : u.y > 0.16 ? vec3(1.0, 0.93, 0.60) : u.y < -0.24 ? vec3(0.90, 0.55, 0.10) : abs(u.x + 0.34 + u.y * 0.3) < 0.09 ? vec3(1.0, 0.97, 0.82) : vec3(1.0, 0.76, 0.18); }   // goudstaafje
   else if (sh > 16.5) { vec2 u = vec2(q.x, q.y + 0.10 * sin(q.x * 3.2 + k * 26.0 + sd * 6.0)), b = abs(u) / vec2(0.98, 0.60); float d = max(b.x, b.y * (b.y > b.x ? 1.0 : 0.96)); a = step(max(abs(u.x) - 0.98, abs(u.y) - 0.60), 0.0) * step(0.05, f); x = max(abs(u.x) - 0.84, abs(u.y) - 0.46) > 0.0 ? INKC(0.1) : max(abs(u.x) - 0.74, abs(u.y) - 0.36) > 0.0 ? vec3(0.50, 0.87, 0.39) : c.rgb; if (length(u * vec2(1.0, 1.05)) < 0.38) x = u.y > 0.0 && length(u * vec2(1.0, 1.2)) < 0.27 ? vec3(1.0, 0.07, 0.05) : vec3(1.0, 0.88, 0.62); }   // wapperend biljet met paddenstoel
   else if (sh > 15.5) { a = step(r, 0.98) * step(0.02, f); x = r > 0.80 ? INKC(0.1) : length(q - vec2(0.28, -0.05)) < 0.36 ? INKC(0.1) : vec3(1.0); }
   else if (sh > 14.5) {   // grote klodder: grillig, inktrand, glansvlek; brokkelt af in plaats van te vervagen
@@ -120,7 +121,8 @@ void main() {
   const puin = (x, y, n, p, vx = 0) => { for (let i = 0; i < n; i++) { rs(); const a = R(0.25, PI - 0.25), q = R(9, 22) * p; P.vx = Math.cos(a) * q + vx; P.vy = Math.sin(a) * q; P.g = 58; P.life = R(0.45, 0.85); P.s0 = P.s1 = R(0.10, 0.34) * Math.min(1.5, p); P.rot = R(0, 6); P.rv = R(-22, 22); P.z = R(-0.8, 2.2); put(S.rots, x + R(-0.4, 0.4), y, [0x8a76c8, 0xa892e6, 0x6a56a4][i % 3]); } };
   const straal = (x, y, n, p, col) => { for (let i = 0; i < n; i++) { rs(); const a = R(0.05, PI - 0.05), q = R(22, 44) * p; P.vx = Math.cos(a) * q; P.vy = Math.sin(a) * q; P.drag = 9; P.life = R(0.12, 0.24); P.s0 = 0.085; P.s1 = 0.02; P.st = 11; P.add = 1; P.z = 1.2; put(S.streep, x + Math.cos(a) * 0.6, y + Math.sin(a) * 0.6, col); } };
   const flits1 = (x, y, r, col, life = 0.09) => { rs(); P.s0 = r; P.s1 = r * 0.5; P.life = life; P.add = 1; P.z = 1.3; put(S.gloed, x, y, col); };
-  const coins = (x, y, n, p) => { for (let i = 0; i < n; i++) { rs(); const a = R(0.25, PI - 0.25); P.vx = Math.cos(a) * R(5, 13) * p; P.vy = Math.sin(a) * R(12, 21) * p; P.g = 34; P.drag = 1.1; P.life = R(0.6, 1.0); P.s0 = R(0.5, 0.62); P.s1 = 0.46; P.rot = R(-0.6, 0.6); P.rv = R(-5, 5); P.z = R(0.4, 1.8); put(S.biljet, x, y, 0x3fbf62); } };      // geld = wapperende biljetten
+  let rang = 0; const GOUD = [0, 0, 0, 0.25, 0.45, 0.65];
+  const coins = (x, y, n, p) => { n = Math.round(n * (1 + 0.16 * rang)); for (let i = 0; i < n; i++) { rs(); const a = R(0.25, PI - 0.25); P.vx = Math.cos(a) * R(5, 13) * p; P.vy = Math.sin(a) * R(12, 21) * p; P.g = 34; P.drag = 1.1; P.life = R(0.6, 1.0); P.s0 = R(0.36, 0.46); P.s1 = 0.33; P.rot = R(-0.6, 0.6); P.rv = R(-5, 5); P.z = R(0.4, 1.8); put(rnd() < GOUD[rang] ? S.goud : S.biljet, x, y, 0x3fbf62); } };      // geld = wapperende biljetten
   const ring = (x, y, r, life, col, add = 1, z = 0.8) => { rs(); P.s0 = r * 0.2; P.s1 = r; P.life = life; P.add = add; P.z = z; put(S.ring, x, y, col); };
   const kleur = (c, d) => (typeof c === 'string' ? BLUB_COLORS[c] ?? d : c ?? d);
   // drukte-rem: volgen er veel effecten vlak op elkaar, dan krijgt elk er minder deeltjes
@@ -226,6 +228,7 @@ void main(){ float x = 0.92 - q.x, y = q.y; float a = 0.0; for (int i = 0; i < 3
   let flits = 0, vaart = 0, vaN = 0, acc = 0; const tr = { snelheid: false, duik: false, glinster: false, rook: false }, CNA = Object.keys(B);
   const self = {
     root, setStyle, names: CNA, shadow: true,
+    set geld(n) { rang = n; },
     burst(name, x, y, o) { const f = B[name]; if (!f) { console.warn('fx.burst: onbekend', name); return; } o = o || D; kalm = 1 / (1 + druk * 0.35); druk += name === 'spetter' || name === 'munten' ? 1 : 0.5; DZ = o.diep || 0; f(x, y, o, o.power || 1); DZ = 0; },
     trail(name, on = true) { if (rib[name]) rib[name].on = !!on; else if (name in tr) tr[name] = !!on; }, clearTrails() { for (const k in rib) rib[k].on = false; for (const k in tr) tr[k] = false; },
     screen(name, on = true) { ensure(); if (name === 'flits') { flits = 1; if (el.flits) el.flits.classList.add('aan'); if (el.flits) el.flits.style.background = { goud: 'rgba(255,224,120,.85)', rood: 'rgba(255,90,70,.7)' }[on] || 'rgba(255,255,255,.85)'; return; } if (name === 'vaart') { vaart = on === true ? 1 : on ? clamp(+on, 0, 1) : 0; return; } const e = el[name]; if (!e) return; const v = on === true ? 1 : on ? clamp(+on, 0, 1) : 0; if (scr[name] === v) return; scr[name] = v; e.style.opacity = v; e.classList.toggle('aan', v > 0); },

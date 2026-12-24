@@ -70,9 +70,10 @@ export function price(id, level) { const u = U[id]; return !u || level >= u.max 
 export const HELPER_MAX = 4;
 export const HELPERS = [
   { id: 'boembes',   naam: 'Bomber',      kort: 'Land on him: BOOM, way up!',         start: 1, thuis: 0, prijzen: [0, 2500, 30000, 330000] },
+  { id: 'bolkikker', naam: 'Bloated Frog', kort: 'Where you hit him is where you go!', start: 1, thuis: 0, prijzen: [0, 3000, 35000, 360000] },
   { id: 'gulle',     naam: 'Golden Shroom', kort: 'Stuffed with cash.',                      start: 1, thuis: 0, prijzen: [0, 2000, 25000, 300000] },
   // thuis = in dat gebied komt hij het vaakst langs. op = zo ver moet je ooit gekomen zijn; na = na die zwam in de winkel (gratis = dan krijg je hem cadeau)
-  { id: 'raketslak', naam: 'Rocket Snail',   kort: 'Wound up tight? Tap to launch!',       start: 0, thuis: 0, op: 0,    prijzen: [1250, 9000, 100000, 900000] },
+  { id: 'raketslak', naam: 'Rocket Snail',   kort: 'Load him up, tap to fire, hold on!',       start: 0, thuis: 0, op: 0,    prijzen: [1250, 9000, 100000, 900000] },
   { id: 'geldkar',   naam: 'Cash Cart',     kort: 'Tap: the cart jumps. Fill it with cash!', start: 0, thuis: 0, op: 600,  prijzen: [2500, 14000, 150000, 1350000] },
   { id: 'kanonkrab', naam: 'Cannon Crab',   kort: 'Tap: you fly where the barrel points.',  start: 0, thuis: 0, op: 1400,  prijzen: [4000, 18000, 200000, 1800000] },
   { id: 'bij',       naam: 'Rodeo Bee',   kort: 'Tap fast, or she throws you off!', start: 0, thuis: 1, na: 1, gratis: true, prijzen: [12000, 30000, 350000, 3000000] },
