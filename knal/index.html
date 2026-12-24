@@ -20,7 +20,7 @@
     l.classList.add('fout'); document.getElementById('laadtekst').textContent = t || 'Oops, something went wrong while loading.';
     document.getElementById('laadknop').hidden = false;
   };
-  addEventListener('error', function (e) { if (e.message) knalFout('Oops, something went wrong while loading.'); });
+  addEventListener('error', function (e) { if (e.message) knalFout(/WebGL/i.test(e.message) ? 'This browser cannot show 3D. Try Chrome on your phone.' : 'Oops, something went wrong while loading.'); });
   addEventListener('unhandledrejection', function () { knalFout('Oops, something went wrong while loading.'); });
 })();
 </script>
@@ -35,7 +35,24 @@
   <button id="laadknop" type="button" hidden onclick="location.reload()">Try again</button>
 </div>
 <div id="draai"><div class="telefoon"></div><h2>Turn your phone</h2><p>Snuf likes to fly in landscape.</p></div>
-<script type="module" src="js/main.js" onerror="knalFout('Part of the game wouldn't load. Are you online?')"></script>
+<script type="module" src="js/main.js" onerror="knalFout('Part of the game did not load. Are you online?')"></script>
+<script>
+(function () {      // alleen in de installeerbare app: versienummer, installeerknop en bijwerken zodra je terugkomt
+  var V = 31, vraag = null, app = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true, inApk = /appassets\.androidplatform\.net$/.test(location.hostname), t0 = Date.now();
+  var s = document.createElement('style'); s.textContent = '#appv{position:fixed;left:calc(8px + env(safe-area-inset-left));bottom:calc(5px + env(safe-area-inset-bottom));z-index:60;font:700 11px/1 system-ui,sans-serif;color:#fff;opacity:.6;pointer-events:none}#appk{position:fixed;left:64%;top:calc(58px + env(safe-area-inset-top));transform:translateX(-50%);z-index:60;border:3px solid #1d1240;border-radius:14px;background:#ffd84a;color:#1d1240;font:800 15px/1 system-ui,sans-serif;padding:11px 18px;box-shadow:0 4px 0 #1d1240}#appv[hidden],#appk[hidden]{display:none}'; document.head.appendChild(s);
+  var v = document.createElement('div'); v.id = 'appv'; v.textContent = 'v' + V; v.hidden = true; document.body.appendChild(v);
+  var k = document.createElement('button'); k.id = 'appk'; k.type = 'button'; k.textContent = 'Install app'; k.hidden = true; document.body.appendChild(k);
+  addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); vraag = e; });
+  addEventListener('appinstalled', function () { app = true; });
+  k.onclick = function () { if (!vraag) { location.href = 'installeer.html'; return; } var q = vraag; vraag = null; q.prompt(); };
+  function open(n) { var e = document.getElementById('s-' + n); return !!e && e.classList.contains('aan'); }
+  setInterval(function () { var t = open('titel'); v.hidden = !t; k.hidden = !(t && !app && !inApk && (vraag || Date.now() - t0 > 5000)); }, 400);
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden || inApk) return;
+    fetch('bestanden.txt', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (x) { if (parseInt(x, 10) > V && (open('titel') || open('winkel') || open('uitslag') || open('start'))) location.reload(); }).catch(function () {});
+  });
+})();
+</script>
 <script>if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(g=>g.update()).catch(()=>{}));</script>
 </body>
 </html>
