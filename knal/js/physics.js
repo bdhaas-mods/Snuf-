@@ -15,6 +15,7 @@ const SLINGER = 1.8, ZWAAI = 1.18, DRAAD = 8.4, KORT = 1.5, HAP_T = 0.75, LOOP =
 const KAR_V = 21, KAR_V2 = 17, KAR_G = 56, KAR_DT = 0.095, KAR_BILJET = 2.0;      // Geldkar: afzet, tweede sprong, zwaartekracht, tijd tussen twee biljetten en wat er een extra waard is
 const G_UP = 58, G_DOWN = 62, V_TERM = -62, DASH_V = 78, HOLD = 0.11;     // zwaar en direct; nergens zweeftijd
 const GELDRIJ = [1, 2, 2, 3, 3];      // verderop hangt het geld in meer rijen boven elkaar (samen evenveel waard)
+const BANG = 7;      // onder deze vaart (ongeveer 40 km/u) rent iedereen weg
 const SPAWN_AHEAD = 66, DESPAWN = 14;
 const RIT_V = 38;      // hoogste vaart in de kar en onder de grond: je moet het geld kunnen zien aankomen
 const BEK = 0.7, PLAFOND = 18.5, BAL_MAX = 60, BAL_G = 34, VLEES_G = 5.5, VLEES_REM = 2.6, KRUIP = 5, KLEM = 13, KETS = 0.5, PLAK_T = 0.75;      // hap-afstand voor Snuf (m); hoogste punt waar je binnenkomt; de bal: hoogste vaart, zwaartekracht in lege ruimte en in vlees, hoe stroperig vlees is, kruipvaart en hoelang hij die volhoudt, terugkaats op de bodem
@@ -143,7 +144,7 @@ export function createSim(cfg) {
       // ieder rent voor zich, met een eigen tempo; af en toe eentje met een helm
       if (x > 900 && r < (0.012 + Math.min(z, 3) * 0.012) * REGEL.helm) { add('blub', 'helm', x, 0, BLUBS.helm, BLUBS.helm.run).zn = z; nextBlub += 5 + R() * 2; continue; }
       const e = add('blub', 'gewoon', x, 0, BLUBS.gewoon, BLUBS.gewoon.run * (0.7 + R() * 0.7)); e.zn = z; e.wie = trek(wieZak, 5); e.h = LANG[e.wie]; if (st.goudKans && R2() < st.goudKans) { e.kind = 'gulle'; e.wie = undefined; e.h = BLUBS.gulle.h; e.hw = BLUBS.gulle.hw; } e.mee = 0.66 + R() * 0.54;
-      nextBlub += (1.45 + R() * 1.65) * (1 + Math.min(0.35, x / 60000)) / REGEL.volk;
+      nextBlub += (1.85 + R() * 2.10) * (1 + Math.min(0.35, x / 60000)) / REGEL.volk;
     }
     while (nextAir < lim) {       // ook boven de grond altijd iets te raken
       if (!nearGate(nextAir)) { const d = BLUBS.vlieger, y = 4.2 + R() * 11, m = R() < 0.4 ? 2 : 1; for (let i = 0; i < m; i++) add('blub', 'vlieger', nextAir + i * 2.6, y + i * 0.9, d, d.run).zn = trek(vlZak, 4); }
@@ -186,7 +187,7 @@ export function createSim(cfg) {
   const tough = () => (kaal ? 0.85 : 1) + s.x * TOUGH_X + Math.max(0, res.tijd - 25) * TOUGH_T;
   function kill(e, how, cm) {
     e.alive = false; res.blubs++; if (how !== 'muur') { s.combo++; if (s.combo > res.combo) res.combo = s.combo; }
-    const c = e.kind === 'gulle' ? munt(gulleCoins(Math.max(1, hl.gulle | 0))) : coins(BLUBS[e.kind].coins * (cm || 1));
+    const c = e.kind === 'gulle' ? munt(gulleCoins(Math.max(1, hl.gulle | 0))) : coins(BLUBS[e.kind].coins * 1.5 * (cm || 1));
     if (e.kind === 'gulle') { res.hulpjes++; res.hulp.gulle = (res.hulp.gulle | 0) + 1; miss = 0; lastHelpT = s.t; }
     ev('plet', { id: e.id, kind: e.kind, zn: e.zn, wie: e.wie, x: e.x, y: e.y + e.h * 0.5, how, coins: c, combo: s.combo });
   }
@@ -690,12 +691,14 @@ export function createSim(cfg) {
     let w = 0; const v = s.gate >= 0 && s.inHuid && s.vx <= 0 ? 15 : Math.max(0, s.vx), glad = Math.min(1, dt * 5);
     if (!idle && s.mode !== 'einde' && s.mode !== 'boor') { const w = wacht(); if (nextBlub < w) nextBlub += MEE * v * dt * XK; if (nextAir < w) nextAir += MEE_LUCHT * v * dt * XK; for (let i = 0; i < 5; i++) if (nextSky[i] < w) nextSky[i] += 0.35 * v * dt * XK; }
     const grens = wacht();
+    // val je bijna stil, dan krijgt iedereen op straat het door: ze zetten het op een sprinten en rennen door, ook als jij al ligt
+    s.bang = !idle && s.t > 1.5 && (s.mode === 'einde' && !s.inHuid || (s.mode === 'vlieg' && s.turboT <= 0 && s.vx < (s.bang ? BANG + 3 : BANG)));
     for (let i = 0; i < ents.length; i++) {
       const e = ents[i];
       if (e.alive) {
         if (e.x < s.x - DESPAWN) { if (e.type === 'hulp') { miss++; ev('weg', { id: e.id, etype: 'hulp' }); } else ev('weg', { id: e.id, etype: e.type }); e.alive = false; }
         else if (e.type !== 'ster' && !idle) {       // voor het schot staan ze uitdagend klaar
-          if ((e.type === 'blub' && !e.eigen) || (e.type === 'wolk' && !e.eigen)) { const m = e.type === 'wolk' ? 0.35 : e.fly ? MEE_LUCHT : MEE, want = e.x > grens ? 0 : clamp(v * m * e.mee * (e.wie !== undefined ? 1 + 0.10 * Math.sin(s.t * 1.3 + e.ph) : 1), Math.min(e.run, v * 0.8 + 1), 80); if (e.vx > -1) e.vx += (want - e.vx) * glad; }
+          if ((e.type === 'blub' && !e.eigen) || (e.type === 'wolk' && !e.eigen)) { const m = e.type === 'wolk' ? 0.35 : e.fly ? MEE_LUCHT : MEE, want = e.x > grens ? 0 : clamp(v * m * e.mee * (e.wie !== undefined ? 1 + 0.10 * Math.sin(s.t * 1.3 + e.ph) : 1), Math.min(e.run, v * 0.8 + 1), 80), ren = s.bang && e.type === 'blub' && !e.fly; if (e.vx > -1) e.vx += ((ren ? 15 + 5 * e.mee : want) - e.vx) * glad; }
           const rust = e.eigen && e.x > grens;
           // buiten beeld kiest hij een tempo dat bij jouw vaart past (zo zie je hem lang genoeg); eenmaal in beeld ligt dat vast
           if (e.eigen && !e.vast) { if (e.x < s.x + BEELD) e.vast = true; else if (!rust) e.vx += (tempo(v) - e.vx) * glad; } else if (e.eigen && !rust && e.vx > 4) e.vx -= (e.vx - 4) * MOE * dt;

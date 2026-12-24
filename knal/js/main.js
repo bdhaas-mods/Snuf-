@@ -8,13 +8,14 @@ import { meta } from './meta.js';
 import { sfx } from './sfx.js';
 import { createGame } from './game.js';
 import { GATES } from './balance.js';
+import { tekenPas } from './stijl.js';
 import { createAdmin } from './admin.js';
 
 const Q = new URLSearchParams(location.search), TEST = Q.has('test');
 const canvas = document.getElementById('c') || document.body.insertBefore(document.createElement('canvas'), document.body.firstChild);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !TEST, powerPreference: 'high-performance', stencil: false });
 renderer.info.autoReset = true;
-const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(36, 2, 1, 400);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(36, 2, 1, 400); tekenPas(renderer, scene);
 
 // ---------- kwaliteit ----------
 // pixelratio-plafond en een trap naar beneden; de laatst gebruikte trede wordt onthouden

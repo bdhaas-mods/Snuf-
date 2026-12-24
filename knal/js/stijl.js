@@ -4,9 +4,9 @@
 // gekozen inktkaart (licht / schaduw / lijn); (3) een omgekeerde schil tekent de inktlijn; (4) uitgerekte 'smear'-vormen voor snelheid.
 import { keuze } from './keuze.js';
 import * as THREE from 'three';
-export const STIJLEN = ['Standaard', 'Inktstrip', 'Zeefdruk', 'Tekenfilm'];
+export const STIJLEN = ['Standaard', 'Inktstrip', 'Zeefdruk', 'Tekenfilm', 'Potlood'];
 const q0 = typeof location !== 'undefined' ? +(new URLSearchParams(location.search).get('stijl') ?? keuze.stijl) : 0;
-export const ST = { n: q0 >= 1 && q0 <= 3 ? q0 | 0 : 0 };
+export const ST = { n: q0 >= 1 && q0 <= 4 ? q0 | 0 : 0 };
 const mats = new Set(), hulls = new Set(), subs = new Set();
 export const D0 = 17.8, SCH = 0.24;   // vaste tekenafstand (lagen-parallax) en schuinte van het grondvlak
 
@@ -18,14 +18,16 @@ c89060 d4965a 8a4a52 d8a878 a87260 5a3234|8a4a28 94502c 522440 9a6446 6c3e40 3a1
 // Zeefdruk: per zone een handvol inkten; de schaduw is een tweede drukgang (paars eroverheen)
 const DRUK = [['1b0f3b', '8a4ad0', 'ff5a3c', 'ffb627', '1fa598', 'fbe9cf', 'ff8fa8', 'b8323f'], ['0b1538', '3f80e0', '35c9c3', 'eef3dc', 'ff6a4d', 'f7c33c', '137a80', 'a83a5c'], ['1d0a2e', '8c40bc', 'c3e42a', '3f8a34', 'ff5fa0', 'f6f0cf', 'ff8a2a', 'a82e4c']];
 const OVER = [[0.55, 0.36, 0.66], [0.42, 0.44, 0.78], [0.56, 0.36, 0.66]];
-export const INK = { 1: ['160826', '08102c', '160724'], 2: ['1b0f3b', '0b1538', '1d0a2e'], 3: ['2a1650', '14225a', '2c1450'] };
+export const INK = { 1: ['160826', '08102c', '160724'], 2: ['1b0f3b', '0b1538', '1d0a2e'], 3: ['2a1650', '14225a', '2c1450'], 4: ['2b2430', '2b2430', '2b2430', '2b2430', '2b2430'] };
 // Lucht- en landkleuren per stijl en zone: top, midden, horizon, heuvels, weide, voorgrond, pad, pad-donker, gloed
 export const LAND = {
   1: [['170a42', '4a1c9c', 'ff5c38', '2c1670', '125c60', '0c3c48', '9274ea', '4e34a4', 'ffc23a'], ['050e38', '1048ac', '2ee4da', '103884', '0c6468', '08404e', '7098ea', '3450a8', '6af4ff'], ['160432', '4a167c', 'b8f02c', '36145e', '3c701c', '244a18', '9c76c8', '5a3a8c', 'd0ff3a']],
   2: [['1b0f3b', '472080', 'ff5a3c', '341a62', '1fa598', '1b0f3b', 'fbe9cf', 'ff8fa8', 'ffb627'], ['0b1538', '1c4690', '35c9c3', '122e66', '137a80', '0b1538', 'eef3dc', '35c9c3', 'f7c33c'], ['1d0a2e', '4c1c6c', 'c3e42a', '34104e', '3f8a34', '1d0a2e', 'f6f0cf', 'ff5fa0', 'ff8a2a']],
   3: [['1a1250', '4630a4', 'ff8a68', '35248a', '20706c', '164a54', 'a892e2', '7660bc', 'ffd27a'], ['0c1a50', '1f56b0', '62e4da', '1b4594', '186e78', '10485c', '92aee6', '6480c4', 'a4f6f4'], ['1e0c48', '54288e', 'cdf060', '401f74', '4a7e34', '2a5428', 'b698d4', '8464ae', 'e2f884']],
+  // potlood: overdag op wit papier
+  4: [['7fbdf0', 'b9dff7', 'fff0c8', '9cc8a0', '8fd268', '6fb84e', 'f2d9a2', 'cfa268', 'ffe27a'], ['6aa6ea', 'a6d4f8', 'e4f8f2', '8dbbd6', '6ecab2', '4ca896', 'dbe6f4', '9db4d8', 'c9f6ff'], ['b496e0', 'd6c0f0', 'f0f8c0', 'a8bc88', '9ed258', '78b040', 'e4d0f0', 'b294ce', 'e6ff8a'], ['94bcf0', 'c8def9', 'ffe4ee', 'b2c8e8', 'd8e6f8', 'b2cbea', 'e2e8f8', 'a6b4da', 'ffffff'], ['f29c86', 'fac49c', 'ffedbc', 'c88f88', 'd6a274', 'b47a54', 'eed0b4', 'c69a80', 'ffd27a']],
 };
-export const LIJN = { 1: 0.086, 2: 0.070, 3: 0.056 };
+export const LIJN = { 1: 0.086, 2: 0.070, 3: 0.056, 4: 0.078 };
 const col = (h) => [parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255];
 const lab = ([r, g, b]) => { const f = (v) => Math.pow(v, 2.2); r = f(r); g = f(g); b = f(b); const l = Math.cbrt(0.4122 * r + 0.5363 * g + 0.0515 * b), m = Math.cbrt(0.2119 * r + 0.6807 * g + 0.1074 * b), s = Math.cbrt(0.0883 * r + 0.2817 * g + 0.6300 * b); return [0.2105 * l + 0.7936 * m - 0.0041 * s, 1.978 * l - 2.4286 * m + 0.4506 * s, 0.0259 * l + 0.7828 * m - 0.8087 * s]; };
 const nearest = (L, A) => { let b = 0, d = 9; for (let i = 0; i < A.length; i++) { const a = A[i], x = (L[0] - a[0]) * 0.55, y = L[1] - a[1], z = L[2] - a[2], q = x * x + (y * y + z * z) * 1.5; if (q < d) { d = q; b = i; } } return b; };
@@ -37,7 +39,7 @@ function buildLut(n) {   // 16×16×16 basiskleuren → licht / schaduw / lijn, 
     const P = n === 2 ? DRUK[z].map(col) : null, B = P && P.map(lab), ink = col(INK[n][z]);
     for (let r = 0; r < 16; r++) for (let g = 0; g < 16; g++) for (let b = 0; b < 16; b++) {
       const L = lab([r / 15, g / 15, b / 15]); let c;
-      if (n === 2) { const k = P[nearest(L, B)]; c = [k, k.map((v, i) => v * OVER[z][i]), ink]; } else { const k = RAMP[nearest(L, A)], o = n === 1 ? 1 : 3; c = [col(k[o]), col(k[o + 1]), n === 1 ? ink : col(k[5])]; }
+      if (n === 2) { const k = P[nearest(L, B)]; c = [k, k.map((v, i) => v * OVER[z][i]), ink]; } else { const k = RAMP[nearest(L, A)], o = n === 1 ? 1 : 3; c = [col(k[o]), col(k[n === 4 ? 5 : o + 1]), n !== 3 ? ink : col(k[5])]; if (n === 4) c[1] = c[1].map((v, i) => v * 0.55 + c[0][i] * 0.45); }
       for (let w = 0; w < 3; w++) { const i = ((z * 48 + w * 16 + b) * LW + r * 16 + g) * 4; for (let q = 0; q < 3; q++) lutD[i + q] = Math.round(c[w][q] * 255); }
     }
   }
@@ -104,6 +106,10 @@ vec3 toon(vec3 b, vec3 n, vec3 m) {   // b = sRGB-basiskleur, m = (glans, gloed,
 #endif
 #elif STIJL == 2
   sh = step(w, 0.16);
+#elif STIJL == 4
+  // arceren: potloodstreepjes in de schaduw, en waar het echt donker is kruislings eroverheen
+  { float wo = 0.10 * sin(vO.y * 5.3 + vO.x * 1.7), h1 = abs(fract((vO.x * 0.80 + vO.y * 0.62 + wo) * 4.6) - 0.5) * 2.0, h2 = abs(fract((vO.x * 0.72 - vO.y * 0.70 - wo) * 4.6) - 0.5) * 2.0, a1 = fwidth(vO.x) * 5.0 + 0.06;
+    sh = max(smoothstep(0.52 - a1, 0.52 + a1, h1) * smoothstep(0.30, 0.20, w), smoothstep(0.58 - a1, 0.58 + a1, h2) * smoothstep(-0.06, -0.16, w)) * 0.85; }
 #else
   float t = texture2D(uTx, vO * 0.21).r; w += (t - 0.5) * 0.30; sh = 1.0 - smoothstep(0.13, 0.155, w);
 #endif
@@ -117,7 +123,13 @@ vec3 toon(vec3 b, vec3 n, vec3 m) {   // b = sRGB-basiskleur, m = (glans, gloed,
 #elif STIJL == 2
   c = mix(c, ramp(vec3(1.0, 0.95, 0.84), 0.0), step(0.90, dot(n.xy, vec2(-0.72, 0.69))) * step(0.5, m.x));
 #else
-  c *= 1.0 + (t - 0.5) * 0.20; if (m.x > 0.6) c = mix(c, vec3(1.0), 0.62 * step(0.964, dot(n, vec3(-0.45, 0.62, 0.643)) + (t - 0.5) * 0.02));
+  
+#if STIJL == 3
+  c *= 1.0 + (t - 0.5) * 0.20;
+#else
+  float t = 0.5;
+#endif
+  if (m.x > 0.6) c = mix(c, vec3(1.0), 0.62 * step(0.964, dot(n, vec3(-0.45, 0.62, 0.643)) + (t - 0.5) * 0.02));
 #endif
   return papier(c);
 }
@@ -140,11 +152,11 @@ export function regHull(o) { o.visible = ST.n > 0; o.frustumCulled = false; o.us
 export function dropHull(o) { hulls.delete(o); o.parent?.remove(o); }
 export function onStyle(f) { subs.add(f); f(ST.n); return () => subs.delete(f); }
 function apply() {
-  const n = ST.n; if (n) { buildLut(n); SU.uTx.value = drawTx(n === 3 ? 3 : 2); SU.uLn.value.set(LIJN[n], n === 2 ? 0.034 : 0, n === 2 ? -0.032 : 0, 0); setZone(SU.uZn.value); }
+  const n = ST.n; if (n) { buildLut(n); SU.uTx.value = drawTx(n >= 3 ? 3 : 2); SU.uLn.value.set(LIJN[n], n === 2 ? 0.034 : 0, n === 2 ? -0.032 : 0, 0); setZone(SU.uZn.value); }
   for (const m of mats) if (m.defines.STIJL !== n) { m.defines.STIJL = n; m.needsUpdate = true; } for (const h of hulls) h.visible = n > 0; for (const f of subs) f(n);
 }
 export function setZone(z) { SU.uZn.value = z; if (ST.n) { const c = col(INK[ST.n][z]); SU.uInk.value.setRGB(c[0], c[1], c[2], THREE.LinearSRGBColorSpace); } }
-export function setStyle(n) { n = Math.max(0, Math.min(3, n | 0)); if (n === ST.n) return; ST.n = n; apply(); }
+export function setStyle(n) { n = Math.max(0, Math.min(4, n | 0)); if (n === ST.n) return; ST.n = n; apply(); }
 export const rawCol = (h, out = new THREE.Color()) => { const c = col(h); return out.setRGB(c[0], c[1], c[2], THREE.LinearSRGBColorSpace); };   // sRGB-getallen zonder omrekening
 // inktlijn een beetje laten leven (8 tekeningen per seconde), alleen de lijn, nooit de beweging
 export function tikStijl(t) { if (ST.n) SU.uLn.value.w = ST.n === 2 ? 0 : Math.floor(t * 8) % 4 * 1.7; }
@@ -177,6 +189,36 @@ export function platteCamera(scene) {
   let old = null; const b0 = scene.onBeforeRender, a0 = scene.onAfterRender;
   scene.onBeforeRender = (r, s, cam, rt) => { b0.call(scene, r, s, cam, rt); if (!ST.n || !cam.isPerspectiveCamera || old) return; old = cam; _P.copy(cam.projectionMatrix); const d = cam.position.z, sy = _P.elements[5] / d, sx = _P.elements[0] / d, n = d - 40, f = d + 420, e = cam.projectionMatrix.elements; e.fill(0); e[0] = sx; e[5] = sy; e[9] = -sy * SCH; e[13] = -sy * SCH * d; e[10] = -2 / (f - n); e[14] = -(f + n) / (f - n); e[15] = 1; };
   scene.onAfterRender = (r, s, cam) => { if (old) { old.projectionMatrix.copy(_P); old = null; } a0.call(scene, r, s, cam); };
+}
+// ---- potloodstijl: over het hele beeld nog een keer tekenen ----
+// Het gewone beeld wordt overgenomen en op papier gezet: lijnen beven een beetje en staan er half dubbel, het inkleuren laat streepjes papier open.
+function potloodTx() {      // rood = krijtstrepen, groen = zachte ruis (beven), blauw = papierkorrel
+  const N = 512, mk = () => { const c = document.createElement('canvas'); c.width = c.height = N; return c.getContext('2d'); }; let s = 17; const R = () => (s = (s * 16807) % 2147483647) / 2147483647, W = (f) => { for (const a of [-N, 0, N]) for (const b of [-N, 0, N]) f(a, b); };
+  const k = mk(); k.fillStyle = '#7f7f7f'; k.fillRect(0, 0, N, N); k.lineCap = 'round'; for (let i = 0; i < 2100; i++) { const x = R() * N, y = R() * N, l = 22 + R() * 48, v = R() < 0.55 ? 255 : 0, d = 0.55 + R() * 0.22; k.strokeStyle = `rgba(${v},${v},${v},${0.14 + R() * 0.30})`; k.lineWidth = 1.5 + R() * 4.5; W((a, b) => { k.beginPath(); k.moveTo(x + a, y + b); k.quadraticCurveTo(x + a + l * 0.5, y + b - l * d * 0.5 - 4, x + a + l, y + b - l * d); k.stroke(); }); }
+  const z = mk(); z.fillStyle = '#7f7f7f'; z.fillRect(0, 0, N, N); for (let i = 0; i < 420; i++) { const x = R() * N, y = R() * N, r = 16 + R() * 44, v = R() < 0.5 ? 255 : 0; W((a, b) => { const g = z.createRadialGradient(x + a, y + b, 0, x + a, y + b, r); g.addColorStop(0, `rgba(${v},${v},${v},.55)`); g.addColorStop(1, `rgba(${v},${v},${v},0)`); z.fillStyle = g; z.fillRect(x + a - r, y + b - r, r * 2, r * 2); }); }
+  const A = k.getImageData(0, 0, N, N), B = z.getImageData(0, 0, N, N).data; for (let i = 0; i < A.data.length; i += 4) { A.data[i + 1] = B[i]; A.data[i + 2] = 70 + R() * 185; A.data[i + 3] = 255; } k.putImageData(A, 0, 0);
+  const t = new THREE.CanvasTexture(k.canvas); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace; return t;
+}
+export function tekenPas(renderer, scene) {
+  let q = null, beeld = null; const r0 = renderer.render.bind(renderer), V = new THREE.Vector2(), NUL = new THREE.Vector2(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const maak = () => { const u = { b: { value: null }, tx: { value: potloodTx() }, mt: { value: new THREE.Vector2() }, cm: { value: new THREE.Vector2() }, sd: { value: 0 } }; const s = new THREE.Scene(), m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: u, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: `varying vec2 v; uniform sampler2D b, tx; uniform vec2 mt, cm; uniform float sd;
+void main(){
+  vec2 p = v * vec2(390.0 * mt.x / mt.y, 390.0), e = vec2(mt.y / mt.x, 1.0) / 390.0;
+  vec2 w1 = vec2(texture2D(tx, p / 210.0 + sd).g, texture2D(tx, p / 210.0 + sd + 0.37).g) - 0.5, w2 = vec2(texture2D(tx, p / 260.0 - sd + 0.21).g, texture2D(tx, p / 260.0 - sd + 0.71).g) - 0.5;
+  vec3 c = texture2D(b, clamp(v + w1 * 3.4 * e, 0.001, 0.999)).rgb, c2 = texture2D(b, clamp(v + (w2 * 6.0 + vec2(0.8, -0.6)) * e, 0.001, 0.999)).rgb, papier = vec3(0.995, 0.975, 0.925);
+  float l = dot(c, vec3(0.3, 0.55, 0.15)), l2 = dot(c2, vec3(0.3, 0.55, 0.15)), d = 1.0 - smoothstep(0.20, 0.34, l), d2 = 1.0 - smoothstep(0.17, 0.27, l2);
+  vec3 k = texture2D(tx, (p + cm) / 300.0).rgb; float s = k.r, kor = texture2D(tx, p / 256.0).b;
+  float open = smoothstep(0.54, 0.80, s) * (0.55 + 0.45 * kor);
+  c = mix(c, papier, (1.0 - d) * open * 0.34); c *= 1.0 - (1.0 - d) * smoothstep(0.46, 0.20, s) * 0.13;
+  c = mix(c, vec3(0.20, 0.17, 0.22), d2 * (1.0 - d) * 0.42);                     // tweede, losse potloodlijn
+  c = mix(c, papier * 0.72, d * smoothstep(0.66, 0.98, kor) * 0.42);              // potlood pakt niet overal op de korrel
+  c *= papier * (0.965 + 0.055 * kor); gl_FragColor = vec4(c, 1.0);
+}` })); m.frustumCulled = false; s.add(m); return { s, u }; };
+  renderer.render = (s, c) => {
+    r0(s, c); if (ST.n !== 4 || s !== scene || renderer.getRenderTarget()) return; q = q || maak(); renderer.getDrawingBufferSize(V);
+    if (!beeld || beeld.image.width !== V.x || beeld.image.height !== V.y) { beeld?.dispose(); beeld = new THREE.FramebufferTexture(V.x, V.y); beeld.minFilter = beeld.magFilter = THREE.LinearFilter; beeld.generateMipmaps = false; }
+    renderer.copyFramebufferToTexture(NUL, beeld); q.u.b.value = beeld; q.u.mt.value.copy(V); const H = 2 * Math.tan((c.fov || 30) * Math.PI / 360) * c.position.z || 14; q.u.cm.value.set(c.position.x * 390 / H % 300, c.position.y * 390 / H % 300); q.u.sd.value = Math.floor(performance.now() / 190) % 5 * 0.173; r0(q.s, cam);
+  };
 }
 if (ST.n) apply(); else setZone(0);
 if (typeof window !== 'undefined') window.__stijl = setStyle;

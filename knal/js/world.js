@@ -66,7 +66,7 @@ varying vec3 vC, vN, vV, vM; varying float vD; ${LICHT} ${F2D}
 void main() {
 #if STIJL > 0
   // decor stil, speellaag fel: minder verzadigd en een tikje naar de avondlucht toe
-  vec3 kk = toon(vC, normalize(vN), vec3(vM.x * 0.55, vM.yz)); kk = mix(vec3(dot(kk, vec3(0.3, 0.59, 0.11))), kk, 0.66); kk = mix(kk, vec3(0.42, 0.34, 0.66), 0.26);
+  vec3 kk = toon(vC, normalize(vN), vec3(vM.x * 0.55, vM.yz)); kk = mix(vec3(dot(kk, vec3(0.3, 0.59, 0.11))), kk, STIJL == 4 ? 0.80 : 0.66); kk = mix(kk, STIJL == 4 ? vec3(1.0, 0.97, 0.90) : vec3(0.42, 0.34, 0.66), 0.26);
   gl_FragColor = vec4(mix(kk, uHz, vD * (STIJL == 2 ? 0.55 : 0.62)), 1.0);
 #else
   gl_FragColor = vec4(licht(vC, normalize(vN), normalize(vV), vM, vD), 1.0);
@@ -349,6 +349,10 @@ function maan2D(n) {
   const N = 384, [c, x] = canvas(N, N), m = N / 2, R = 104, O = (a, b, r, col) => { x.fillStyle = col; x.beginPath(); x.arc(m + a, m + b, r, 0, 7); x.fill(); }, K = [[30, -30, 20], [-38, -12, 15], [8, 40, 27], [-14, -64, 11], [-50, 40, 12], [66, 16, 9], [52, 56, 12]];
   if (n === 1) { x.strokeStyle = 'rgba(255,226,170,.55)'; x.lineCap = 'round'; for (const [r, k] of [[128, 30], [150, 36], [172, 42]]) for (let i = 0; i < k; i++) { const a = i / k * TAU; x.lineWidth = 9 - (r - 128) * 0.13; x.beginPath(); x.moveTo(m + Math.cos(a) * r, m + Math.sin(a) * r); x.lineTo(m + Math.cos(a) * r + 0.1, m + Math.sin(a) * r); x.stroke(); } O(0, 0, R + 7, '#160826'); O(0, 0, R, '#c49be6'); x.save(); x.beginPath(); x.arc(m, m, R, 0, 7); x.clip(); O(-20, -18, R, '#fff0c4'); for (const [a, b, r] of K) { O(a, b, r, '#e2b8c8'); x.strokeStyle = '#160826'; x.lineWidth = 4; x.beginPath(); x.arc(m + a, m + b, r, 2.6, 5.6); x.stroke(); } x.restore(); }
   else if (n === 2) { O(13, 11, R, '#ff5a3c'); O(0, 0, R, '#fbe9cf'); x.save(); x.beginPath(); x.arc(m, m, R, 0, 7); x.clip(); for (const [a, b, r] of K) O(a, b, r, '#ff8fa8'); x.globalAlpha = 1; for (let i = 0; i < 260; i++) { x.fillStyle = '#6a34a0'; x.fillRect(m + 20 + rr(100), m - 40 + rr(150), 2, 2); } x.restore(); }
+  else if (n === 4) {      // potloodzon met losse stralen
+    x.lineCap = 'round'; for (let i = 0; i < 16; i++) { const a = i / 16 * TAU + rr(-0.06, 0.06), r1 = 122, r2 = i % 2 ? 150 : 176; for (const o of [0, 0.03]) { x.strokeStyle = o ? '#ffcf3a' : '#e8982a'; x.lineWidth = o ? 7 : 9; x.beginPath(); x.moveTo(m + Math.cos(a + o) * r1, m + Math.sin(a + o) * r1); x.lineTo(m + Math.cos(a - o) * r2, m + Math.sin(a - o) * r2); x.stroke(); } }
+    O(0, 0, R, '#ffd84a'); x.save(); x.beginPath(); x.arc(m, m, R, 0, 7); x.clip(); x.globalAlpha = 0.5; for (let i = 0; i < 46; i++) { x.strokeStyle = i % 3 ? '#ffee9a' : '#f7ab2e'; x.lineWidth = rr(4, 9); const a = rr(-110, 60), b = rr(-90, 110); x.beginPath(); x.moveTo(m + a, m + b); x.lineTo(m + a + 60, m + b - 42); x.stroke(); } x.restore(); x.strokeStyle = '#2b2430'; x.lineWidth = 6; for (const [o, e] of [[0, 0], [3, 0.4]]) { x.beginPath(); x.ellipse(m + o, m - o * 0.6, R + o * 0.6, R - o, 0, e, e + 6.1); x.stroke(); }
+  }
   else { O(0, 0, 176, 'rgba(255,236,214,.10)'); O(0, 0, 140, 'rgba(255,236,214,.14)'); O(0, 0, R + 5, '#8a62b0'); O(0, 0, R, '#e2c4e2'); x.save(); x.beginPath(); x.arc(m, m, R, 0, 7); x.clip(); O(-16, -14, R, '#fff3dc'); for (const [a, b, r] of K) { O(a, b, r, '#edd0d6'); O(a + 2, b + 3, r * 0.8, '#f6dfdc'); } x.globalAlpha = 0.10; x.strokeStyle = '#a06ab0'; for (let i = 0; i < 40; i++) { x.lineWidth = rr(4, 10); const a = rr(-100, 80), b = rr(-90, 100); x.beginPath(); x.moveTo(m + a, m + b); x.lineTo(m + a + 34, m + b - 14); x.stroke(); } x.restore(); } return tex(c, false);
 }
 function wolk2D(n) {   // rood: 0 = lijn, 128 = schaduw, 255 = licht
@@ -377,7 +381,7 @@ void main(){
 #else
   y += (texture2D(uTx, p * 0.35 + uCam * 0.0004).r - 0.5) * 0.10 + 0.012 * sin(p.x * 3.0); float a = 0.006; c = mix(c, mix(uL[2], uL[1], 0.42), smoothstep(-a, a, y - 0.12)); c = mix(c, mix(uL[2], uL[1], 0.78), smoothstep(-a, a, y - 0.19)); c = mix(c, uL[1], smoothstep(-a, a, y - 0.27)); c = mix(c, mix(uL[1], uL[0], 0.55), smoothstep(-a, a, y - 0.36)); c = mix(c, uL[0], smoothstep(-a, a, y - 0.55));
 #endif
-  c = mix(c, vec3(1.0, 0.95, 0.82), st * 0.9); float dal = vB - vY.y;   // onder de verste heuvelrij: dal in nevel, geen kale lucht
+  c = mix(c, vec3(1.0, 0.95, 0.82), st * (STIJL == 4 ? 0.0 : 0.9)); float dal = vB - vY.y;   // onder de verste heuvelrij: dal in nevel, geen kale lucht
   if (dal > 0.0) c = mix(uL[3], uL[4], clamp(floor(dal * 9.0 + 0.25 * sin(vY.x * 2.3 + uCam.x * 0.004)) * 0.22, 0.0, 0.8));
   gl_FragColor = vec4(papier(c), 1.0);
 #else
@@ -385,7 +389,7 @@ void main(){
 #endif
 }` }));
   const sky = new THREE.Mesh(g, m); sky.renderOrder = 900; root.add(sky);
-  const mt0 = moonTex(), mt = {}; const moon = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...G, map: { value: mt0 } }, vertexShader: `varying vec2 u; uniform float uCamY; void main(){ ${CL} u = uv; float a = min(uCamY / 110.0, 1.0), R = 0.42 + 0.22 * a; vec2 c = vec2(0.26 * asp, 0.50 - a * 0.05); gl_Position = vec4((c.x + position.x * R) / asp, c.y + position.y * R, 0.9999, 1.0); }`, fragmentShader: 'varying vec2 u; uniform sampler2D map; void main(){ vec4 q = texture2D(map, u); gl_FragColor = vec4(mix(q.rgb, vec3(0.45, 0.32, 0.72), 0.34), q.a); }' })); moon.renderOrder = -60; root.add(moon); onStyle((n) => { moon.material.uniforms.map.value = n ? mt[n] || (mt[n] = maan2D(n)) : mt0; });
+  const mt0 = moonTex(), mt = {}; const moon = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...G, map: { value: mt0 }, uDof: { value: 0.34 } }, vertexShader: `varying vec2 u; uniform float uCamY; void main(){ ${CL} u = uv; float a = min(uCamY / 110.0, 1.0), R = 0.42 + 0.22 * a; vec2 c = vec2(0.26 * asp, 0.50 - a * 0.05); gl_Position = vec4((c.x + position.x * R) / asp, c.y + position.y * R, 0.9999, 1.0); }`, fragmentShader: 'varying vec2 u; uniform sampler2D map; uniform float uDof; void main(){ vec4 q = texture2D(map, u); gl_FragColor = vec4(mix(q.rgb, vec3(0.45, 0.32, 0.72), uDof), q.a); }' })); moon.renderOrder = -60; root.add(moon); onStyle((n) => { moon.material.uniforms.uDof.value = n === 4 ? 0 : 0.34; moon.material.uniforms.map.value = n ? mt[n] || (mt[n] = maan2D(n)) : mt0; });
   const aur = new THREE.Mesh(new THREE.PlaneGeometry(2, 1, 60, 5), reg(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { ...G, uCam }, vertexShader: `varying vec3 c; uniform float uCamY, uTime; uniform vec2 uCam; void main(){ float k = position.y + 0.5, x = position.x * 2.2 + uCam.x * 0.004, w = 0.28 * sin(x * 1.6 + uTime * 0.25) + 0.13 * sin(x * 3.7 - uTime * 0.4); float a = smoothstep(32.0, 62.0, uCamY) * (1.0 - k) * (1.0 - k) * smoothstep(0.0, 0.12, k + 0.02) * (0.6 + 0.4 * sin(x * 21.0 + uTime)); c = mix(vec3(0.15, 0.95, 0.70), vec3(0.75, 0.20, 1.0), k) * a * 0.62; gl_Position = vec4(position.x, 0.05 + w + k * 0.95, 0.9998, 1.0); }`, fragmentShader: 'varying vec3 c; void main(){\n#if STIJL > 0\n float l = max(c.g, c.b); gl_FragColor = vec4(c / max(l, 0.01) * floor(l * 7.0) / 7.0, 1.0);\n#else\n gl_FragColor = vec4(c, 1.0);\n#endif\n}' }))); aur.renderOrder = -59; root.add(aur);
   for (const o of root.children) o.frustumCulled = false; return { root, sky, moon, aur, uCam };
 }
@@ -729,7 +733,7 @@ function sign(lines, w, h) {
 
 // =====================================================================================================================
 export function createWorld(scene, opts = {}) {
-  const DIK = [200, 200, 200, 200, 200], poort = (g, i) => (typeof g === 'number' ? { x: g, dik: DIK[i] } : { x: g.x, dik: g.dik >= 20 ? g.dik : DIK[i] }), gx = (opts.gates || [2600, 7600, 13000, 18800, 25000]).slice(0, NZ).map(poort), root = new THREE.Group(); root.name = 'wereld'; scene.add(root); platteCamera(scene);
+  const DIK = [130, 130, 130, 130, 130], poort = (g, i) => (typeof g === 'number' ? { x: g, dik: DIK[i] } : { x: g.x, dik: g.dik >= 20 ? g.dik : DIK[i] }), gx = (opts.gates || [2600, 7600, 13000, 18800, 25000]).slice(0, NZ).map(poort), root = new THREE.Group(); root.name = 'wereld'; scene.add(root); platteCamera(scene);
   const W = { gates: gx.map((g) => ({ ...g, shake: 0, huid: [null, null], vers: new THREE.Vector3() })), zoneAt: (x) => { let z = 0; while (z < NW && x >= W.gates[z].x + W.gates[z].dik / 2) z++; return z; }, bordX: () => { const g = W.gates[W.gates.length - 1]; return g.x + g.dik + 14; } }, NW = Math.min(NZ - 1, gx.length);   // NW: aantal overgangen
   const lights = [new THREE.HemisphereLight(0xc8ccff, 0x4a2090, 1.15), new THREE.DirectionalLight(0xfff0de, 3.0), new THREE.DirectionalLight(0x8ad4ff, 2.6)]; lights[1].position.set(-4.2, 7.8, 5.6); lights[2].position.set(5, 4, -8); for (const l of lights) { root.add(l); if (l.target) root.add(l.target); }
   const sky = makeSky(); root.add(sky.root); const ground = makeGround(); root.add(ground.root); const clouds = makeClouds(14); root.add(clouds.mesh); const flies = makeFlies(44); root.add(flies.mesh);

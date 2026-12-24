@@ -361,16 +361,16 @@ const HELP = {
     } });
   },
   raketslak() {   // slak met een raketschelp: een opgerolde rood-gele hoorn met koperen straalpijp, vinnen, zadelriem en een wapperende sjaal
-    const N = { lijf: [null, 0, 0, 0], kop: ['lijf', 0.80, 0.40, 0], oL: ['kop', 1.14, 1.42, 0.18], oR: ['kop', 1.20, 1.42, -0.12], pL: ['oL', 1.30, 2.02, 0.30], pR: ['oR', 1.52, 1.94, -0.12], schelp: ['lijf', -0.2, 0.42, 0], vlam: ['schelp', -1.50, 0.90, 0], sjaal: ['kop', 0.80, 0.86, 0.34], punt: ['sjaal', 0.28, 0.94, 0.46], sjaalB: ['kop', 0.80, 0.82, 0.30], mond: ['kop', 1.42, 1.12, 0.30], staart: ['lijf', -0.95, 0.14, 0] }, B = Rig.bones(N);
+    const N = { lijf: [null, 0, 0, 0], romp: ['lijf', 0, 0, 0], kop: ['romp', 0.80, 0.40, 0], oL: ['kop', 1.14, 1.42, 0.18], oR: ['kop', 1.20, 1.42, -0.12], pL: ['oL', 1.30, 2.02, 0.30], pR: ['oR', 1.52, 1.94, -0.12], schelp: ['lijf', -0.2, 0.42, 0], vlam: ['schelp', -1.50, 0.90, 0], sjaal: ['kop', 0.80, 0.86, 0.34], punt: ['sjaal', 0.28, 0.94, 0.46], sjaalB: ['kop', 0.80, 0.82, 0.30], mond: ['kop', 1.42, 1.12, 0.30], staart: ['romp', -0.95, 0.14, 0] }, B = Rig.bones(N);
     const g = geoH('raketslak', (b) => {
       const c = 0x25e6d2, d = 0x1f8a80, RO = 0xff4b4b, GE = 0xffcf2e, KO = 0xc89060;
       // voet: platte zool met golvende zoom, loopt taps uit in een staartje
       const zoom = (u, h) => 1 + 0.07 * Math.sin(u * 34 + 1) * Math.max(0, Math.sin(h)) ** 2;
-      b.add(loftH([[-0.80, 0.16, 0, 0.15, 0.30], [-0.35, 0.20, 0, 0.19, 0.44], [0.25, 0.23, 0, 0.22, 0.46], [0.72, 0.32, 0, 0.31, 0.40], [1.00, 0.36, 0, 0.27, 0.31]], { seg: 16, div: 2, kap: [0.8, 1] }), c, { b: B.lijf, g: 0.8 }); b.add(loftH([[-0.62, 0.17, 0, 0.15, 0.33], [-1.05, 0.13, 0, 0.12, 0.22], [-1.45, 0.11, 0, 0.07, 0.12], [-1.78, 0.17, 0, 0.025, 0.03]], { seg: 14, div: 2 }), c, { b: B.staart, g: 0.6 });
-      b.add(loftH([[-0.85, 0.05, 0, 0.05, 0.32], [-0.3, 0.05, 0, 0.055, 0.54], [0.35, 0.05, 0, 0.06, 0.57], [0.95, 0.06, 0, 0.06, 0.46], [1.28, 0.10, 0, 0.045, 0.20]], { seg: 14, div: 5, f: zoom }), d, { b: B.lijf, g: 0 });
+      b.add(loftH([[-0.80, 0.16, 0, 0.15, 0.30], [-0.35, 0.20, 0, 0.19, 0.44], [0.25, 0.23, 0, 0.22, 0.46], [0.72, 0.32, 0, 0.31, 0.40], [1.00, 0.36, 0, 0.27, 0.31]], { seg: 16, div: 2, kap: [0.8, 1] }), c, { b: B.romp, g: 0.8 }); b.add(loftH([[-0.62, 0.17, 0, 0.15, 0.33], [-1.05, 0.13, 0, 0.12, 0.22], [-1.45, 0.11, 0, 0.07, 0.12], [-1.78, 0.17, 0, 0.025, 0.03]], { seg: 14, div: 2 }), c, { b: B.staart, g: 0.6 });
+      b.add(loftH([[-0.85, 0.05, 0, 0.05, 0.32], [-0.3, 0.05, 0, 0.055, 0.54], [0.35, 0.05, 0, 0.06, 0.57], [0.95, 0.06, 0, 0.06, 0.46], [1.28, 0.10, 0, 0.045, 0.20]], { seg: 14, div: 5, f: zoom }), d, { b: B.romp, g: 0 });
       // hals en kop in één doorlopende lijn
       b.add(loftH([[0.86, 0.40, 0, 0.32, 0.38], [0.98, 0.70, 0, 0.27, 0.32], [1.04, 0.98, 0, 0.25, 0.30], [1.08, 1.20, 0, 0.29, 0.34], [1.18, 1.36, 0.0, 0.25, 0.29]], { seg: 16, div: 3, kap: [1, 0.8] }), c, { b: B.kop, g: 0.8 }); b.add(loftH([[0.98, 1.27, 0, 0.27, 0.32], [1.22, 1.25, 0.03, 0.29, 0.34], [1.46, 1.19, 0.08, 0.235, 0.27], [1.62, 1.17, 0.11, 0.17, 0.19]], { seg: 16, div: 2, kap: [0.8, 0.95] }), c, { b: B.kop, g: 0.8 });
-      for (const [x, y, z, q] of [[0.96, 0.52, 0.36, 0.085], [1.13, 0.60, 0.30, 0.055], [0.30, 0.36, 0.44, 0.07], [0.06, 0.32, 0.45, 0.045]]) b.ell(0x2fa9c4, [x, y, z], [q, q * 0.8, 0.03], { ...LOS, b: x > 0.5 ? B.kop : B.lijf, r: [-0.2, x > 0.5 ? 0.35 : 0, 0], seg: [10, 5], gl: 0 });
+      for (const [x, y, z, q] of [[0.96, 0.52, 0.36, 0.085], [1.13, 0.60, 0.30, 0.055], [0.30, 0.36, 0.44, 0.07], [0.06, 0.32, 0.45, 0.045]]) b.ell(0x2fa9c4, [x, y, z], [q, q * 0.8, 0.03], { ...LOS, b: x > 0.5 ? B.kop : B.romp, r: [-0.2, x > 0.5 ? 0.35 : 0, 0], seg: [10, 5], gl: 0 });
       b.add(loftH([[1.22, 1.20, 0.46, 0.014], [1.33, 1.10, 0.46, 0.028], [1.50, 1.075, 0.42, 0.032], [1.67, 1.17, 0.36, 0.014]], { seg: 6, div: 3 }), 0x1a0b38, { ...LOS, b: B.mond, gl: 0 }); b.ell(0xff5cae, [1.17, 1.27, 0.40], [0.085, 0.060, 0.03], { ...LOS, b: B.kop, r: [0, 0.25, 0], gl: 0.4, seg: [12, 6] }); for (const x of [1.63, 1.71]) b.ell(0x1a0b38, [x, 1.30, 0.38], [0.014, 0.026, 0.014], { ...LOS, b: B.kop, gl: 0, seg: [6, 4] });
       // oogstelen met een koperen vliegbril
       for (const [o, p, z, dx, R] of [['oR', 'pR', -0.12, 0.30, 0.185], ['oL', 'pL', 0.18, 0.12, 0.225]]) { const [, x, y] = N[o], ex = x + dx, ey = N[p][2] - 0.02, ez = N[p][3], D = [0.62, 0.02, 0.78]; b.add(loftH([[x, y - 0.06, z * 0.8, 0.125], [x + dx * 0.25, y + 0.20, z * 1.0, 0.078], [ex - 0.05, ey - 0.16, ez - 0.02, 0.085], [ex - 0.02, ey, ez - 0.03, 0.15]], { seg: 11, div: 2 }), c, { b: B[o], g: 0.7 });
@@ -396,7 +396,7 @@ const HELP = {
     });
     return rigActor(new Rig(g, N), { start: 'idle', r: 1.0, cy: 0.95, anim(n, dt, t, k, s, q) {
       // span: q.q 0..1 = hoe ver hij is opgespannen. Hij trekt zijn lijf in, de schelp zwelt en trilt, de vlam groeit. los: alles schiet uit.
-      const span = s.action === 'span', c = span ? clamp(q.q ?? 0.5, 0, 1) : 0, los = s.action === 'los' ? Math.exp(-k * 3) : 0, fly = s.action === 'vlieg' || los > 0, tr = c * c * (c >= 1 ? 1.5 : 1), sh = Math.sin(t * 91) * tr, sv = Math.sin(t * 113 + 1) * tr;
+      const span = s.action === 'span', c = span ? clamp(q.q ?? 0.5, 0, 1) : 0, los = s.action === 'los' ? Math.exp(-k * 3) : 0, raket = s.action === 'raket', kaal = s.action === 'kaal', fly = raket || s.action === 'vlieg' || los > 0, tr = c * c * (c >= 1 ? 1.5 : 1), sh = Math.sin(t * 91) * tr, sv = Math.sin(t * 113 + 1) * tr;
       // kruipen: eerst strekt de kop zich, dan trekt de schelp bij, dan de staart
       const f = fr(t * 1.5), rek = fly || span ? 0 : f < 0.45 ? sst(0, 0.45, f) : 1 - sst(0.45, 1, f), na = fly || span ? 0 : (() => { const g2 = fr(f - 0.20); return g2 < 0.45 ? sst(0, 0.45, g2) : 1 - sst(0.45, 1, g2); })(), w = Math.sin(t * (fly ? 20 : 5));
       n.lijf.sx = 1 + 0.07 * rek + 0.012 * w * (fly ? 1 : 0) - 0.20 * c + 0.45 * los; n.lijf.sy = 1 - 0.05 * rek + 0.10 * c - 0.18 * los; n.lijf.x = 0.03 * sh; n.staart.sx = 1 - 0.16 * na + 0.10 * rek; n.staart.rz = fly ? -0.10 + 0.10 * Math.sin(t * 15) : 0.05 * Math.sin(t * 3 - 1) - 0.12 * c;
@@ -405,6 +405,9 @@ const HELP = {
       const tel = Math.floor(t * 18), v = fly ? (0.92 + 0.30 * hash(tel) + 0.08 * Math.sin(t * 60) + 1.4 * los) * back(clamp(k / 0.10, 0, 1)) : 0.15 + 0.05 * hash(tel) + c * (0.75 + 0.22 * Math.sin(t * 47)); n.vlam.sx = v; n.vlam.sy = n.vlam.sz = fly ? 0.92 + 0.5 * los + 0.14 * hash(tel + 3) : 0.4 + 0.6 * c; n.vlam.rz = fly ? 0.05 * (hash(tel + 7) - 0.5) : 0;
       const wa = t * (fly ? 17 : 4), kr = fly ? 0.20 : 0.10, hang = fly ? -0.12 : 0.62 - 0.5 * c; n.sjaal.rz = hang + kr * Math.sin(wa); n.punt.rz = (fly ? 0 : 0.18) + kr * 1.7 * Math.sin(wa - 1.1); n.sjaalB.rz = hang * 0.8 + kr * 1.2 * Math.sin(wa - 0.6);
       n.mond.sy = 1 + (fly ? 0.12 : 0) + 0.2 * c; n.mond.sx = 1 + 0.10 * c; n.oL.sx = n.oL.sy = n.oR.sx = n.oR.sy = 1 + 0.15 * c; const kn = fly || span ? 1 : knipper(t, 3.3); n.pL.sy = n.pR.sy = kn; n.pL.x = n.pR.x = 0.02;
+      // de raket schiet alleen weg: dan is de slak onzichtbaar. De slak die achterblijft heeft geen raket meer, veert na en kijkt hem met grote ogen na
+      n.romp.sx = n.romp.sy = n.romp.sz = raket ? 0.0001 : 1; if (raket) n.lijf.sx = n.lijf.sy = 1;
+      if (kaal) { const na2 = Math.exp(-k * 3.2) * Math.sin(k * 24); n.schelp.sx = n.schelp.sy = n.schelp.sz = 0.0001; n.lijf.sx = 1 + 0.16 * na2; n.lijf.sy = 1 - 0.20 * na2; n.kop.rz = 0.22 + 0.12 * na2; n.kop.y = 0.10; n.oL.sx = n.oL.sy = n.oR.sx = n.oR.sy = 1.28; n.oL.rz = n.oR.rz = -0.12 + 0.2 * na2; n.pL.x = n.pR.x = 0.05; n.pL.y = n.pR.y = 0.05; n.mond.sy = 1.5; }
     } });
   },
   worm() {   // reuzenregenworm met een leren zadel: elk lid is een eigen botje, het spel legt ze op het gegraven spoor

@@ -131,14 +131,14 @@ export const ZONES = [
 export const KOL = 2, RIJ = 1, RIJEN = 24, HAP = 3;      // m per kolom, m per rij, aantal rijen, hoogte van je gang in rijen
 // nodig = zo hard (km/u) moet je minstens gaan om door de huid te knallen; een verse dash of turbo scheelt een kwart
 export const GATES = [
-  { x: 2600,  dik: 200, huid: 12, nodig: 175, taai: 0.29, naam: 'The First Giant Shroom' },
-  { x: 7600,  dik: 200, huid: 34, nodig: 260, taai: 0.85, naam: 'The Old Giant Shroom' },
-  { x: 13000, dik: 200, huid: 54, nodig: 330, taai: 1.85, naam: 'The Glowing Giant Shroom' },
-  { x: 18800, dik: 200, huid: 70, nodig: 390, taai: 3.4, naam: 'The Frozen Giant Shroom' },
-  { x: 25000, dik: 200, huid: 90, nodig: 440, taai: 5.8, naam: 'The Ember Giant Shroom' },
+  { x: 2600,  dik: 130, huid: 12, nodig: 175, taai: 0.36, naam: 'The First Giant Shroom' },
+  { x: 7600,  dik: 130, huid: 34, nodig: 260, taai: 0.92, naam: 'The Old Giant Shroom' },
+  { x: 13000, dik: 130, huid: 54, nodig: 330, taai: 1.75, naam: 'The Glowing Giant Shroom' },
+  { x: 18800, dik: 130, huid: 70, nodig: 390, taai: 3.0, naam: 'The Frozen Giant Shroom' },
+  { x: 25000, dik: 130, huid: 90, nodig: 440, taai: 5.0, naam: 'The Ember Giant Shroom' },
 ];
 // grote geldzakken in het vlees: vaste plek (kolom, rij), één keer te pakken
-export const ZAKKEN = [[[44, 5]], [[30, 9], [74, 4]], [[38, 5], [80, 10]], [[26, 8], [68, 4]], [[34, 4], [78, 9]]], ZAK_GELD = [500, 6000, 80000, 450000, 2500000];
+export const ZAKKEN = [[[29, 5]], [[20, 9], [48, 4]], [[25, 5], [52, 10]], [[17, 8], [44, 4]], [[22, 4], [51, 9]]], ZAK_GELD = [500, 6000, 80000, 450000, 2500000];
 export const kolommen = (i) => Math.ceil(GATES[i].dik / KOL);
 /** rechte gang die voor deel f open is (oude opslag, tests) */
 export function gangVan(i, f, rij = 3) { const g = new Uint32Array(kolommen(i)); g.fill(((1 << HAP) - 1) << rij, 0, Math.round(g.length * Math.max(0, Math.min(1, f)))); return g; }
@@ -154,7 +154,7 @@ export function gangMeters(g) { const D = gangDiepte(g); let m = 0; for (let r =
 export function schatRij(i, c) { const v = c % 13; return v === (5 + i * 3 + (c / 13 | 0) * 4) % 13 ? 4 + (c * 7 + i * 5) % 9 : -1; }
 // taaiheid per meter / per seconde na 35 s, en de geldkraan
 export const TOUGH_X = 0.000084, TOUGH_T = 0.027, COIN_K = 1.13;
-export const END_SIGN = 25216;   // bordje "Wordt vervolgd"; daarna eindeloos moeras
+export const END_SIGN = 25146;   // bordje "Wordt vervolgd"; daarna eindeloos moeras
 
 // ---------- portiers ----------
 export const PORTIERS = [
@@ -193,7 +193,7 @@ export function derive(upgrades = {}, helpers = {}, poppetje = 'snuf') {
     launchSpeed: launchSpeed(l('steel')) * REGEL.launch,
     bounceVy: (22.5 + 0.45 * l('laarzen')) * REGEL.stuiter,
     blubLoss: blubLoss(l('laarzen')) * REGEL.verlies,
-    groundLoss: groundLoss(l('muts')) * REGEL.verlies,
+    groundLoss: groundLoss(l('muts')) * 0.70 * REGEL.verlies,
     maxDives: maxDives(l('neus')),
     diveRadius: diveRadius(l('neus')) * (poppetje === 'snuf' ? 1.2 : 1),
     extraHop: poppetje === 'pip',
