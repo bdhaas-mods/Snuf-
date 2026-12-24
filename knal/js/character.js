@@ -672,7 +672,7 @@ export function createCharacter(opts = {}) {
     // --- wereld-traagheid van de hoed (uit de vorige frame-matrix; allocatie-vrij) ---
     let fx = 0, fy = 0, fz = 0;
     if (cap.matrixWorld && dt > 1e-4) {
-      _v.setFromMatrixPosition(cap.matrixWorld);
+      _v.setFromMatrixPosition(cap.matrixWorld); if (!(_v.x + _v.y + _v.z - (_v.x + _v.y + _v.z) === 0)) _v.set(0, 0, 0);
       if (st.hasPrev) {
         const nvx = (_v.x - st.px) / dt, nvy = (_v.y - st.py) / dt, nvz = (_v.z - st.pz) / dt;
         if (Math.abs(nvx) + Math.abs(nvy) + Math.abs(nvz) > 40 || nvx !== nvx) {   // teleport: niets naveren
@@ -807,6 +807,8 @@ export function createCharacter(opts = {}) {
     head.position.set(_v.x, _v.y + udy + runBounce * 0.3 * wRun, _v.z);
 
     // --- hoed: verende wiebel (kantelt tegen versnelling in, platt bij landen) ---
+    for (const k of ['capX', 'capXV', 'capZ', 'capZV', 'capS', 'capSV', 'ax', 'ay', 'az', 'vx', 'vy', 'vz']) if (st[k] !== st[k]) st[k] = 0;      // ooit één kapot getal: niet voor altijd je hoed kwijt
+    if (fx !== fx || fy !== fy || fz !== fz) fx = fy = fz = 0;
     const cX = spring('capX', 'capXV', -wRun * 0.05, 150, 8, -fz * 0.22, dt);
     const cZ = spring('capZ', 'capZV', 0, 150, 8, fx * 0.22, dt);
     const cS = spring('capS', 'capSV', 0, 240, 10, fy * 0.05 + sq * 8, dt);
@@ -1014,7 +1016,7 @@ export function createCharacter(opts = {}) {
   update(0, {});
   // test/debug: LOD forceren (true = ver, false = dichtbij, null = automatisch op afstand)
   function setLodForce(f) { lod.force = f; if (lod.on && f !== null) lod.setFar(f); }
-  return { root, height, smeer: uSm.value, update, setFlash, dispose, attach, detach, setNose, getAnchor, setLodForce };
+  return { delen: { torso, tail: scarfTail, head, cap, eyeL, eyeR, brows, mouth, gloveL, gloveR, shoeL, shoeR }, root, height, smeer: uSm.value, update, setFlash, dispose, attach, detach, setNose, getAnchor, setLodForce };
 }
 
 // ---------------------------------------------------------------------------

@@ -1,6 +1,7 @@
 // artkit.js — gedeelde bouwdoos van ART: geometrie-bouwer, glans-/geleimateriaal (geen scène-lampen nodig) en een
 // lichte rig: één mesh = één draw call, stijve delen volgen knopen via uniform-matrices. Geen allocaties per frame.
 import * as THREE from 'three';
+import { platRig } from './p2.js';
 import { V2D, F2D, reg, hullMat, randMat, regHull, dropHull, schilNormalen, rechtDraaien, schilGeo } from './stijl.js';
 
 export const TAU = Math.PI * 2, PI = Math.PI;
@@ -154,7 +155,7 @@ export class Rig {
     this.mat = reg(new THREE.ShaderMaterial({ uniforms: this.uni, vertexShader: o.vs || RIG_VS(BMAX, !!o.bend), fragmentShader: o.fs || RIG_FS, side: THREE.DoubleSide, transparent: !!o.transparent }));
     this.mesh = new THREE.Mesh(geo, this.mat); this.mesh.frustumCulled = false; this.geo = geo; this.mesh.userData.rig = this;
     this.root = new THREE.Group(); this.root.add(this.mesh); this.hull = regHull(new THREE.Mesh(geo.userData.schil || (geo.userData.schil = schilGeo(geo)), hullMat(this.mat))); this.hull.renderOrder = 1; this.mesh.add(this.hull);
-    this.apply();
+    this.apply(); if (geo.userData.soort) platRig(this, geo.userData.soort, nodes, o);
   }
   static bones(nodes) { const o = {}; Object.keys(nodes).forEach((k, i) => { o[k] = i; }); return o; }
   rest() { for (const q of this.list) { q.x = q.y = q.z = q.rx = q.ry = q.rz = 0; q.sx = q.sy = q.sz = 1; } }

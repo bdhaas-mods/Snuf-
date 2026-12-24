@@ -3,7 +3,8 @@
 // Oorspronkelijk: glibberige gelei-sporenwezentjes. Per soort één instanced mesh; alle beweging (rennen, paniek, omhoog
 // kijken, pannenkoek, drillen) zit in de vertex-shader, de CPU houdt per Blub alleen een paar veren bij.
 import * as THREE from 'three';
-import { ST, V2D, F2D, HULL_FS, reg, hullMat, regHull, dropHull, schilGeo } from './stijl.js';
+import { TEK, vel, platMat, plat } from './p2.js';
+import { ST, V2D, F2D, HULL_FS, reg, hullMat, regHull, dropHull, schilGeo, onStyle } from './stijl.js';
 import { TAU, PI, clamp, lerp, damp, sst, hash, U, SHADE, builder, blobGeo, lathe, sph, eye, detail, IMPACT } from './artkit.js';
 
 // het volk: drie gebieden met elk vijf typetjes (Puntje, Bolle, Slungel, Ukkie, Stoer)
@@ -326,23 +327,29 @@ void main() {
   vec3 c = knalShade(vC, normalize(vN), normalize(cameraPosition - vW), vM); c = mix(c, vec3(1.0, 0.97, 0.9), vF * 0.8); gl_FragColor = vec4(c, 1.0);
   #include <colorspace_fragment>
 }`;
+// platte versie (stijl 5): zelfde beweging, maar de botjes dragen platte tekeningen in plaats van een model
+const VSP = VS.slice(0, VS.indexOf('#if STIJL > 0\n  { vec2 o')).replace(/#if STIJL > 0\nattribute vec2 iE; varying float vFl;\n#endif/, 'attribute vec2 iE; varying vec2 vU;').replace('attribute vec3 color; attribute vec3 aMat;', '').replace(V2D, '').replace('n = NRM;', 'n = vec3(0.0, 0.0, 1.0); vU = uv;').replace('vC = color; vM = aMat;', '')
+  + ' w = vec4((modelMatrix * vec4(p * iA.w + iA.xyz, 1.0)).xy, modelMatrix[3].z + iA.z, 1.0); gl_Position = projectionMatrix * viewMatrix * w; }';
+const FSB = 'varying vec2 vU; varying float vF; uniform sampler2D map; void main(){ vec4 c = texture2D(map, vU); if (c.a < 0.004) discard; c.rgb = mix(c.rgb, vec3(1.0, 0.97, 0.90) * c.a, step(0.35, vF) * 0.9); gl_FragColor = c; }';
 class Batch {
   constructor(kind, cap) {
     const g0 = blubGeo(kind), g = this.geo = new THREE.InstancedBufferGeometry(); g.index = g0.index; for (const k in g0.attributes) g.setAttribute(k, g0.attributes[k]);
     this.cap = cap; this.n = 0; this.a = []; for (const k of ['iA', 'iB', 'iC', 'iD']) { const at = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); at.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, at); this.a.push(at); }
     this.mat = new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime, uPv: { value: g0.userData.piv }, uMens: { value: MENS[kind] ? 1 : 0 }, uLift: { value: MENS[kind] ? 0 : LIFT } }, vertexShader: VS, fragmentShader: FS, side: THREE.DoubleSide }); reg(this.mat); this.aE = new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2); this.aE.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iE', this.aE);
-    g.instanceCount = 0; this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.name = 'blub_' + kind; this.hull = regHull(new THREE.Mesh(schilGeo(g, 0.2), hullMat(this.mat, HULL_FS.replace('varying vec3 vC;', 'varying vec3 vC; varying float vFl;').replace('void main() {', 'void main() { if (gl_FrontFacing == (vFl > 0.0)) discard;'), THREE.DoubleSide))); this.mesh.add(this.hull);
+    this.uit = onStyle((s) => { const t = 'r_' + kind; if (s === 5 && !this.pm && TEK[t]) { const N = {}; for (const k in B) N[k] = [...g0.userData.piv[B[k]]]; const v = vel(t, B, N), q = new THREE.InstancedBufferGeometry(); q.index = v.geo.index; for (const k in v.geo.attributes) q.setAttribute(k, v.geo.attributes[k]); for (const [i, k] of ['iA', 'iB', 'iC', 'iD'].entries()) q.setAttribute(k, this.a[i]); q.setAttribute('iE', this.aE); q.instanceCount = 0; this.pm = new THREE.Mesh(q, platMat(VSP, v.tex, { uTime: U.uTime, uPv: this.mat.uniforms.uPv, uMens: this.mat.uniforms.uMens, uLift: this.mat.uniforms.uLift }, FSB)); this.pm.frustumCulled = false; this.pm.renderOrder = 2; } if (this.pm && this.mesh) this.kies(s); });
+    g.instanceCount = 0; this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.name = 'blub_' + kind; this.hull = regHull(new THREE.Mesh(schilGeo(g, 0.2), hullMat(this.mat, HULL_FS.replace('varying vec3 vC;', 'varying vec3 vC; varying float vFl;').replace('void main() {', 'void main() { if (gl_FrontFacing == (vFl > 0.0)) discard;'), THREE.DoubleSide))); this.mesh.add(this.hull); this.groep = new THREE.Group(); this.groep.add(this.mesh); if (this.pm) this.kies(ST.n);
   }
+  kies(s) { if (!this.pm.parent) this.groep.add(this.pm); this.vlak = s === 5; this.mesh.visible = !this.vlak && this.n > 0; this.pm.visible = this.vlak; }
   put(b) {
     const i = this.n; if (i >= this.cap || b.hid) return; this.n++; const j = i * 4, [A, Bb, C, D] = this.a;
     let a = A.array; a[j] = b.x; a[j + 1] = b.y + b.hy; a[j + 2] = b.z; a[j + 3] = b.scale * b.vis;
-    a = Bb.array; a[j] = b.tol ? 10 + b.tol % TAU : b.d; a[j + 1] = b.sq; a[j + 2] = b.wob; a[j + 3] = b.ph;
+    a = Bb.array; a[j] = b.tol ? 10 + b.tol % TAU : b.d; a[j + 1] = b.sq; a[j + 2] = b.wob; a[j + 3] = ST.n === 5 ? Math.floor(b.ph / 0.785398) * 0.785398 : b.ph;
     a = C.array; a[j] = b.run; a[j + 1] = b.pan; a[j + 2] = b.lx; a[j + 3] = b.ly;
     a = D.array; a[j] = b.bl; a[j + 1] = b.rot; a[j + 2] = b.fl; a[j + 3] = b.mo;
     if (ST.n) { const e = this.aE.array, w = b.state === 'weg', k = w ? Math.max(0, 1 - b.st * 7) * 0.03 : 0; e[i * 2] = clamp(-b.vx * k, -0.6, 0.6); e[i * 2 + 1] = w ? clamp(-b.vy * k, -0.6, 0) : 0; }
   }
-  flush() { this.geo.instanceCount = this.hull.geometry.instanceCount = this.n; this.mesh.visible = this.n > 0; if (this.n) { for (const a of this.a) a.needsUpdate = true; if (ST.n) this.aE.needsUpdate = true; } this.n = 0; }
-  dispose() { this.mesh.parent?.remove(this.mesh); dropHull(this.hull); this.hull.material.dispose(); this.geo.dispose(); this.mat.dispose(); }
+  flush() { this.geo.instanceCount = this.hull.geometry.instanceCount = this.n; if (this.pm) this.pm.geometry.instanceCount = this.vlak ? this.n : 0; this.mesh.visible = !this.vlak && this.n > 0; if (this.n) { for (const a of this.a) a.needsUpdate = true; if (ST.n) this.aE.needsUpdate = true; } this.n = 0; }
+  dispose() { this.uit(); this.pm?.material.dispose(); this.groep.parent?.remove(this.groep); dropHull(this.hull); this.hull.material.dispose(); this.geo.dispose(); this.mat.dispose(); }
 }
 
 let _seed = 1;
@@ -413,7 +420,7 @@ export class Shadows {
 // update(dt, t, {x, y}) met de positie van de vlieger. list = levende Blubs (alleen lezen).
 export function createBlubField(scene, { cap = 40 } = {}) {
   const root = new THREE.Group(); root.name = 'blubveld'; scene.add(root);
-  const bat = {}; for (const k of BLUB_KINDS) { bat[k] = new Batch(k, /^(gulle|plak|juicher|goud|rover|drup|bolle|sliert|knob)$/.test(k) ? 8 : cap); root.add(bat[k].mesh); }
+  const bat = {}; for (const k of BLUB_KINDS) { bat[k] = new Batch(k, /^(gulle|plak|juicher|goud|rover|drup|bolle|sliert|knob)$/.test(k) ? 8 : cap); root.add(bat[k].groep); }
   const sh = new Shadows(cap * 4 + 24); root.add(sh.mesh);
   const pool = [], act = [], list = []; let seen = IMPACT.n;
   return {
@@ -440,7 +447,10 @@ export function createBlubField(scene, { cap = 40 } = {}) {
 }
 // Losse Blub (menu, ei-kaartje, kleven aan Snuf): zelfde vorm en animatie
 export function createBlub(kind = 'drup') {
-  const bt = new Batch(kind, 1), root = new THREE.Group(), b = new Blub().reset(kind, 0, { z: 0 }); b.vis = 1; b.scale = 1; root.add(bt.mesh); let vx = 0;
+  const bt = new Batch(kind, 1), root = new THREE.Group(), b = new Blub().reset(kind, 0, { z: 0 }); b.vis = 1; b.scale = 1; root.add(bt.groep); let vx = 0;
   return { root, kind, blub: b, setAction(n) { if (n === 'plat') b.fl = 0.6; b.set(n); vx = n === 'loop' ? 5 : n === 'paniek' ? 7 : 0; if (n === 'weg') { b.vy = 14; b.rotV = -14; } }, bump: (v) => b.bump(v), get action() { return b.state; },
     update(dt, t, o) { b.vx = b.pvx = o?.vx ?? vx; let q = Math.min(dt, 0.5); do { const h = Math.min(q, 0.034); q -= h; b.step(h, t - q, o?.hero || null); } while (q > 1e-4); b.x = 0; if (b.state !== 'weg' && b.state !== 'juich') b.y = 0; b.used = true; bt.put(b); bt.flush(); }, dispose() { root.parent?.remove(root); bt.dispose(); } };
 }
+
+/** draaipunten van een rennertje, voor tests/p2piv.py */
+export const pivots = (k) => { const g = blubGeo(k), o = {}; for (const n in B) o[n] = [...g.userData.piv[B[n]]]; return o; };

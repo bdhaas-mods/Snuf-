@@ -15,6 +15,7 @@
 // Lampen voor Snuf/vuurvogel (MeshStandard) zitten erbij. Renderer: geen tone mapping, outputColorSpace sRGB.
 // ---------------------------------------------------------------------------------------------------------------------
 import * as THREE from 'three';
+import { TEK, vel, platMat, teken, donker, lichter } from './p2.js';
 import { ST, SU, V2D, F2D, HULL_FS, LAND, INK, reg, hullMat, regHull, onStyle, setZone, setStyle, tikStijl, platteCamera, rawCol, schilGeo } from './stijl.js';
 import { TAU, PI, clamp, lerp, damp, sst, fr, hash, U, builder, blobGeo, lathe, tubeGeo, eye, detail, KO } from './artkit.js';
 import { ZAKKEN } from './balance.js';
@@ -278,12 +279,15 @@ function ridge(b, col, k, a, s) { const g = new THREE.PlaneGeometry(120, 1, 40, 
 // ---------------------------------------------------------------------------
 const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(), _c = new THREE.Color(), _c2 = new THREE.Color();
 const TINT = { wit: [0xffffff], hoed: [0x8a6cff, 0xff9a4a, 0x35d0d8, 0xffb84e, 0xe86ad8, 0x5a9cff, 0xb468ff, 0xff86b8], zacht: [0xffffff, 0xdfe6ff, 0xffe2f2], voor: [0x30206a], voor1: [0x18305f], voor2: [0x3a1f5a], blauw: [0x58c8ff, 0x7a8aff, 0x46f0d0], moeras: [0xb8ff5a, 0xff8ae0, 0x9a7aff], ijs: [0xffffff, 0x9ec8ff, 0xb088f0], gloed: [0xff9226, 0xff8a6a, 0xffcf2e], huis: [0xffffff, 0xffb884, 0x8ae8f0, 0xffb0dc] };
+const ONZ = new THREE.MeshBasicMaterial({ visible: false }), DECOR_VS = `attribute vec4 iT; uniform float uTime; varying vec2 vU; varying vec3 vT; varying float vD, vZ;
+void main(){ vU = uv; vT = pow(max(iT.rgb, 0.0), vec3(0.4545)); vec4 o = modelMatrix * instanceMatrix[3], w = modelMatrix * instanceMatrix * vec4(position, 1.0); w.z = o.z; vZ = -o.z; vD = clamp((-o.z - 9.0) / 16.0, 0.0, 1.0); float s = o.z < -5.0 ? 17.8 / (17.8 - o.z) : 1.0; vec4 q = viewMatrix * w; q.xy *= s; q.y += 0.24 * w.z * step(5.0, -o.z); gl_Position = projectionMatrix * q; }`, DECOR_FS = `varying vec2 vU; varying vec3 vT; varying float vD, vZ; uniform sampler2D map; uniform vec3 uHz, uL[9]; void main(){ vec4 c = texture2D(map, vU); if (c.a < 0.004) discard; vec3 k = c.rgb * vT; k = mix(vec3(dot(k, vec3(0.3, 0.59, 0.11))), k, 0.80); k = mix(k, uL[3] * c.a, vZ < 5.0 ? 0.10 : 0.22); k = mix(k, uHz * c.a, vD * (vZ > 60.0 ? 0.80 : 0.52)); gl_FragColor = vec4(k, c.a); }`;
 let _sid = 1;
 class Strip {
   constructor(W, root, geo, o) {
     const n = this.n = o.n; this.o = o; this.world = W; this.id = _sid++; this.W = o.W; this.mesh = new THREE.InstancedMesh(geo, decorMats()[o.z[0] > -16 ? 1 : 0], n); this.mesh.frustumCulled = false; this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.mesh.name = o.name;
     this.it = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); const g2 = new THREE.BufferGeometry(); g2.index = geo.index; for (const k in geo.attributes) g2.setAttribute(k, geo.attributes[k]); this.mesh.geometry = g2; g2.setAttribute('iT', this.it); this.M = new Float32Array(n * 16); this.C = new Float32Array(n * 4); this.k = new Int32Array(n).fill(-99999); this.on = new Uint8Array(n); this.act = 0; this.near = o.z[0] > -16; this.mesh.renderOrder = -200 - (o.z[0] + o.z[1]) / 2;   // van voor naar achter tekenen: verre lagen betalen alleen de pixels die je ziet
     if (this.near) this.hull = decorSchil(this.mesh); root.add(this.mesh);
+    onStyle((s) => { const t = 'd_' + o.name; if (s === 5 && !this.pm && TEK[t]) { const v = vel(t), g = new THREE.BufferGeometry(); g.index = v.geo.index; for (const k in v.geo.attributes) g.setAttribute(k, v.geo.attributes[k]); g.setAttribute('iT', this.it); this.pm = new THREE.InstancedMesh(g, platMat(DECOR_VS, v.tex, { ...G }, DECOR_FS), n); this.pm.instanceMatrix = this.mesh.instanceMatrix; this.pm.count = this.mesh.count; this.pm.frustumCulled = false; const z = (o.z[0] + o.z[1]) / 2; this.pm.renderOrder = z > 0 ? 6 : -180 + z * 0.1; this.mesh.add(this.pm); } if (this.pm) { this.vlak = s === 5; this.pm.visible = this.vlak; this.mat3 = this.mat3 || this.mesh.material; this.mesh.material = this.vlak ? ONZ : this.mat3; if (this.hull) this.hull.visible = s > 0 && !this.vlak; } });
   }
   update(cx, cy) {
     const { n, W, o } = this; let dirty = false; const step = W / n;
@@ -292,12 +296,12 @@ class Strip {
       const h = hash(this.id * 17.3 + i * 3.7 + k * 9.1), h2 = hash(h * 311 + i), h3 = hash(h2 * 177 + k), x = bx + k * W + (o.jit === 0 ? 0 : (h - 0.5) * step * (o.jit ?? 0.7)), z = lerp(o.z[0], o.z[1], h2);
       let ok = (o.zone === undefined ? !(o.tot < this.world.zoneAt(x)) : this.world.zoneAt(x) === o.zone) && h3 < (o.p ?? 1); if (z > -22) { const m = o.y ? 26 : (o.rad || 0) * 1.05 + 3; for (const g of this.world.gates) if (x > g.x - m && x < g.x + g.dik + m) ok = false; } if (o.zone !== undefined && z > -12 && Math.abs(x - this.world.bordX()) < 6 + (o.rad || 0)) ok = false; if (o.keep) for (const [a, c] of o.keep) if (x > a && x < c) ok = false;
       this.on[i] = ok ? 1 : 0;
-      if (ok) { const s = lerp(o.s[0], o.s[1], h3), y = o.y ? lerp(o.y[0], o.y[1], hash(h3 * 97)) : (o.y0 || 0); _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(0, o.ry === undefined ? (h - 0.5) * 2 * (o.yaw ?? 0.5) : o.ry, (h2 - 0.5) * (o.lean ?? 0.08))), _s.set(o.flip !== false && h > 0.5 ? -s : s, s * (0.92 + 0.16 * h2), s)); _m.toArray(this.M, i * 16); }
+      if (ok) { const s = lerp(o.s[0], o.s[1], h3), y = o.y ? lerp(o.y[0], o.y[1], hash(h3 * 97)) : (o.y0 || 0); _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(0, o.ry === undefined ? (h - 0.5) * 2 * (o.yaw ?? 0.5) : o.ry, (h2 - 0.5) * (o.lean ?? 0.08))), _s.set(o.flip !== false && h > 0.5 ? -s : s, s * (o.jit === 0 ? 1 : 0.92 + 0.16 * h2), s)); _m.toArray(this.M, i * 16); }
       const T = TINT[o.tint || 'wit']; _c.set(T[Math.floor(h2 * 0.999 * T.length)]); this.C[i * 4] = _c.r; this.C[i * 4 + 1] = _c.g; this.C[i * 4 + 2] = _c.b; this.C[i * 4 + 3] = h;
     }
     if (dirty) {   // alleen zichtbare zone-instanties naar de GPU
       const A = this.mesh.instanceMatrix.array, B = this.it.array; let a = 0; for (let i = 0; i < n; i++) if (this.on[i]) { for (let j = 0; j < 16; j++) A[a * 16 + j] = this.M[i * 16 + j]; for (let j = 0; j < 4; j++) B[a * 4 + j] = this.C[i * 4 + j]; a++; }
-      this.act = this.mesh.count = a; if (this.hull) this.hull.count = a; this.mesh.instanceMatrix.needsUpdate = true; this.it.needsUpdate = true;
+      this.act = this.mesh.count = a; if (this.hull) this.hull.count = a; if (this.pm) this.pm.count = a; this.mesh.instanceMatrix.needsUpdate = true; this.it.needsUpdate = true;
     }
     this.mesh.visible = this.act > 0 && this.vis !== false && (o.top === undefined || cy < o.top) && (o.bot === undefined || cy > o.bot);
   }
@@ -490,6 +494,16 @@ const ZWAM = [
   { huid: ['8a2f52', 'ff8a2e', '4a2a6e', 'ff9226', 'ff9226', '4a2a6e', '8a2f52', '240818', 'ff9226', '4a2a6e', 'ff9226'],
     vlees: ['c04a3c', 'f0a070', 'e28860', 'cc6048', '94343a', 'ffd84a'], gang: ['3c1228', '581c30', '260a1c'], hoed: ['8a2438', '4a1030', 'ff9a3a', 'c8502c', 'f0b488', '8c4a50'], vloer: ['a85044', '6c2c3a'] },
 ];
+// plat: de Reuzenzwam in de verte
+teken(Object.fromEntries(ZWAM.map((z, i) => ['d_verte' + i, { ppu: 44, delen: [[0, (P) => {
+  const h = (a, k) => '#' + z[a][k], lijn = donker(h('hoed', 1), 0.75), steel = [[-3.4, -0.5, 1], [-2.75, 0.8], [-2.35, 2.4], [-2.5, 4.9, 1], [2.5, 4.9, 1], [2.35, 2.4], [2.75, 0.8], [3.4, -0.5, 1]], kap = [[-6.2, 4.7], [-5.9, 6.5], [-4.2, 8.3], [-1.6, 9.2], [1.6, 9.2], [4.2, 8.3], [5.9, 6.5], [6.2, 4.7], [4.6, 4.15], [2.2, 4.62], [0, 4.4], [-2.3, 4.66], [-4.6, 4.15]];
+  P.vorm(steel, h('huid', 0), { ink: 0.10, lijn, diep: 0.2 }); for (const x of [-1.5, -0.6, 0.35, 1.2]) P.lijn([[x * 1.15, 0.3 + Math.abs(x) * 0.3], [x, 1.8], [x * 1.05, 3.5]], 0.08, donker(h('huid', 0), 0.5), { punt: 1 });
+  P.vorm([[-2.9, 3.35], [-1.6, 3.1], [-0.5, 3.32], [0.6, 3.06], [1.7, 3.3], [2.9, 3.1], [2.6, 3.9], [0, 4.1], [-2.6, 4.0]], h('hoed', 4), { ink: 0.08, lijn });
+  P.vorm([[-5.2, 4.7], [-2.4, 3.95], [0, 3.8], [2.4, 3.95], [5.2, 4.7], [0, 5.1]], h('hoed', 3), { ink: 0.08, lijn, schaduw: false }); for (let k = -6; k < 7; k++) P.lijn([[k * 0.38, 4.0], [k * 0.72, 4.6]], 0.06, donker(h('hoed', 3), 0.55));
+  P.vorm(kap, h('hoed', 0), { ink: 0.12, lijn, diep: 0.15, licht: lichter(h('hoed', 0), 0.25) });
+  P.binnen(kap, (Q) => { for (const [x, y, a, b, r] of [[-1.0, 7.3, 1.15, 0.8, 0.1], [2.4, 7.7, 0.85, 0.55, -0.4], [-3.7, 7.0, 0.7, 0.65, 0.6], [4.4, 6.0, 0.7, 0.9, 0.3], [1.2, 5.75, 0.6, 0.42, 0], [-2.7, 5.5, 0.62, 0.45, 0], [-5.4, 5.4, 0.42, 0.62, 0.2], [0.4, 8.75, 0.6, 0.26, 0], [2.95, 5.05, 0.4, 0.26, 0]]) { Q.stip(x + 0.09, y - 0.1, a, b, donker(h('hoed', 2), 0.4), r); Q.stip(x, y, a * 0.95, b * 0.93, h('hoed', 2), r); } }); P.rand(kap, 0.12, lijn); P.glans(-4.1, 7.7, 1.7, 0.75, 0.24, 0.6);
+  for (let k = 0; k < 7; k++) P.vorm([[-3.4 + k * 1.05, -0.5], [-3.3 + k * 1.05, 0.25 + 0.2 * (k % 2)], [-2.8 + k * 1.05, 0.45 + 0.2 * (k % 2)], [-2.3 + k * 1.05, 0.2 + 0.2 * (k % 2)], [-2.2 + k * 1.05, -0.5]], h('huid', 5), { ink: 0.07, lijn });
+}]] }])));
 const srgb = (h) => new THREE.Vector3(parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255);
 const ZK = ZWAM.map((z) => ({ huid: z.huid.map(srgb), vlees: z.vlees.map(srgb), gang: z.gang.map(srgb), hoed: z.hoed.map(srgb), vloer: z.vloer.map(srgb) }));
 const VERTIN = (g) => new THREE.Color().setRGB(...srgb(g).toArray(), THREE.LinearSRGBColorSpace).convertSRGBToLinear();
@@ -680,7 +694,7 @@ const VTINT = [[[0xffffff, 0xffffff], [0x25e6d2, 0xff5cae], [0xff9226, 0xff5cae]
 function verteGeo(i) {
   const b = builder(), z = ZWAM[i], c = (h) => VERTIN(h), gl = 0.7; b.add(lathe([[3.3, -0.4], [3.0, 0.5], [2.45, 1.6], [2.3, 3.0], [2.45, 4.3]], 26), c(z.huid[0]), { gl }); b.add(new THREE.CylinderGeometry(5.9, 2.3, 0.75, 34, 1, true), c(z.hoed[4]), { p: [0, 4.35, 0], gl }); b.add(new THREE.SphereGeometry(1, 34, 9, 0, TAU, 0, PI * 0.53), c(z.hoed[0]), { p: [0, 4.75, 0], s: [6.0, 4.0, 6.0], gl }); b.add(new THREE.CylinderGeometry(2.45, 3.05, 0.7, 24, 1, true), c(z.huid[9]), { p: [0, 2.75, 0], gl });
   vlek(b, c(z.hoed[2]), 0, 4.75, 0, 6.0, 4.0, 6.0, [[1.6, 0.42, 0.95], [0.95, 0.28, 0.7], [2.3, 0.30, 0.75], [1.2, 0.72, 0.7], [2.05, 0.70, 0.8], [0.55, 0.5, 0.6], [2.75, 0.52, 0.55], [1.62, 0.9, 0.6]].map(([a, h, r]) => [a, h, r])); for (let k = 0; k < 7; k++) b.ell(c(z.huid[2]), [-2.7 + k * 0.9, 0.35 + 0.25 * (k % 2), 3.1 - Math.abs(k - 3) * 0.35], [0.42, 0.24, 0.2], { gl });
-  const g = b.build(); g.setAttribute('iT', new THREE.InstancedBufferAttribute(new Float32Array([1, 1, 1, 0]), 4)); const m = new THREE.InstancedMesh(g, decorMats()[1], 1); m.frustumCulled = false; m.name = 'zwamverte'; m.renderOrder = -172; decorSchil(m); m.visible = false; return m;
+  const g = b.build(); g.setAttribute('iT', new THREE.InstancedBufferAttribute(new Float32Array([1, 1, 1, 0]), 4)); const m = new THREE.InstancedMesh(g, decorMats()[1], 1); m.frustumCulled = false; m.name = 'zwamverte'; m.renderOrder = -172; const h3 = decorSchil(m), mat3 = m.material; m.visible = false; let p5 = null; onStyle((s) => { if (s === 5 && !p5) { const v = vel('d_verte' + i), q = new THREE.BufferGeometry(); q.index = v.geo.index; for (const k in v.geo.attributes) q.setAttribute(k, v.geo.attributes[k]); q.setAttribute('iT', g.attributes.iT); p5 = new THREE.InstancedMesh(q, platMat(DECOR_VS, v.tex, { ...G }, DECOR_FS), 1); p5.instanceMatrix = m.instanceMatrix; p5.frustumCulled = false; p5.renderOrder = -184.5; m.add(p5); } if (p5) { p5.visible = s === 5; m.material = s === 5 ? ONZ : mat3; if (h3) h3.visible = s > 0 && s !== 5; } }); return m;
 }
 
 // ---------------- alles bij elkaar ----------------
@@ -736,7 +750,7 @@ export function createWorld(scene, opts = {}) {
   const DIK = [130, 130, 130, 130, 130], poort = (g, i) => (typeof g === 'number' ? { x: g, dik: DIK[i] } : { x: g.x, dik: g.dik >= 20 ? g.dik : DIK[i] }), gx = (opts.gates || [2600, 7600, 13000, 18800, 25000]).slice(0, NZ).map(poort), root = new THREE.Group(); root.name = 'wereld'; scene.add(root); platteCamera(scene);
   const W = { gates: gx.map((g) => ({ ...g, shake: 0, huid: [null, null], vers: new THREE.Vector3() })), zoneAt: (x) => { let z = 0; while (z < NW && x >= W.gates[z].x + W.gates[z].dik / 2) z++; return z; }, bordX: () => { const g = W.gates[W.gates.length - 1]; return g.x + g.dik + 14; } }, NW = Math.min(NZ - 1, gx.length);   // NW: aantal overgangen
   const lights = [new THREE.HemisphereLight(0xc8ccff, 0x4a2090, 1.15), new THREE.DirectionalLight(0xfff0de, 3.0), new THREE.DirectionalLight(0x8ad4ff, 2.6)]; lights[1].position.set(-4.2, 7.8, 5.6); lights[2].position.set(5, 4, -8); for (const l of lights) { root.add(l); if (l.target) root.add(l.target); }
-  const sky = makeSky(); root.add(sky.root); const ground = makeGround(); root.add(ground.root); const clouds = makeClouds(14); root.add(clouds.mesh); const flies = makeFlies(44); root.add(flies.mesh);
+  const sky = makeSky(); root.add(sky.root); onStyle((s) => { sky.root.traverse((m) => { if (m.renderOrder === -60 || m.renderOrder === -205) m.renderOrder = s === 5 ? -205 : -60; }); }); const ground = makeGround(); root.add(ground.root); const clouds = makeClouds(14); root.add(clouds.mesh); onStyle((s) => { clouds.mesh.renderOrder = s === 5 ? -187 : -3; }); const flies = makeFlies(44); root.add(flies.mesh);
   const geos = {}, geo = (k, q) => { const id = k + q; if (!geos[id]) { LQ = Math.min(1, q * 1.15); const b = builder(); detail(q, () => GEO[k](b)); geos[id] = b.build(); LQ = 1; } return geos[id]; }, strips = [];
   const S = (name, o) => { const s = new Strip(W, root, geo(name, o.q ?? (o.z[0] < -16 ? 0.55 : 0.78)), { name, ...o }); s.far = o.far; strips.push(s); return s; };
   // --- lagen (van achter naar voren) ---
@@ -772,9 +786,9 @@ export function createWorld(scene, opts = {}) {
     eet(i, k, bits) { const g = W.gates[i]; if (!g || k < 0 || k >= g.gang.length) return; const n = (bits & ~g.gang[k]) >>> 0; if (!n) return; g.gang[k] |= n; zwam.hap(g, k, n); let y = 0, c = 0; for (let r = 0; r < RIJEN; r++) if (n >>> r & 1) { y += r + 0.5; c++; } g.vers.set(k * KOL + 1, y / c, 1); },
     setHuid(i, y, achter = false) { const g = W.gates[i]; if (!g) return; if (y === null || y === undefined) { g.huid[0] = g.huid[1] = null; return; } const k = achter ? 1 : 0; if (g.huid[k]) return; g.huid[k] = { y: clamp(y, 1.4, 21), t: 0 }; g.shake = Math.max(g.shake, 1); },
     // 2 = alles · 1 = licht per hoekpunt, minder wolken · 0 = ook zonder verste rug, voorgrond en middelste rij, weinig vonkjes
-    setQuality(q) { quality = q; clouds.mesh.geometry.instanceCount = [5, 9, 14][q]; flies.mesh.geometry.instanceCount = [4, 8, 14][q]; const D = decorMats(); for (const s of strips) { const o = s.o; s.mesh.material = D[s.near && (q === 2 || ST.n) ? 1 : 0]; s.vis = !(q === 0 && (o.name === 'voorgrond' || o.z[0] === -150 || o.name === 'spar' || o.name === 'peulsteel' || (o.name === 'huis') || o.midden || (o.name === 'polletje' && o.n === 8) || o.z[1] === 3.6)); } },
+    setQuality(q) { quality = q; clouds.mesh.geometry.instanceCount = [5, 9, 14][q]; flies.mesh.geometry.instanceCount = [4, 8, 14][q]; const D = decorMats(); for (const s of strips) { const o = s.o; s.mat3 = D[s.near && (q === 2 || ST.n) ? 1 : 0]; s.mesh.material = s.vlak ? ONZ : s.mat3; s.vis = !(q === 0 && (o.name === 'voorgrond' || o.z[0] === -150 || o.name === 'spar' || o.name === 'peulsteel' || (o.name === 'huis') || o.midden || (o.name === 'polletje' && o.n === 8) || o.z[1] === 3.6)); } },
     // vooraf alles één keer zichtbaar maken (zie prewarm in actors.js)
-    warm(on) { if (on) koK.paint(); koK.root.visible = on; for (const s of strips) { s.mesh.visible = on || s.act > 0; s.mesh.count = on ? Math.max(1, s.act) : s.act; if (s.hull) s.hull.count = s.mesh.count; } zwam.warm(on); end.visible = on; clouds.mesh.visible = sky.aur.visible = on; for (const m of ground.root.children) m.visible = on && (ST.n > 0 || m !== ground.banden); if (!on) ground.banden.visible = ST.n > 0; },
+    warm(on) { if (on) koK.paint(); koK.root.visible = on; for (const s of strips) { s.mesh.visible = on || s.act > 0; s.mesh.count = on ? Math.max(1, s.act) : s.act; if (s.hull) s.hull.count = s.mesh.count; if (s.pm) s.pm.count = s.mesh.count; } zwam.warm(on); end.visible = on; clouds.mesh.visible = sky.aur.visible = on; for (const m of ground.root.children) m.visible = on && (ST.n > 0 || m !== ground.banden); if (!on) ground.banden.visible = ST.n > 0; },
     frame(cam, x, y, zoom = 1) { if (cam.fov !== VIEW.fov) { cam.fov = VIEW.fov; cam.updateProjectionMatrix(); } cam.position.set(x, y, VIEW.z * zoom); cam.rotation.set(0, 0, 0); },
     update(dt, camX, camY, speed = 0, h = null) {
       t += dt; U.uTime.value = t; if (h) { hero.x = h.x; hero.y = h.y; } else { hero.x = camX; hero.y = camY; }
@@ -824,4 +838,10 @@ void main(){
     sync(aan, camX, x, y, graaft, rotsen) { M.visible = aan; if (!aan) return; M.position.set(camX, -15 + 0.24 * AARDE_Z, AARDE_Z); u.uKop.value.set(graaft ? x : u.uKop.value.x, graaft ? y : u.uKop.value.y, 0);
       if (graaft) { const van = vorig || [x, y], a = Math.floor(van[0] / 0.5), b = Math.ceil(x / 0.5) + 5; for (let i = a; i <= b; i++) { const q = x > van[0] ? Math.min(1, Math.max(0, (i * 0.5 - van[0]) / (x - van[0]))) : 1; D[(((i % N) + N) % N) * 4] = van[1] + (y - van[1]) * q; } for (let i = b + 1; i < b + 90; i++) D[(((i % N) + N) % N) * 4] = 99; vorig = [x, y]; T.needsUpdate = true; }
       let n = 0; for (const r of rotsen || []) if (r.heel && Math.abs(r.x - camX) < 24 && n < 12) u.uR.value[n++].set(r.x, r.y, r.r, r.ph); for (; n < 12; n++) u.uR.value[n].z = 0; } };
+}
+/** één decorstuk los, voor tests/p2kijk.html */
+export function losDecor(name) {
+  const root = new THREE.Group(), b = builder(); LQ = 1; detail(0.9, () => GEO[name](b)); const g = b.build(), it = new THREE.InstancedBufferAttribute(new Float32Array([1, 1, 1, 0.5]), 4), I = new THREE.Matrix4(); g.setAttribute('iT', it);
+  if (ST.n !== 5) { const m = new THREE.InstancedMesh(g, decorMats()[1], 1); m.setMatrixAt(0, I); m.frustumCulled = false; root.add(m); } else { const v = vel('d_' + name), q = new THREE.BufferGeometry(); q.index = v.geo.index; for (const k in v.geo.attributes) q.setAttribute(k, v.geo.attributes[k]); q.setAttribute('iT', it); const m = new THREE.InstancedMesh(q, platMat(DECOR_VS, v.tex, { ...G }, DECOR_FS), 1); m.setMatrixAt(0, I); m.frustumCulled = false; root.add(m); }
+  return { root };
 }

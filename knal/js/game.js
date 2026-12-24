@@ -263,7 +263,13 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
       case 'naarlevel': setTimeout(() => G.snapCam && G.snapCam(), 0); break;
       case 'raketboem': klapZoom(0.75 + 0.4 * e.q); fx.trail('rook', false); endRide(false); act('stuiter'); play('boem'); burst('knal', s.x, s.y + 0.2, { power: 1.1 + 0.5 * e.q }); burst('brok', s.x, s.y + 0.4, { n: 12, power: 1.1, vx: s.vx * XK * 0.7, kleuren: [0xff3b4a, 0xffcf2e, 0xc89060] }); burst('vonken', s.x, s.y, { n: 12, power: 1.2 }); bump(0.7 + 0.3 * e.q); tril([40, 20, 40]); break;
       case 'slaksprong': klapZoom(0.55 + 0.45 * e.q); if (G.ride) { if (G.ride.rig) G.ride.rig.flash(0); G.ride.setAction('raket'); legLeeg(); const o = (pools.raketslak || []).pop() || kindNew('raketslak'); o.root.visible = true; o.root.position.set(G.ride.root.position.x, 0, -0.15); o.root.rotation.set(0, 0, 0); o.root.scale.copy(G.ride.root.scale); if (o.rig) o.rig.flash(0); o.setAction('kaal'); G.leave = { a: o, k: 'raketslak', t: 0, blijf: true }; } fx.trail('rook', true); ui.tik(null); play('knal'); play('slak'); burst('stof', s.x - 1, 0.2, { power: 1 + e.q }); burst('knal', s.x - 2.6, s.y + 0.6, { power: 0.40 + 0.35 * e.q }); bump(0.3 + 0.5 * e.q); beloon(e); break;
-      case 'vogelweg': ui.tik(null); endRide(true); fx.trail('vuur', false); act('stuiter'); play('vogel'); beloon(e); break;
+      case 'vogelval': play('vogel'); act('vlieg'); klapZoom(0.5); if (G.ride) G.ride.setAction('zadel'); if (!G.stil) ui.tik('Tap: drop on his back!'); break;
+      case 'vogelduik': act('duik'); play('duik'); fx.trail('duik', true); break;
+      case 'vogelraak': fx.trail('duik', false); act('slak'); if (G.ride) G.ride.setAction('zadel'); play('hulp'); play('vleugel'); burst('ring', s.x, s.y, { power: 1.1 }); burst('wolkje', s.x, s.y - 0.4, { power: 0.9 }); bump(0.4); tril([20, 15, 30]); pop(e.mooi ? 'Perfect landing!' : 'Caught!', 'super'); if (!G.stil) { ui.tik('Tap: flap!'); vogelTip = 2.2; } break;
+      case 'vogelmis': ui.tik(null); fx.trail('duik', false); fx.trail('vuur', false); endRide(true); act('vlieg'); play('niet'); play('vogel'); pop('Missed him!', 'rood'); break;
+      case 'vogelau': if (G.ride && G.ride.rig) { G.ride.rig.flash(1); vogelAu = 0.14; } play('prik'); play('vogel'); burst('brok', e.x, e.y, { n: 9, power: 0.9, vx: s.vx * XK * 0.6, kleuren: [0x7a4ad0, 0xfff0d2, 0xff9a3a] }); bump(0.5); tril(35); pop(e.n === 1 ? 'Ouch!' : 'One more and he drops you!', 'rood'); break;
+      case 'vogelaf': klapZoom(0.5); ui.tik(null); endRide(true); fx.trail('vuur', false); act('geprikt'); play('vleugel'); bump(0.4); tril(30); pop('Thrown off!', 'rood'); break;
+      case 'vogelweg': klapZoom(0.9); ui.tik(null); endRide(true); fx.trail('vuur', false); act('stuiter'); play('vogel'); beloon(e); break;
       case 'bliksem': { if (G.ride) G.ride.setAction('flits'); if (!bliksem) { bliksem = actors.createBliksem(); scene.add(bliksem.root); } bliksem.toon(s.x + 0.4, s.y + 0.3, e.x, 0.2); play('donder', { n: e.n }); burst('vonken', e.x, 0.6, { n: 12, power: 1.1 }); burst('stof', e.x, 0.1, { power: 1.5 }); bump(0.3 + 0.05 * e.n); dreun = -0.12; tril(15 + 4 * e.n); if (e.n) geef(e.x, 1.5, e.coins, false, true); if (e.n > 3) pop(e.n + ' at once!', 'super'); break; }
       case 'hogsprong': if (G.ride) G.ride.setAction('spring'); play('sprong'); break;
       case 'hogland': if (G.ride) G.ride.setAction('land'); play('inslag', { vol: 0.5 }); burst('stof', s.x, 0.1, { power: 1.6 }); burst('ring', s.x, 0.3, { power: 1 }); bump(0.4); dreun = -0.2; tril(20); break;
@@ -330,10 +336,10 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
     worm: [['duik', 'Hold your finger down: he dives'], ['omhoog', 'Let go: he leaps out of the ground!']],
     kikker: [['duik', 'He squats when he lands'], ['tik', 'Tap right then: bigger leap!']],
     pluis: [['omhoog', 'You have turbo'], ['duik', 'Hit a dash: longer turbo']],
-    vuurvogel: [['tik', 'Tap: flap up'], ['ster', 'Follow the arcs of cash']],
+    vuurvogel: [['tik', 'Tap: drop onto his back'], ['tik', 'Tap: flap up'], ['ster', 'Follow the cash, dodge the thistles']],
   };
   const kennis = (k, d) => { const g = 'k_' + k; if (meta.state.gezien[g] || G.stil || G.kaart) return; meta.state.gezien[g] = true; G.kaart = true; ui.kennis({ ...d, stappen: KENNIS[k] }, () => { G.kaart = false; }); };
-  const UITLEG = { hemelpijl: 'Tap on green!', raketslak: 'Load up… tap to fire!', geldkar: 'Tap: jump!', vuurvogel: 'Tap: flap!', spin: 'Let go before it eats you!', kanonkrab: 'Tap: shoot where it points!', onweer: 'Tap: lightning!', egel: 'Tap: jump!', worm: 'Hold = dive, let go = leap!', kikker: 'Tap when he lands!' };
+  const UITLEG = { hemelpijl: 'Tap on green!', raketslak: 'Load up… tap to fire!', geldkar: 'Tap: jump!', vuurvogel: '', spin: 'Let go before it eats you!', kanonkrab: 'Tap: shoot where it points!', onweer: 'Tap: lightning!', egel: 'Tap: jump!', worm: 'Hold = dive, let go = leap!', kikker: 'Tap when he lands!' };
   const OPVAL = 1.25;      // hulpjes staan vóór de renners en zijn een slag groter: geen pijltje nodig
   const GROOT = { boembes: 1.2, geldkar: 1.08, pluis: 1.5, spin: 1.2, wolk: 1, kwal: 1.25, ballon: 1.05, bolkikker: 1.05, bij: 1.1, onweer: 1.1, egel: 1, vuurvogel: 1, hemelpijl: 1.15 };
   let spinZicht = 0;      // hangt er een spin in de buurt? dan gaat het beeld wat verder open zodat je hem ziet zitten
@@ -352,6 +358,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
         else { v = { a: grab(e.kind), pool: e.kind, fly: e.fly }; }
         view.set(e.id, v);
       }
+      if (e.type === 'zaad') { if ((v.a.root.visible = Math.abs(x - G.cam.x) < 32)) { v.a.root.position.set(x, y + 0.25 * Math.sin(t * 2.2 + e.ph), 0.05); v.a.update(dt, t, HOPT); } continue; }
       if (e.type === 'veer') { if (!(v.a.root.visible = Math.abs(x - G.cam.x) < 26)) continue; v.a.druk = G.sim.s.veer === e ? Math.max(0.01, e.h - G.sim.s.y) : 0; v.a.root.position.set(x, y - 0.31, -1.3); v.a.root.scale.set(1, 1, 0.25);      // plat en achter de renners en Snuf langs: je vliegt gewoon voor de steel langs
         v.a.update(dt, t, HOPT); continue; }
       if (e.type !== 'hulp' && e.type !== 'wolk') { v.a.hid = e.fly && Math.abs(y - G.cam.y) > G.cam.h * 0.5 + 3; v.a.x = x; v.a.vx = e.vx; if (e.type === 'blub' && !e.fly && (v.a.state === 'loop' || v.a.state === 'paniek')) { const st = G.sim.s.bang ? 'paniek' : 'loop'; if (st !== v.a.state) v.a.set(st); } if (e.type !== 'dorp') v.a.y = y; if (e.fly) v.a.rot = Math.sin(t * 2 + e.ph) * 0.2; }
@@ -361,6 +368,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
   }
 
   // ---------- tollen op een stekelhelm: draaihoek van het duo, stofkring en duizel-lijnen ----------
+  let vogelAu = 0, vogelTip = 0;
   let prikV = null, prikA = 0, prikStof = 0;
   const wervel = new THREE.Group(); wervel.visible = false; scene.add(wervel);
   for (const [r, h, a, w] of [[2.0, 2.4, 0, 1.7], [2.4, 3.5, 2.2, 2.0], [1.9, 4.7, 4.3, 1.6]]) for (const [d, c] of [[0.13, 0x1d1240], [0.065, 0xfff6e0]]) {
@@ -431,7 +439,9 @@ const deukplek = (() => { const S = new THREE.Shape(); S.moveTo(0.05, 2.1); for 
           a.root.scale.setScalar(m); a.root.position.set(x, y - 1.2, 0.3); a.root.rotation.z = z; r.position.set(x + hx * Math.cos(z) - hz * Math.sin(z), y - 1.2 + hx * Math.sin(z) + hz * Math.cos(z), -0.1); r.rotation.z = z + los * (0.55 + 0.30 * Math.sin(t * 23)); HOPT.grip = g;
           bijT -= dt; if (bijT <= 0) { bijT = 0.21; play('zoem', { p: 0.2 + 0.5 * los, vol: 0.35 }); } const h = g < 0.38 ? 'geprikt' : 'slak'; if (G.hero.action !== h) act(h);
         }
-        else if (G.rideKind === 'vuurvogel') a.root.position.set(r.position.x + actors.HANG.x * big, r.position.y + actors.HANG.y * big, 0);
+        else if (G.rideKind === 'vuurvogel') { vogelAu -= dt; if (vogelAu <= 0 && a.rig) a.rig.flash(0); if (vogelTip > 0 && (vogelTip -= dt) <= 0) ui.tik(null);
+          if (s.vf === 0) { a.root.rotation.z = 0; a.root.scale.setScalar(1.15); a.root.position.set(r.position.x + actors.HANG.x * big, r.position.y + actors.HANG.y * big, 0); }
+          else { const m = 1.45, eind = s.vf === 2 ? clamp(1 - (s.modeMax - s.modeT) / 0.34, 0, 1) : 0, z = heroRot = damp(heroRot, s.vf === 2 ? clamp(s.vy * 0.022, -0.32, 0.38) + 0.75 * eind : 0, 13, dt); a.root.scale.setScalar(m); a.root.rotation.z = s.vf === 2 ? z * 0.6 : 0; const bx = s.vf === 1 ? x + s.vbx : x, by = s.vf === 1 ? s.vby : y; a.root.position.set(bx + 0.15 * m, by - 1.72 * m, -0.2); if (s.vf === 2) { r.position.set(x - 0.1 - Math.sin(z) * 0.4, y - 0.05, 0.1); r.rotation.z = z; } HOPT.vy = s.vf === 2 ? s.vy : 0; } }
         else if (G.rideKind === 'worm') {      // de leden volgen het gegraven spoor; Snuf zit op het derde lid
           if (!spoor.length) for (let i = 0; i < 40; i++) spoor.push([x - i * 0.32, y + 1 + i * 0.30]); const h = spoor[0]; if (Math.hypot(x - h[0], y + 1 - h[1]) > 0.05) { spoor.unshift([x, y + 1]); if (spoor.length > 160) spoor.length = 160; }
           let i = 0, over = 0, px = x, py = y + 1; const stap = 0.60 * big; for (let k = 0; k < 14; k++) { let nood = k ? stap : 0; while (nood > 0 && i < spoor.length) { const q = spoor[i], d = Math.hypot(q[0] - px, q[1] - py); if (d >= nood) { px += (q[0] - px) * nood / d; py += (q[1] - py) * nood / d; nood = 0; } else { nood -= d; px = q[0]; py = q[1]; i++; } } LEDEN[k][0] = (px - x) / big; LEDEN[k][1] = (py - y - 1) / big; }
@@ -445,7 +455,7 @@ const deukplek = (() => { const S = new THREE.Shape(); S.moveTo(0.05, 2.1); for 
       }
     }
     HOPT.vx = s.vx; HOPT.vy = s.vy; HOPT.speed = s.vx; HOPT.pull = pullV; HOPT.stick = s.stickT > 0; HOPT.turbo = s.turboT > 0; HOPT.weak = 0;
-    G.hero.root.visible = s.mode !== 'gegeten'; G.hero.update(dt, t, HOPT);
+    G.hero.root.visible = s.mode !== 'gegeten'; G.hero.voor?.(!!G.ride && ['bij', 'onweer', 'egel', 'worm', 'kikker', 'raketslak', 'hemelpijl'].includes(G.rideKind) || (G.rideKind === 'vuurvogel' && !!G.ride && s.vf === 2)); G.hero.update(dt, t, HOPT);
     if (G.leave) { const L = G.leave; L.t += dt; if (L.blijf) { if (L.k === 'geldkar') L.a.root.position.x += s.vx * XK * 0.86 * Math.exp(-L.t * 2.2) * dt; if (L.k === 'raketslak') L.a.root.position.x += s.vx * XK * 1.06 * Math.exp(-L.t * 1.9) * dt; L.a.update(dt, t, HOPT); if (L.t > 1.1) { L.a.root.visible = false; pools[L.k].push(L.a); G.leave = null; } } else { L.a.root.position.x += (L.k === 'raketslak' ? s.vx * XK * 0.55 : s.vx * XK + 12) * dt; L.a.root.position.y += (9 + L.t * 30) * dt * (L.k === 'hemelpijl' ? 2.6 : 1); HOPT.vx = 14; HOPT.vy = 6; L.a.update(dt, t, HOPT); if (L.t > 1.1) { L.a.root.visible = false; pools[L.k].push(L.a); G.leave = null; } } }
     // Plakblub op je rug
     if (s.stickT > 0 && G.phase === 'vlucht') { if (!plakActor) { plakActor = actors.createBlub('plak'); plakActor.setAction('kleef'); scene.add(plakActor.root); } plakActor.root.visible = true; plakActor.root.position.set(hero2.x - 0.55, hero2.y + 0.5, 0.15); plakActor.root.rotation.z = 0.6 + Math.sin(t * 9) * 0.1; plakActor.root.scale.setScalar(0.75); plakActor.update(dt, t); }
@@ -485,7 +495,7 @@ const deukplek = (() => { const S = new THREE.Shape(); S.moveTo(0.05, 2.1); for 
       c.y = Math.max(c.h * 0.5 - BODEM, hero2.y + offY + 1.1 + rideUp - c.h * 0.26); if (G.phase === 'start') c.y = VH * 0.5 - BODEM;
       { const w = fly && G.sim.s.mode === 'worm'; onder = snap || !fly ? 0 : damp(onder, w ? 1 : 0, w ? 7 : 5, dt); if (onder > 0.002) { const u = onder; wormHoog = damp(wormHoog, w ? clamp((hero2.y + 2.4) * 0.98, 0, 9) : 0, 9, dt); c.h = lerp(c.h, 16.6, u); c.y = lerp(c.y, -3.9 + wormHoog, u); } else wormHoog = 0; aarde.sync(fly && (w || onder > 0.01), c.x, hero2.x + 0.5, hero2.y + 1, w, G.sim.s.rotsen); if (!w && onder <= 0.01 && aardeVuil) { aarde.wis(); aardeVuil = false; } if (w) aardeVuil = true; }
     }
-    rideUp = damp(rideUp, G.ride ? { vuurvogel: 4, hemelpijl: 1.5 }[G.rideKind] || 0 : 0, 10, dt); dreun = damp(dreun, 0, 16, dt); shake = Math.max(0, shake - dt * 4.5);
+    rideUp = damp(rideUp, G.ride ? { vuurvogel: G.sim.s.vf === 1 ? 0.8 : G.sim.s.vf === 2 ? 2.8 : 4, hemelpijl: 1.5 }[G.rideKind] || 0 : 0, 10, dt); dreun = damp(dreun, 0, 16, dt); shake = Math.max(0, shake - dt * 4.5);
     const a = Math.min(1, shake * shake) * 0.32, q = clock; shakeX = (Math.sin(q * 97) + Math.sin(q * 61.3 + 2)) * a * 0.4; shakeY = (Math.sin(q * 113 + 1.3) + Math.sin(q * 71.7)) * a * 0.6;
     camera.position.set(c.x + shakeX, c.y + shakeY + dreun, c.h * 0.5 / Math.tan(camera.fov * Math.PI / 360)); camera.rotation.set(0, 0, 0);
   }
@@ -549,7 +559,7 @@ const deukplek = (() => { const S = new THREE.Shape(); S.moveTo(0.05, 2.1); for 
   }
   /** alles één keer tonen en laten tekenen zodat er tijdens de vlucht niets meer gebouwd of gecompileerd wordt */
   function warm(render) {
-    const all = []; for (const k of ['boembes', 'raketslak', 'worm', 'kikker', 'vuurvogel', 'pluis', 'ei', 'wolk', 'kwal', 'ballon', 'bolkikker', 'hemelpijl', 'bij', 'spin', 'kanonkrab', 'geldkar', 'onweer', 'egel']) for (let i = 0; i < (k === 'wolk' || k === 'kwal' || k === 'ballon' || k === 'bolkikker' ? 5 : k === 'boembes' || k === 'raketslak' ? 3 : 2); i++) { pools[k] = pools[k] || []; const a = kindNew(k); all.push(a); }
+    const all = []; for (const k of ['boembes', 'raketslak', 'worm', 'kikker', 'vuurvogel', 'pluis', 'ei', 'wolk', 'kwal', 'ballon', 'bolkikker', 'hemelpijl', 'bij', 'spin', 'kanonkrab', 'geldkar', 'onweer', 'egel', 'zaad']) for (let i = 0; i < (k === 'wolk' || k === 'kwal' || k === 'ballon' || k === 'bolkikker' ? 5 : k === 'boembes' || k === 'raketslak' ? 3 : 2); i++) { pools[k] = pools[k] || []; const a = kindNew(k); all.push(a); }
     for (let i = 0; i < 3; i++) if (!portiers[i]) { portiers[i] = actors.createPortier(i); scene.add(portiers[i].root); }
     if (!plakActor) { plakActor = actors.createBlub('plak'); plakActor.setAction('kleef'); scene.add(plakActor.root); }
     all.forEach((a, i) => { a.root.position.set(-4 + i, 1, -1); a.root.visible = true; a.update(0.016, 0, HOPT); }); portiers.forEach((q) => { q.root.visible = true; }); plakActor.root.visible = true; plakActor.update(0.016, 0);

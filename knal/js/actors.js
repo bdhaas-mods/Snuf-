@@ -18,11 +18,15 @@
 import * as THREE from 'three';
 import { ST, V2D, F2D, reg, hullMat, regHull, setStyle, STIJLEN } from './stijl.js';
 export { setStyle, STIJLEN };
+import { onStyle } from './stijl.js';
 import { TAU, PI, clamp, lerp, damp, sst, fr, hash, back, U, SHADE, FS_HEAD, builder, blobGeo, lathe, sph, tubeGeo, eye, Rig } from './artkit.js';
 import { loadCharacterBase, createCharacter, lodReady } from './character.js';
 import { vlees, bol, zet, druk, streep, vlekje, blad } from './tekenwerk.js';
 import { createBlub, createBlubField, BLUB_KINDS, BLUB_COLORS, opp } from './blubs.js';
 import { VEREN } from './physics.js';
+import { slag, FPS, TEK, platLos, slangen } from './p2.js';
+import { LEDEN } from './p2_held.js';
+import './p2_alles.js';
 import { METER_GROEN, METER_ORANJE } from './balance.js';
 export { createBlub, createBlubField, BLUB_KINDS, BLUB_COLORS };
 export const CENTER = 0.9;
@@ -87,11 +91,16 @@ function makeHero(opt, scale) {
   const cur = new Float32Array(NP), tgt = new Float32Array(NP), ctx = { vx: 0, vy: 0, pull: 0, speed: 0 };
   const pose = { w: 1, gL: new Float32Array(6), gR: new Float32Array(6), sL: new Float32Array(6), sR: new Float32Array(6), lx: 0, lz: 0, tw: 0, udy: 0, hrx: 0, hry: 0, hrz: 0, mo: 0, eye: 1, eyeS: 1, brow: 0, sy: 0 }, arg = { grounded: true, speed: 0, pose };
   let action = 'klaar', k = 0, spr = 0, sprV = 0, first = true;
-  
+  // stijl 5: platte trekpop. Elk deel volgt het bijbehorende botje van het model; het vlak van de tekening is het vlak waar hij in kijkt
+  let pop = null, LD = null, sl = null; const PN = Object.keys(ch.delen), PB = Object.fromEntries(PN.map((n, i) => [n, i])), PM = PN.map(() => new THREE.Matrix4()), pFl = { value: new THREE.Color(0, 0, 0) }, YR = 0.95, inv = new THREE.Matrix4(), rel = new THREE.Matrix4(), soort = 'h_' + opt.name.toLowerCase(), PV = PN.map((n) => { const p = ch.delen[n].userData.pivot; return [p.x * Math.cos(YR) + p.z * Math.sin(YR), p.y]; });
+  const uitS = onStyle((s) => { if (s === 5 && !pop && TEK[soort]) { pop = platLos(soort, PB, PM, pFl); root.add(pop); LD = LEDEN(soort); sl = [0, 1].map((v) => { const q = LD.filter((l) => l[8] === v), s = slangen(q.map((l) => ({ kleur: l[6], dik: l[7] * scale }))); s.L = q; s.mesh.renderOrder = v ? 3.1 : 2.9; pop.add(s.mesh); return s; }); } if (pop) { pop.visible = s === 5; inner.visible = s !== 5; } });
+  const popStand = () => { root.updateWorldMatrix(true, false); dirG.updateWorldMatrix(false, true); inv.copy(root.matrixWorld).invert(); const y = cur[I.yaw], ax = Math.cos(y), az = Math.sin(y); PN.forEach((n, i) => { rel.multiplyMatrices(inv, ch.delen[n].matrixWorld); const e = rel.elements, Y = e[4], Y2 = e[5], los = i > 6, X = los ? Y2 : e[0] * ax + e[8] * az, X2 = los ? -Y : e[1] * ax + e[9] * az, [px, py] = PV[i]; PM[i].set(X, Y, 0, e[12] - X * px - Y * py, X2, Y2, 0, e[13] - X2 * px - Y2 * py, 0, 0, 1, 0, 0, 0, 0, 1); }); for (const [n, x, y] of [['gloveL', -0.15, 0.67], ['gloveR', 0.18, 0.68]]) { const i = PB[n], T = PM[PB.torso].elements, M = PM[i].elements, [px, py] = PV[i], sx = T[0] * x + T[4] * y + T[12], sy = T[1] * x + T[5] * y + T[13], gx = M[0] * px + M[4] * py + M[12], gy = M[1] * px + M[5] * py + M[13], d = Math.hypot(gx - sx, gy - sy), w = clamp((d - 0.55) / 0.3, 0, 1); if (w > 0) { const S = Math.hypot(M[4], M[5]), a0 = Math.atan2(M[5], M[4]), a1 = Math.atan2(sy - gy, sx - gx), a = a0 + Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0)) * w, Y = Math.cos(a) * S, Y2 = Math.sin(a) * S; PM[i].set(Y2, Y, 0, gx - Y2 * px - Y * py, -Y, Y2, 0, gy + Y * px - Y2 * py, 0, 0, 1, 0, 0, 0, 0, 1); } }   // gestrekte arm: de hand wijst van de schouder af
+    const pt = (n, x, y) => { const e = PM[PB[n]].elements; return [e[0] * x + e[4] * y + e[12], e[1] * x + e[5] * y + e[13]]; }; for (const s of sl) s.L.forEach((l, i) => { const a = pt(l[0], l[1], l[2]), b = pt(l[3], l[4], l[5]), d = Math.hypot(b[0] - a[0], b[1] - a[1]); s.zet(i, ...a, ...b, l[3][0] === 'g' ? 0.34 * clamp(1.25 - d, 0.12, 1) : -0.12); }); };
   const self = {
     root, ch, scale, center: CENTER, get action() { return action; }, get time() { return k; },
     setAction(n, extra) { if (!POSES[n]) n = 'vlieg'; if (n === action && n !== 'stuiter' && n !== 'inslag') return; if (action === 'stuiter' || n === 'stuiter' || action === 'bal') cur[I.tilt] = cur[I.tilt] % TAU; if (cur[I.tilt] < -PI * 1.2) cur[I.tilt] += TAU; action = n; k = 0; if (n === 'moe') sprV -= 6; if (n === 'duik') sprV += 9; if (n === 'vlieg' && extra?.launch) sprV += 16; },
-    bump(v) { sprV += v; }, flash: (v) => ch.setFlash(v),
+    bump(v) { sprV += v; }, flash: (v) => { ch.setFlash(v); pFl.value.setRGB(v > 0.02 ? 1 : 0, 0.95 * v, 0.9 * v); },
+    voor(v) { if (!pop || self.v5 === v) return; self.v5 = v; const o = v ? 0.6 : 0; pop.renderOrder = 3 + o; sl[0].mesh.renderOrder = 2.9 + o; sl[1].mesh.renderOrder = 3.1 + o; },      // plat: rijdt hij ergens op, dan hoort zijn been vóór het zadel
     anchor(n, out) { return ch.getAnchor(n, out); },
     update(dt, t, o) { let q = Math.min(dt, 0.5); do { const h = Math.min(q, 0.034); q -= h; self.step(h, t - q, o); } while (q > 1e-4); },
     step(dt, t, o) {
@@ -109,9 +118,9 @@ function makeHero(opt, scale) {
       dirG.rotation.z = a; strG.scale.set(s, Math.min(q, 1.7), Math.min(q, 1.7)); tilt.rotation.z = -a + cur[I.tilt];
       dirG.position.y = C * (air || action === 'stuiter' || action === 'bal' || action === 'vuurvogelhang' || action === 'bubbel' ? CENTER / C : s);   // op de grond: voeten blijven staan
       if (ST.n) { const sm = ch.smeer, sp2 = ctx.speed; let x = 0, y = 0; if (action === 'duik') y = k < 0.03 ? 0.8 : 1.7; else if (action === 'inslag' && k < 0.05) y = 0.6; else if ((action === 'vlieg' || action === 'stuiter') && sp2 > 26) { const q = clamp((sp2 - 40) / 60, 0, 1) * 0.35 + (k < 0.08 ? 1.3 : 0); x = -ctx.vx / sp2 * q; y = -ctx.vy / sp2 * q; } sm.set(x, y); }   // smear: één kant van de tekening wordt uitgetrokken
-      inner.children[0].rotation.y = cur[I.yaw]; ch.update(dt, arg);
+      inner.children[0].rotation.y = cur[I.yaw]; ch.update(dt, arg); if (pop && pop.visible && slag(self, dt)) popStand();
     },
-    dispose() { root.parent?.remove(root); ch.dispose(); },
+    dispose() { uitS(); root.parent?.remove(root); ch.dispose(); },
   };
   self.update(0.016, 0, null); return self;
 }
@@ -230,7 +239,7 @@ export const PORTIER_NAMEN = PORTIERS.map((p) => p.naam);
 const _pg = [];
 export function createPortier(i = 0) {
   i = clamp(i | 0, 0, 2); const D = PORTIERS[i], N = PN(D.ey, D.my, D.ed, D.sh), B = Rig.bones(N);
-  if (!_pg[i]) { const b = builder(); D.build(b, B, N); _pg[i] = b.build(); }
+  if (!_pg[i]) { const b = builder(); D.build(b, B, N); _pg[i] = b.build(); _pg[i].userData.soort = 'portier' + i; }
   const rig = new Rig(_pg[i], N), root = wrap(rig, true), n = rig.n; let action = 'idle', k = 0, u = 0, hp = 1, fl = 0, spr = 0, sprV = 0;
   return {
     root, rig, naam: D.naam, hitY: D.hitY, get action() { return action; }, get done() { return action === 'ko' && k > 1.0; },
@@ -281,7 +290,7 @@ export function createKnalpaddo() {
     b.add(blobGeo((x, y, z) => [x * 1.5, Math.max(0, y) * 0.34 + 0.02, z * 1.15], 24, 12), 0x3fae6a, { b: B.voet, g: 0.2, c2: 0x1d6a6a, gy: [0, 0.3] });
     for (let i = 0; i < 7; i++) { const a = i / 7 * TAU + 0.4, x = Math.cos(a), z = Math.sin(a), L = 1.35 + 0.4 * hash(i); b.tube(0xd9b4ee, [[x * 0.5, 0.42, z * 0.5, 0.2], [x * 0.95, 0.22, z * 0.9, 0.15], [x * L, 0.03, z * L * 0.9, 0.05]], { b: B.voet, g: 0.4, seg: 7 }); }
     for (const [x, z, h, c] of [[1.15, 0.75, 0.5, 0xffb52e], [-1.2, 0.65, 0.62, 0x2fe0d0], [-0.85, 1.0, 0.34, 0xff6ad5], [1.45, 0.3, 0.32, 0x2fe0d0]]) { b.tube(0xfff0dc, [[x, 0, z, 0.08], [x, h, z, 0.06]], { b: B.voet, seg: 6 }); b.add(new THREE.SphereGeometry(1, 14, 7, 0, TAU, 0, PI * 0.55), c, { b: B.voet, p: [x, h - 0.02, z], s: [0.25, 0.2, 0.25], g: 0.8, gl: 0.45 }); }
-    _kp = b.build();
+    _kp = b.build(); _kp.userData.soort = 'knalpaddo';
   }
   const P1 = new THREE.Vector2(0, H * 0.6), P2 = new THREE.Vector2(0, H), rig = new Rig(_kp, N, { bend: true, uniforms: { uP1: { value: P1 }, uP2: { value: P2 }, uH: { value: H }, uFat: { value: 0 } } }), root = wrap(rig, false), n = rig.n;
   let pull = 0, ang = 0.8, ox = 0, oy = 0, vx = 0, vy = 0, free = true, rel = 9, axis = PI / 2, blink = 2, tx = 0, ty = 0, cur = 0;
@@ -310,10 +319,10 @@ export function createKnalpaddo() {
 // =====================================================================================================================
 // HULPJES
 // =====================================================================================================================
-const _hg = new Map(); const geoOf = (k, f) => { if (!_hg.has(k)) { const b = builder(); f(b); _hg.set(k, b.build()); } return _hg.get(k); };
+const _hg = new Map(); const geoOf = (k, f) => { if (!_hg.has(k)) { const b = builder(); f(b); _hg.set(k, b.build()); _hg.get(k).userData.soort = k; } return _hg.get(k); };
 function rigActor(rig, o) {
   strak(rig);
-  const root = wrap(rig, false); let k = 0; const self = { root, rig, action: o.start, r: o.r, cy: o.cy, setAction(a) { if (a === self.action && a !== 'tik') return; self.action = a; k = 0; o.on?.(a, self); }, update(dt, t, q) { dt = Math.min(dt, 0.5); k += dt; rig.rest(); o.anim(rig.n, dt, t, k, self, q || NONE); rig.apply(); }, dispose() { root.parent?.remove(root); rig.dispose(); } };
+  const root = wrap(rig, false); let k = 0; const self = { root, rig, action: o.start, r: o.r, cy: o.cy, setAction(a) { if (a === self.action && a !== 'tik') return; self.action = a; k = 0; o.on?.(a, self); }, update(dt, t, q) { dt = Math.min(dt, 0.5); k += dt; if (!slag(self, dt) && k > dt) return; rig.rest(); o.anim(rig.n, ST.n === 5 ? Math.max(dt, 1 / FPS) : dt, t, k, self, q || NONE); rig.apply(); }, dispose() { root.parent?.remove(root); rig.dispose(); } };
   self.update(0.016, 0); return self;
 }
 const NONE = {};
@@ -898,6 +907,15 @@ o.sx = o.sy = o.sz = 0.001; }
     const dr = S.draad = new THREE.Mesh(draadGeo(), webMat()); { const kn = new THREE.Mesh(_kn, dr.material); kn.position.set(0, -1, 0.02); kn.frustumCulled = false; dr.add(kn); } dr.position.set(0, 0.35, 0.3); dr.frustumCulled = false; dr.visible = false; S.root.add(dr);
     S.hang = (L, dt, t) => { dr.visible = L > 0; if (!L) return; dr.scale.set(1, L + 0.35, 1); dr.rotation.z = 0.028 * Math.sin(t * 1.5); dr.children[0].scale.set(1, 1 / (L + 0.35), 1); dr.children[0].rotation.z = 0.10 * Math.sin(t * 1.5 - 0.9); }; return S;
   },
+  zaad() {   // zwevend distelzaad: een stekelige bol onder een plukje pluis; ontwijken als je op de vuurvogel zit
+    const N = { lijf: [null, 0, 0, 0], pluis: ['lijf', 0, 0.75, 0], bol: ['lijf', 0, 0, 0] }, B = Rig.bones(N);
+    const g = geoOf('zaad', (b) => {
+      b.add(bol(20, 12), 0x8a4ad8, { b: B.bol, s: [0.72, 0.72, 0.6], g: 0.3 }); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, r = 0.68; b.add(new THREE.ConeGeometry(0.15, 0.55, 6), 0xffe0a0, { b: B.bol, p: [Math.cos(a) * (r + 0.2), Math.sin(a) * (r + 0.2), 0], r: [0, 0, a - PI / 2], g: 0 }); }
+      for (const [x, y] of [[-0.25, 0.2], [0.22, 0.1], [0, -0.3]]) b.add(new THREE.ConeGeometry(0.13, 0.4, 6), 0xffe0a0, { b: B.bol, p: [x, y, 0.6], r: [PI / 2 - 0.4, 0, 0], g: 0 });
+      b.tube(0x3f8f4a, [[0, 0.6, 0, 0.07], [0.04, 1.2, 0, 0.05], [0, 1.6, 0, 0.05]], { b: B.pluis, seg: 6 }); for (let i = 0; i < 9; i++) { const a = PI * (0.12 + 0.76 * i / 8), l = 0.95; b.tube(0xfff6e6, [[0, 1.6, 0, 0.035], [Math.cos(a) * l * 0.6, 1.6 + Math.sin(a) * l * 0.6, 0, 0.03], [Math.cos(a) * l, 1.6 + Math.sin(a) * l * 0.85, 0, 0.09]], { b: B.pluis, seg: 5 }); }
+    });
+    return rigActor(new Rig(g, N), { start: 'zweef', r: 1, cy: 0, anim(n, dt, t, k, s) { const p = s.p0 ?? (s.p0 = Math.random() * 6); n.lijf.rz = 0.16 * Math.sin(t * 1.7 + p); n.pluis.rz = 0.14 * Math.sin(t * 2.6 + p + 1); n.pluis.sx = 1 + 0.06 * Math.sin(t * 5 + p); n.bol.rz = 0.25 * Math.sin(t * 1.2 + p); } });
+  },
   vuurvogel() {   // onze vuurvogel: glad lijf, brede waaiers van grote veren, stevige haaksnavel
     const N = { lijf: [null, 0, 1.25, 0], kop: ['lijf', 0.72, 1.72, 0], bek: ['kop', 1.28, 1.98, 0.05], vN: ['lijf', 0.12, 1.62, 0.34], tN: ['vN', -0.12, 2.46, 0.34], vV: ['lijf', 0.12, 1.62, -0.34], tV: ['vV', -0.12, 2.46, -0.34], s1: ['lijf', -0.85, 1.02, 0], s2: ['lijf', -0.85, 1.02, 0], s3: ['lijf', -0.85, 1.02, 0], poot: ['lijf', 0.05, 0.8, 0], kuif: ['kop', 0.86, 2.28, 0], lid: ['kop', 1.09, 2.13, 0.34] }, B = Rig.bones(N), RO = 0xff4b4b, OR = 0xff9226, GO = 0xffcf2e, BL = 0x2f86f0, PA = 0x4452ff, IN = 0x1a0b38;
     const g = geoOf('vuurvogel', (b) => {
@@ -932,10 +950,11 @@ o.sx = o.sy = o.sz = 0.001; }
       b.add(vlees([[1.20, 1.92, 0.03, 0.115, 0.13], [1.42, 1.885, 0.03, 0.085, 0.10], [1.60, 1.865, 0.03, 0.022, 0.04]], { seg: 10, n: 6, k0: 0.3 }), OR, { b: B.bek, g: 0 });
     });
     return rigActor(new Rig(g, N), { start: 'vlieg', r: 1.5, cy: 1.2, anim(n, dt, t, k, s, q) {
-      const slag = s.action === 'slag' && k < 0.32; if (s.action === 'slag' && k <= dt) s.ph = 0; s.ph = (s.ph || 0) + dt * (slag ? 20 : s.action === 'vlieg' ? 9 : 10.5);
+      const slag = s.action === 'slag' && k < 0.32; if (s.action === 'slag' && k <= dt) s.ph = 0; if (s.action === 'slag') s.zw = 1; if (s.action === 'zadel') s.zw = 1; if (s.action === 'vlieg' || s.action === 'grijp') s.zw = 0; s.ph = (s.ph || 0) + dt * (slag ? 20 : s.zw ? 2.4 : s.action === 'vlieg' ? 9 : 10.5);
       // neerslag snel en breed, opslag trager met gevouwen handpennen; het lijf hangt een tel achter de vleugels aan
       const f = s.ph + 0.35 * Math.sin(s.ph), c = Math.cos(f), a = 0.70 - (slag ? 0.95 : 0.74) * c, naijl = 0.50 * Math.sin(f - 0.35), hang = s.action !== 'vlieg', op = Math.max(0, -Math.sin(f)), zw = Math.sin(f - 0.9);
       n.vN.rx = a; n.vV.rx = -a; n.tN.rx = -naijl; n.tV.rx = naijl; n.vN.rz = 0.12 * c + 0.10 * op; n.vV.rz = 0.12 * c + 0.06 * op; n.tN.rz = 0.20 * op - 0.10 * (1 - op); n.tV.rz = 0.20 * op - 0.06 * (1 - op);
+      if (ST.n === 5) { const v = 0.24 + 0.80 * c; n.vN.rx = n.vV.rx = n.tN.rx = n.tV.rx = 0; n.vN.sy = v; n.vV.sy = 0.24 + 0.80 * Math.cos(f - 0.2); n.tN.sy = n.tV.sy = 1 + 0.25 * Math.sin(f - 0.35) * Math.sign(v || 1); n.vN.rz *= 0.6; n.tN.rz *= 0.5; n.tV.rz *= 0.5; }      // plat: de vleugel klapt als een papieren blad om
       n.lijf.y = 0.11 * Math.cos(f - 0.5); s.rz = damp(s.rz || 0, clamp((q.vy || 0) * 0.022, -0.35, 0.4), 12, dt); n.lijf.rz = (hang ? s.rz : 0.05 * Math.sin(t * 2)) + 0.025 * zw; s.st = damp(s.st || 0, n.lijf.rz, 5, dt);
       n.kop.rz = -0.6 * n.lijf.rz + 0.04 * Math.sin(t * 3) - 0.04 * zw; n.kuif.rz = 0.12 * Math.sin(f - 1.6) + (slag ? 0.35 : 0) + 0.3 * (n.lijf.rz - s.st); n.bek.rz = slag ? -0.42 : -0.03 - 0.10 * Math.max(0, Math.sin(t * 1.1) - 0.9) * 8;
       ['s2', 's1', 's3'].forEach((v, i) => { n[v].rz = 0.075 * Math.sin(f - 1.2 - i * 0.7) + 0.05 * Math.sin(t * 2.3 - i) - 0.9 * (n.lijf.rz - s.st) - 0.25 * n.lijf.rz + (slag ? [0, -0.10, 0.10][i] : 0); }); n.poot.rz = hang ? -n.lijf.rz : -0.9 + 0.06 * zw;
