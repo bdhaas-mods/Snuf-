@@ -152,6 +152,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
       pull = np; if (d > 10) ang = clamp(Math.atan2(dy, Math.max(dx, d * 0.25)), 0.14, 1.15);
       act('gespannen');
     },
+    los() { if (G.sim) G.sim.druk(false); },
     up() {
       if (G.sim) G.sim.druk(false);
       if (!dragOn) return; dragOn = false; document.body.classList.remove('sleept');

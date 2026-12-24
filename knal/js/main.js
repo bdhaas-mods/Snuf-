@@ -61,10 +61,12 @@ async function boot() {
   ui.on('character', () => { if (game.phase === 'titel') { game.title(); } });
 
   // invoer: alleen op het canvas; één vinger telt
-  let pid = null; const I = game.input;
+  let pid = null; const I = game.input, vast = new Set();      // vast = vingers die tijdens de vlucht op het scherm staan (de worm stuur je door vast te houden)
   canvas.style.touchAction = 'none';
-  canvas.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && e.button) return; e.preventDefault(); if (game.phase === 'vlucht') { I.down(e.clientX, e.clientY); return; } if (pid !== null) return; pid = e.pointerId; try { canvas.setPointerCapture(pid); } catch (x) {} I.down(e.clientX, e.clientY); });
+  canvas.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && e.button) return; e.preventDefault(); if (game.phase === 'vlucht') { vast.add(e.pointerId); I.down(e.clientX, e.clientY); return; } if (pid !== null) return; pid = e.pointerId; try { canvas.setPointerCapture(pid); } catch (x) {} I.down(e.clientX, e.clientY); });
   canvas.addEventListener('pointermove', (e) => { if (e.pointerId === pid) I.move(e.clientX, e.clientY); });
+  const los = (e) => { if (vast.delete(e.pointerId) && !vast.size) I.los(); };
+  for (const n of ['pointerup', 'pointercancel']) addEventListener(n, los, true); addEventListener('blur', () => { vast.clear(); I.los(); });
   const up = (e) => { if (e.pointerId !== pid) return; pid = null; I.up(); };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', (e) => { if (e.pointerId === pid) { pid = null; I.cancel(); } });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());

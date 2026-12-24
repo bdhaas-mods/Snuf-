@@ -107,7 +107,7 @@ export function maxSpeed(l) { return 46 + 6.2 * l; }
 export function gatePower(l) { return 1 + 0.3 * l; }
 // stekelhelm: zo lang zit je vast (s) en zoveel van je vaart ben je kwijt, per niveau van Stalen Zolen
 export const prikTijd = l => 0.36 + 1.09 * (1 - l / 5), prikVerlies = l => 0.04 + 0.32 * (1 - l / 5);
-export function helperGap(l) { return Math.pow(0.945, l); }
+export function helperGap(l) { return Math.pow(0.845, l); }
 
 // ---------- poppetjes ----------
 export const CHARACTERS = [
@@ -151,7 +151,7 @@ export function gangMeters(g) { const D = gangDiepte(g); let m = 0; for (let r =
 /** kleine schat in het vlees: om de ± 13 kolommen, per zwam op vaste plekken (geeft ook de rij, voor het beeld) */
 export function schatRij(i, c) { const v = c % 13; return v === (5 + i * 3 + (c / 13 | 0) * 4) % 13 ? 4 + (c * 7 + i * 5) % 9 : -1; }
 // taaiheid per meter / per seconde na 35 s, en de geldkraan
-export const TOUGH_X = 0.00014, TOUGH_T = 0.045, COIN_K = 0.81;
+export const TOUGH_X = 0.000084, TOUGH_T = 0.027, COIN_K = 1.13;
 export const END_SIGN = 25216;   // bordje "Wordt vervolgd"; daarna eindeloos moeras
 
 // ---------- portiers ----------

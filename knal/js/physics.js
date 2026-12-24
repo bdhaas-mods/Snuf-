@@ -67,7 +67,7 @@ const WEB_Y = SPIN_OP + 6.8, WEB_R = 3.0;      // spinnenweb boven de spin: midd
 const HULP_PAD = 0.6, HULP_DASH = 0.45, VLIEG_LAAG = 3.4, VLIEG_HOOG = 6.6, GOLF = 0.5;      // extra breedte (m) · hoogtes van vliegers: binnen een gewone stuiter · uitslag van hun golf
 const BEELD = 34, MOE = 0.08;      // pas ruim buiten beeld (m vooruit) kiest een hulpje zijn tempo; daarna ligt het vast en wordt hij alleen heel rustig moe
 const tempo = (v) => Math.max(5, Math.min(v * 0.82, v - 9));      // zo loop je een hulpje met ongeveer 13 m/s in: lang genoeg in beeld om te mikken
-const EERSTE = 44, NOOD_X = 30;      // zolang je er nog geen hebt: meters tot de volgende kans · hoe ver vooruit de redding klaarstaat (net buiten beeld)
+const EERSTE = 260, ZELDEN = 3, NOOD_X = 30;      // zolang je er nog geen hebt: meters tot de volgende kans · hoe ver vooruit de redding klaarstaat (net buiten beeld)
 
 /**
  * cfg: {stats, seed, gates:[{open, gang:Uint32Array}..] (of een getal: deel dat nog dicht is, 0 = open), portier:{n,hp}, boosts:{reserve,raket,voltreffer}, eggChance, ronde (aantal gespeelde rondes; de eerste twee zijn kaal), eerst (figuur dat als eerste langskomt)}
@@ -94,7 +94,7 @@ export function createSim(cfg) {
   const ev = (type, o) => { const e = o || {}; e.type = type; if (e.x === undefined) { e.x = s.x; e.y = s.y; } events.push(e); };
 
   // ---------- spawner ----------
-  let nextBlub = 26, nextHelper = 33 + R() * 17, nextStar = 60 + R() * 40, nextAir = 70 + R() * 20, nextDorp = 24 + R() * 20, nextEgg = R() < ((cfg.eggChance != null ? cfg.eggChance : 0.3) + st.eiKans) ? 350 + R() * 420 : Infinity;
+  let nextBlub = 26, nextHelper = 110 + R() * 60, nextStar = 60 + R() * 40, nextAir = 70 + R() * 20, nextDorp = 24 + R() * 20, nextEgg = R() < ((cfg.eggChance != null ? cfg.eggChance : 0.3) + st.eiKans) ? 350 + R() * 420 : Infinity;
   let miss = 0, first = true, bag = [], mercy = false, lastHelpT = 0;
   const free = [], kaal = cfg.ronde != null && cfg.ronde < 2;      // ronde 1 en 2: alleen het volk en een Gouden Zwam
   let wieZak = [], vlZak = [];      // om de beurt een ander typetje, nooit drie dezelfde op een rij
@@ -152,7 +152,7 @@ export function createSim(cfg) {
     }
     while (nextHelper < lim) {
       const g = nearGate(nextHelper); if (g) { nextHelper = g.x + g.dik + 20; continue; }
-      spawnHelper(nextHelper); nextHelper += !res.hulpjes ? EERSTE * (0.8 + R() * 0.4) : (300 + R() * 180) * (0.77 + s.vx / 150) * st.helperGap * (kaal ? 0.4 : miss >= 2 ? 0.5 : miss ? 0.75 : 1);
+      spawnHelper(nextHelper); nextHelper += !res.hulpjes ? EERSTE * (0.8 + R() * 0.4) : (300 + R() * 180) * (0.77 + s.vx / 150) * ZELDEN * st.helperGap * (kaal ? 0.6 : 1);
     }
     while (nextStar < lim) {
       if (!nearGate(nextStar) && !nearGate(nextStar + 18)) { const n = 5 + Math.floor(R() * 4), h = 3 + R() * 10, a = 1 + R() * 2.5; for (let i = 0; i < n; i++) add('ster', 'ster', nextStar + i * 2.4, h + Math.sin(i / (n - 1) * Math.PI) * a, { hw: 0.7, h: 0.7 }, 0); }
@@ -161,7 +161,7 @@ export function createSim(cfg) {
     for (const g of gates) if (!g.bonus && g.x + 8 < lim && s.x < g.x) { g.bonus = true; for (let i = 0; i < 18; i++) add('ster', 'ster', g.x + g.dik + 8 + (i >> 1) * 2.6, (i & 1 ? 12.2 : 8.4) + Math.sin(i * 0.45) * 1.2, { hw: 0.7, h: 0.7 }, 0); gangMunten(g); }
     if (nextEgg < lim) { if (!nearGate(nextEgg)) add('hulp', 'ei', nextEgg, 5.5, HELPER_DEF.ei, tempo(s.vx)); nextEgg = Infinity; }
     // redding: bijna stil en een tijd niets gehad -> een hulpje net buiten beeld, dat daar rustig wandelt. Nog niets geraakt deze vlucht? Dan telkens een nieuwe kans.
-    if (s.mode === 'vlieg' && s.vx < 17 && !nearGate(s.x + NOOD_X) && (res.hulpjes ? !mercy && !kaal && s.t > 5 && s.t - lastHelpT > 5 : s.t > 1) && !helperAhead()) {
+    if (s.mode === 'vlieg' && s.vx < 17 && !nearGate(s.x + NOOD_X) && !mercy && s.t > 4 && s.t - lastHelpT > 5 && !helperAhead()) {
       mercy = true; if (!res.hulpjes || R() < 0.6) eigen(kaal ? add('blub', 'gulle', s.x + NOOD_X, 0, BLUBS.gulle, 3) : add('hulp', 'boembes', s.x + NOOD_X, 0, HELPER_DEF.boembes, 3), true);
     }
   }
@@ -646,7 +646,7 @@ export function createSim(cfg) {
     for (let i = 0; i < ents.length; i++) {
       const e = ents[i];
       if (e.alive) {
-        if (e.x < s.x - DESPAWN) { if (e.type === 'hulp') { miss++; if (nextHelper > s.x + 200) nextHelper = Math.max(s.x + SPAWN_AHEAD, nextHelper - 130); ev('weg', { id: e.id, etype: 'hulp' }); } else ev('weg', { id: e.id, etype: e.type }); e.alive = false; }
+        if (e.x < s.x - DESPAWN) { if (e.type === 'hulp') { miss++; ev('weg', { id: e.id, etype: 'hulp' }); } else ev('weg', { id: e.id, etype: e.type }); e.alive = false; }
         else if (e.type !== 'ster' && !idle) {       // voor het schot staan ze uitdagend klaar
           if ((e.type === 'blub' && !e.eigen) || e.type === 'wolk') { const m = e.type === 'wolk' ? 0.35 : e.fly ? MEE_LUCHT : MEE, want = e.x > grens ? 0 : clamp(v * m * e.mee * (e.wie !== undefined ? 1 + 0.10 * Math.sin(s.t * 1.3 + e.ph) : 1), Math.min(e.run, v * 0.8 + 1), 80); if (e.vx > -1) e.vx += (want - e.vx) * glad; }
           const rust = e.eigen && e.x > grens;
