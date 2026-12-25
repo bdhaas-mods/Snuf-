@@ -2,7 +2,7 @@
 // Eén vaste simulatiestap met interpolatie; de echte tijd wordt altijd ingehaald (ook bij weinig beelden/s). Geen slow-motion; alleen een
 // K.O. van de portier zet de wereld heel even stil.
 import * as THREE from 'three';
-import { createSim, STEP, VEREN, LAUNCH_Y, PORTIER_X, schotTijd, HELPER_DEF, SPIN_OP, XK, distanceCoins } from './physics.js';
+import { createSim, MAAN, STEP, VEREN, LAUNCH_Y, PORTIER_X, schotTijd, HELPER_DEF, SPIN_OP, XK, distanceCoins } from './physics.js';
 import { GATES, ZONES, PORTIERS, HELPERS, gebied, kmh } from './balance.js';
 import { maakAarde, AARDE_Z } from './world.js';
 import { maakMijn, maakEdel } from './mijn.js';
@@ -34,7 +34,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
     kr.t += dt / kr.T; const q = kr.t % 2; kr.m = q < 1 ? q : 2 - q; const goud = krVak() === 'goud'; if (goud && !kr.in) play('tel', { p: 0.9 }); kr.in = goud; ui.kracht(kr.m, kr.c, kr.g, goud);
   }
   let volg = null, volgOk = false, recOk = false;      // het figuur dat je met afstand vrijspeelt
-  const maanKlap = maakMaan(scene); let slowT = 0;
+  const maanKlap = maakMaan(scene); let slowT = 0, dakK = 0, valK = 0;
   let nextSeed = 0, acc = 0, t = 0, hitT = 0, clock = 0, shake = 0, shakeX = 0, shakeY = 0, dragOn = false, dragX = 0, dragY = 0, pull = 0, pullV = 0, ang = 0.66, weakT = 9, endT = 0, ended = false, zone = -1, lastTap = 0, punch = 0, heroRot = 0, dreun = 0, hudT = 0, flyFrom = null, portN = 0, camOff = 0, plakActor = null;
   const view = new Map();      // entiteit-id -> beeldobject
   const pools = {};            // hulpje-soort -> vrije acteurs
@@ -275,12 +275,10 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
       case 'bijsmak': act('inslag'); G.hero.bump(-7); play('inslag', { p: 1 }); play('grond'); burst('stof', s.x, 0.1, { power: 1.7 }); burst('brok', s.x, 0.4, { n: 7, power: 0.8, vx: s.vx * XK }); bump(1.1); dreun = -0.42; hitT = 0.07; tril([60, 20, 30]); break;
       case 'kwal': act('stuiter'); play('sprong'); play('stuiter', { combo: 6, vol: 0.7 }); if (v) { v.a.setAction('zweef'); v.a.setAction('boing'); } burst('vonken', e.x, e.y + 1.2, { n: 7, power: 0.8, color: 0x2ff0dc }); if (e.dash) { fx.trail('duik', false); bump(0.3); } tril(20); break;
       case 'bolkikker': klapZoom(1.15); { const D = [0, 1]; act('stuiter'); fx.trail('duik', false); play('boem', { vol: 0.8 }); play('kwaak', { n: 4 }); play('spat'); burst('knal', e.x, e.y, { power: 1.5 }); burst('brok', e.x, e.y, { n: 16, power: 1.3, vx: s.vx * XK * 0.5, kleuren: [0x35b85a, 0xd8f05a, 0x35b85a] }); burst('klets', e.x, e.y, { color: 0xd8f05a, n: 10, power: 1.1 }); burst('brok', e.x, e.y - 4.3, { n: 5, power: 1, vx: s.vx * XK * 0.6, kleuren: [0xff8a2a, 0x7a3ad0, 0xffe0b8] }); burst('wolkje', s.x - D[0], s.y - D[1], { power: 1.4 }); pop('Sky high!', 'super'); bump(0.85); hitT = 0.05; tril([50, 20, 30]); break; }
-      case 'glij': endRide(); for (const n of TRAILS) if (n !== 'regenboog') fx.trail(n, false); act('inslag'); play('tok'); play('grond'); burst('stof', e.x - 0.5, e.y + 1, { power: 1.6 }); burst('ring', e.x, e.y + 1, { power: 1.2 }); bump(e.nog ? 0.35 : 0.8); tril(e.nog ? 20 : 40); world.shakeGate(e.i, e.nog ? 0.3 : 0.6); break;
-      case 'glijgrond': act('stuiter'); play('grond'); burst('stof', e.x, 0.1, { power: 1 }); break;
       case 'hoed': act('stuiter'); fx.trail('duik', false); play('sprong'); play('grond'); burst('stof', e.x, e.y, { power: e.dash ? 2 : 1.3 }); burst('ring', e.x, e.y + 0.4, { power: 1.3 }); bump(e.dash ? 0.6 : 0.35); tril(25); break;
       case 'overzwam': pop('OVER THE SHROOM!', 'super', 'groot'); play('gulle'); play('knal', { vol: 0.5 }); burst('vuurwerk', s.x + 4, s.y + 3, { power: 1.2 }); tril([30, 40, 30]); break;
       case 'maanraak': pop('MOON CRASH!', 'super', 'groot'); act('inslag'); play('boem'); play('grond'); maanKlap.raak(s.x, s.y); burst('knal', s.x + 2, s.y + 1, { power: 2 }); ui.flits('#fff', 0.35); bump(1.4); tril([60, 40, 90]); break;
-      case 'maanval': act('slak'); play('slak', { vol: 0.8 }); play('duik'); klapZoom(0.6); fx.trail('duik', false); break;
+      case 'maanval': act('sleur'); play('slak', { vol: 0.8 }); play('duik'); klapZoom(0.6); fx.trail('duik', false); break;
       case 'maanklap': slowT = 2.5; act('inslag'); maanKlap.slag(e.x); play('boem'); play('grond'); play('ko', { vol: 0.8 }); burst('knal', e.x, 1, { power: 2.4 }); burst('brok', e.x, 1, { n: 22, power: 1.8, kleuren: [0xe2cfcf, 0xa98ad0, 0xff5a26, 0xffc23a] }); ui.flits('#fff2c0', 0.35); klapZoom(1.25); bump(1.4); dreun = -1.2; tril([120, 60, 200]); break;
       case 'maanlos': act('vlieg'); play('knal'); play('gulle'); burst('vuurwerk', s.x, 2, { power: 1.4 }); klapZoom(1); bump(0.8); break;
       case 'ruimte': play('gulle', { vol: 0.7 }); klapZoom(0.5); break;
@@ -321,15 +319,15 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
       case 'ster': { const vv = view.get(e.id); if (vv) view.delete(e.id); play('munt'); burst('munten', e.x, e.y, { n: 1, power: 0.6 }); if (s.mode === 'kar' && G.ride) G.ride.setAction('tik'); if (s.mode === 'worm' && G.ride) G.ride.hapT = t; if (e.rit && e.rit % 6 === 0) { play('meter'); burst('vonken', e.x, e.y, { n: 6 }); } break; }
       case 'weg': if (v) { view.delete(e.id); if (v.pool) release(v); else field.kill(v.a, 'direct'); } break;
       // ---------- Reuzenzwam ----------
-      case 'poort': ui.tik(null); endRide(); for (const n of TRAILS) if (n !== 'regenboog') fx.trail(n, false); if (G.hero.action !== 'bal') rol = 0; act('bal'); play('inslag', { p: 0.8 }); world.shakeGate(e.i, 1); bump(0.6); break;
+      case 'poort': { const q = G.sim.gates[e.i]; if ((world.gates?.[e.i]?.bas || 0) !== q.basis || q.vd) world.setGang(e.i, q.gang.slice(), q.basis); } ui.tik(null); endRide(); for (const n of TRAILS) if (n !== 'regenboog') fx.trail(n, false); if (G.hero.action !== 'bal') rol = 0; act('bal'); play('inslag', { p: 0.8 }); world.shakeGate(e.i, 1); bump(0.6); break;
       case 'huid': platT = -1; act('bal'); deuk = 1; hitT = 0.06; bump(1); dreun = -0.3; tril([30, 20, 40]); world.setHuid(e.i, e.y); play('poort', { p: 0.9 }); play('spat', { groot: true }); burst('klets', e.x, e.y, { color: HUID, power: 1.7 }); burst('klets', e.x + 1, e.y + 0.4, { color: VLEES, power: 1.3 }); burst('ring', e.x, e.y, { power: 1.8 }); break;
       case 'flop': platF = 0; act('opbuik'); play('plak'); play('tok', { vol: 0.6 }); burst('stof', s.x - 2, 0.2, { power: 1.1 }); dreun = -0.12; break;
       case 'rolstuit': if (e.op) { play('stuiter', { combo: 3, vol: 0.6 }); deuk = 0.7; bump(0.12); } burst('klets', s.x, s.y + 0.1, { color: VLEES, n: 6, power: 0.7 }); play('spat', { vol: 0.5 }); dreun = -0.08; break;
       case 'hap': world.eet(e.i, e.kolom, e.bits); hapN += e.vers; hapGeld += e.schat ? 0 : e.coins; if (e.schat) { play('gulle'); burst('munten', s.x + 1.5, s.y + 1.2, { n: 9 }); geef(s.x + 1.5, s.y + 1.4, e.coins); } break;
       case 'geldzak': play('gulle'); play('voltreffer'); burst('munten', e.x + 1, e.y + 1, { n: 20, power: 1.5 }); geef(e.x + 1, e.y + 1.4, e.coins, false, true); bump(0.6); tril([20, 20, 40]); pop('Big stash! +' + ui.geld(e.coins), 'super'); break;
-      case 'vast': meta.zetGang(e.i, G.sim.gates[e.i].gang); meta.save(); hitT = 0.05; bump(0.8); tril(50); world.shakeGate(e.i, 0.7); play(e.huid ? 'tok' : 'plak'); burst('klets', s.x + 1, s.y + 0.8, { color: e.huid ? HUID : VLEES, power: 0.9 }); if (e.huid) { hitT = 0.09; bump(1.1); dreun = -0.3; platT = 0; act('pannenkoek'); play('plet', { combo: 1 }); play('spat', { vol: 0.8 }); burst('stof', s.x - 1, s.y + 1, { power: 1.2 }); pop('Splat! Too slow!', 'rood'); } ui.tik(null); break;
+      case 'vast': { const q = G.sim.gates[e.i]; meta.zetGang(e.i, q.gang, false, q.vd); } meta.save(); hitT = 0.05; bump(0.8); tril(50); world.shakeGate(e.i, 0.7); play(e.huid ? 'tok' : 'plak'); burst('klets', s.x + 1, s.y + 0.8, { color: e.huid ? HUID : VLEES, power: 0.9 }); if (e.huid) { hitT = 0.09; bump(1.1); dreun = -0.3; platT = 0; act('pannenkoek'); play('plet', { combo: 1 }); play('spat', { vol: 0.8 }); burst('stof', s.x - 1, s.y + 1, { power: 1.2 }); pop('Splat! Too slow!', 'rood'); } ui.tik(null); break;
       case 'doorbraak': klapZoom(1.25); {
-        const g = G.sim.gates[e.i]; ui.tik(null); ui.wand(null); meta.zetGang(e.i, g.gang); world.setHuid(e.i, s.y + 1, true); world.shakeGate(e.i, 1); hitT = e.eerste ? 0.16 : 0.08; bump(1.4); dreun = -0.4; tril(e.eerste ? [40, 40, 120] : [30, 30, 60]);
+        const g = G.sim.gates[e.i]; ui.tik(null); ui.wand(null); meta.zetGang(e.i, g.gang, false, g.vd); world.setHuid(e.i, s.y + 1, true); world.shakeGate(e.i, 1); hitT = e.eerste ? 0.16 : 0.08; bump(1.4); dreun = -0.4; tril(e.eerste ? [40, 40, 120] : [30, 30, 60]);
         play('poortdoor'); play('vuurwerk'); act('stuiter'); burst('knal', e.x + 1, s.y + 1, { power: 1.6 }); burst('klets', e.x + 1, s.y + 1, { color: HUID, power: 2.2, n: 14 }); burst('klets', e.x + 3, s.y + 1.4, { color: VLEES, power: 1.8, n: 12 }); burst('munten', e.x + 7, s.y + 2, { n: e.eerste ? 18 : 9 }); if (e.eerste) burst('confetti', e.x + 4, s.y + 2, { n: 30, power: 1.4 }); burst('brok', e.x + 1, s.y + 1, { n: 18, power: 1.7, vx: s.vx * XK }); burst('brok', e.x + 4, s.y + 1.5, { n: 8, power: 2.2, vx: s.vx * XK * 1.6 }); fx.screen('flits', 'wit');
         pop(e.eerste ? 'Breakthrough!' : 'Through!', 'super', 'groot'); setTimeout(() => ui.toast((e.eerste ? 'Giant Shroom beaten: +' : 'Shroom bonus: +') + ui.geld(e.coins), 'ster'), 700);
         { const h = HELPERS.find((q) => q.gratis && q.na === e.i + 1); if (h && !G.sim.stats.helpers[h.id]) { G.sim.stats.helpers[h.id] = 1; G.sim.addTest('hulp', h.id, e.x + 110, { bij: 5.5, onweer: 5.5 }[h.id] || 0); kevertip = h.id; } }      // elke zwam geeft een nieuw figuur
@@ -460,7 +458,9 @@ const deukplek = (() => { const S = new THREE.Shape(); S.moveTo(0.05, 2.1); for 
         if (!deukplek.visible) { deukplek.visible = true; deukplek.position.set(x + wand(y + 1.8), y + 1.9, 0.75); } deukplek.scale.setScalar(Math.min(1, u * 14) * (1 + 0.15 * dr));
       } else { platF = -1; deukplek.visible = false; if (deuk > 0.01) { deuk = damp(deuk, 0, 13, dt); r.scale.set(big * (1 - 0.55 * deuk), big * (1 + 0.35 * deuk), big * (1 + 0.35 * deuk)); } }
       rolX = x; rolY = y; HOPT.rol = rol;
-      if (s.mode === 'glij') { r.position.x = x - 0.9; r.position.z = 1.4; r.rotation.z = (heroRot += 7.5 * dt); }      // tuimelt achterover van de steel af
+      if (s.mode === 'maan' && s.fase === 2) {      // met één hand aan het brok: hij slingert er achteraan
+        const h = Math.atan2(s.vy, s.vx * XK), sw = 0.78 * Math.sin(t * 7.5) + 0.22 * Math.sin(t * 17.0), a = h + sw, L = 2.30 * big; r.rotation.z = heroRot = a - Math.PI / 2; r.position.set(x - Math.cos(h) * 0.75 - Math.cos(a) * L, y + 0.9 - Math.sin(h) * 0.75 - Math.sin(a) * L, 0.2);
+      }
       if (cocon) { if (s.mode === 'web') { r.rotation.z = heroRot = damp(heroRot, -0.35 + 0.30 * Math.sin(t * 17), 20, dt); cocon.update(dt, t, HOPT); } else cocon.root.visible = false; }
       if (G.ride) {
         const a = G.ride; a.root.scale.setScalar(big);
@@ -543,6 +543,10 @@ function slakLont(a, s, x, y, z, dt) {      // alleen de raket gloeit rood en kn
       camLead = snap ? want : damp(camLead, want, fly ? 7 : 5, dt);
       const ax = G.phase === 'start' ? 0 : hero2.x + offX; if (G.phase === 'start') camOff = 0; c.x = ax + camLead * w;
       c.y = Math.max(c.h * 0.5 - BODEM, hero2.y + offY + 1.1 + rideUp - c.h * 0.26); if (G.phase === 'start') c.y = VH * 0.5 - BODEM;
+      {      // onder de maan zakt Snuf in beeld, zodat je het plafond op je af ziet komen; tijdens de val komt de camera dichterbij
+        const s0 = G.sim.s, valt = s0.mode === 'maan' && s0.fase === 2, dak = !fly || valt || (s0.mode === 'maan' && s0.fase === 3) ? 0 : clamp((s0.y - MAAN + 95) / 70, 0, 1); dakK = snap ? 0 : damp(dakK, dak, valt ? 3.2 : 4, dt); valK = snap ? 0 : damp(valK, valt ? 1 : 0, valt ? 4 : 9, dt);
+        if (valK > 0.002) { const oud = c.h, bo = hero2.y - c.y; c.h = lerp(c.h, 21, valK); c.y = hero2.y - bo * c.h / oud + 0.13 * c.h * valK; c.x = hero2.x + (c.x - hero2.x) * c.h / oud; } if (dakK > 0.002) c.y += c.h * 0.30 * dakK;
+      }
       { const w = fly && G.sim.s.mode === 'worm'; onder = snap || !fly ? 0 : damp(onder, w ? 1 : 0, w ? 7 : 5, dt); if (onder > 0.002) { const u = onder; wormHoog = damp(wormHoog, w ? clamp((hero2.y + 2.4) * 0.98, 0, 9) : 0, 9, dt); c.h = lerp(c.h, 21, u); c.y = lerp(c.y, -4.6 + wormHoog, u); } else wormHoog = 0; aarde.sync(fly && (w || onder > 0.01), c.x, hero2.x + 0.5, hero2.y + 1, w, G.sim.s.rotsen); edel.sync(fly && w ? G.sim.s.diam : null, c.x, c.h * asp, t); if (!w && onder <= 0.01 && aardeVuil) { aarde.wis(); aardeVuil = false; } if (w) aardeVuil = true; }
     }
     if (G.phase !== 'titel') { const s0 = G.sim.s, m = fly && s0.mijn, diep = m && m.fase && m.u < m.eind + 5 && m.u > 4; if (m && m.fase) mijnNa = { ...m, na: 0 }; else if (mijnNa && ((mijnNa.na += dt) > 1.1 || !fly || snap)) mijnNa = null; else if (mijnNa) mijnNa.u += s0.vx * XK * dt; mijnK = snap || !fly ? 0 : damp(mijnK, diep ? 1 : 0, diep ? 8 : 6, dt); if (mijnK > 0.002) { c.h = lerp(c.h, 26.2, mijnK); c.y = lerp(c.y, -14.05, mijnK); c.x = lerp(c.x, hero2.x + 0.32 * c.h * asp, mijnK); } } mijn.sync(!fly ? null : G.sim.s.mijn ? (G.sim.s.mijn.u > -60 ? G.sim.s.mijn : null) : mijnNa, hero2.x, c.x, c.h * asp, t);
@@ -561,7 +565,7 @@ function slakLont(a, s, x, y, z, dt) {      // alleen de raket gloeit rood en kn
   function finish() {
     ended = true; const sim = G.sim, r = sim.res;
     const result = { ...r, hulp: { ...r.hulp }, afstand: Math.floor(r.afstand), munten: r.munten + distanceCoins(r, sim.stats), afstandMunten: distanceCoins(r, sim.stats), topsnelheid: Math.round(kmh(r.topsnelheid)), hoogte: Math.round(r.hoogte), tijd: Math.round(r.tijd), reden: sim.s.reason, redenTekst: reasonText(sim.s.reason),
-      zwammen: sim.gates.map((g) => ({ open: g.open, gang: g.gang })), portier: { n: sim.portier.n, hp: sim.portier.hp }, seed: G.seed };
+      zwammen: sim.gates.map((g) => { const { 0: gang, ...hoog } = g.gangen; return { open: g.open, gang, hoog }; }), portier: { n: sim.portier.n, hp: sim.portier.hp }, seed: G.seed };
     G.last = result; G.phase = 'uitslag'; fx.screen('vaart', 0); if (onEnd) onEnd(result);
   }
 
@@ -583,7 +587,7 @@ function slakLont(a, s, x, y, z, dt) {      // alleen de raket gloeit rood en kn
       koT += real; const f = Math.min(koT, KO_T); POPT.hp = 0; portier.update(real, clock, POPT); portier.root.position.set(PORTIER_X + 1 + f * 8.5, 0.6 + f * 13 - f * f * 9, 0.4);
       if (koT >= KO_T) { portier.root.visible = false; }
     }
-    syncHero(a, dt); maanKlap.sync(G.phase === 'vlucht' ? sim.s : null, hero2.x, hero2.y, dt, t, XK); syncEnts(a, dt); syncBuit(koT < KO_T ? real : dt); field.update(dt, t, hero2); krStap(dt); syncDots();
+    syncHero(a, dt); maanKlap.sync(G.phase === 'vlucht' ? sim.s : null, hero2.x, hero2.y, dt, t, XK, G.cam); syncEnts(a, dt); syncBuit(koT < KO_T ? real : dt); field.update(dt, t, hero2); krStap(dt); syncDots();
     paddo.update(dt, t);
     if (koT < KO_T) {} else if (koT < 9) portier.root.visible = false; else if (hero2.x < 40) { POPT.hp = G.sim.portier.n === portN ? G.sim.portier.hp / G.sim.portier.max : 0; portier.update(dt, t, POPT); portier.root.visible = true; if (koT >= 9) portier.root.position.x = G.phase === 'titel' ? 6.2 : PORTIER_X; } else portier.root.visible = false;
     dek = damp(dek, portier.dekking, 26, dt); schild.root.visible = portier.root.visible && !portier.los && koT >= 9 && G.phase !== 'titel'; if (schild.root.visible) { schild.root.position.set(PORTIER_X - 1.75, 0.45 + dek * 1.25, 0.75); schild.root.scale.setScalar(1); schild.update(dt, t, HOPT); }

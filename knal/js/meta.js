@@ -63,10 +63,10 @@ export function clean(raw) {
   s.totaal = {}; for (const t of TELLERS) s.totaal[t] = int(obj(r.totaal)[t], 0, 9e9);
   const p = Array.isArray(r.poorten) ? r.poorten : [], z = Array.isArray(r.zwam) ? r.zwam : null;
   s.zwam = B.GATES.map((g, i) => {
-    if (z) return { open: obj(z[i]).open === true, gang: naarHex(vanHex(obj(z[i]).gang, i)) };
+    if (z) { const hoog = {}, h = obj(obj(z[i]).hoog); for (let k = 1; k < 9; k++) if (h[k]) { const t = naarHex(vanHex(h[k], i)); if (t) hoog[k] = t; } return { open: obj(z[i]).open === true, gang: naarHex(vanHex(obj(z[i]).gang, i)), hoog }; }
     // oude Knoestwal (hp over van OUD_HP): open blijft 'ooit doorbroken' met 60% gang, halve schade een evenredig deel
     const f = typeof p[i] === 'number' && isFinite(p[i]) ? Math.max(0, Math.min(1, 1 - p[i] / OUD_HP[i])) : 0;
-    return { open: f >= 1, gang: naarHex(B.gangVan(i, 0.6 * f)) };
+    return { open: f >= 1, gang: naarHex(B.gangVan(i, 0.6 * f)), hoog: {} };
   });
   vrij(s); if (!(r.v >= 4)) for (const q of s.zwam) { q.open = false; q.gang = ''; }      // oude gangen kwamen uit versies waarin je er zo doorheen gleed: alleen wat je nu zelf vreet telt
   const po = obj(r.portier); s.portier = { n: int(po.n, 0, 999), hp: null };
@@ -150,11 +150,12 @@ export const meta = {
 
   // ---------- poorten en portier ----------
   gang(i) { return vanHex(meta.state.zwam[i].gang, i); },
-  zwammen() { return B.GATES.map((g, i) => ({ open: meta.state.zwam[i].open, gang: meta.gang(i) })); },
-  poortHp(i) { const g = B.GATES[i]; return !g || meta.state.zwam[i].open ? 0 : Math.max(1, g.dik - B.gangMeters(meta.gang(i))); },
+  zwammen() { return B.GATES.map((g, i) => ({ open: meta.state.zwam[i].open, gang: meta.gang(i), hoog: Object.fromEntries(Object.entries(meta.state.zwam[i].hoog || {}).map(([k, t]) => [k, vanHex(t, i)])) })); },
+  poortHp(i) { const g = B.GATES[i]; return !g || meta.state.zwam[i].open ? 0 : Math.max(1, g.dik - Math.max(B.gangMeters(meta.gang(i)), ...Object.values(meta.state.zwam[i].hoog || {}).map((t) => B.gangMeters(vanHex(t, i))))); },
   /** gegeten stukken erbij (nooit eraf); open = erdoorheen geweest */
-  zetGang(i, gang, open) { const q = meta.state.zwam[i]; if (!q || !gang) return; const g = meta.gang(i); for (let c = 0; c < g.length; c++) g[c] |= gang[c] | 0; q.gang = naarHex(g); if (open) { q.open = true; vrij(meta.state); } },
-  setPoortHp(i, hp) { const g = B.GATES[i]; if (!g) return; const f = hp === null ? 0 : 1 - Math.max(0, Math.min(g.dik, hp)) / g.dik; meta.state.zwam[i] = { open: f >= 1, gang: naarHex(B.gangVan(i, f)) }; vrij(meta.state); },
+  zetGang(i, gang, open, k = 0) { const q = meta.state.zwam[i]; if (!q || !gang) return; const g = k ? vanHex((q.hoog || (q.hoog = {}))[k], i) : meta.gang(i); for (let c = 0; c < g.length; c++) g[c] |= gang[c] | 0; if (k) q.hoog[k] = naarHex(g); else q.gang = naarHex(g);      // k = verdieping, 0 is de begane grond
+    if (open) { q.open = true; vrij(meta.state); } },
+  setPoortHp(i, hp) { const g = B.GATES[i]; if (!g) return; const f = hp === null ? 0 : 1 - Math.max(0, Math.min(g.dik, hp)) / g.dik; meta.state.zwam[i] = { open: f >= 1, gang: naarHex(B.gangVan(i, f)), hoog: {} }; vrij(meta.state); },
   portier() { const p = meta.state.portier, max = B.portierHp(p.n); return { n: p.n, i: p.n % 3, max, hp: p.hp ?? max, naam: B.PORTIERS[p.n % 3].naam }; },
   setPortier(n, hp) { const s = meta.state; s.portier.n = int(n, 0, 999); s.portier.hp = (typeof hp === 'number' && hp > 0) ? hp : null; },
 
@@ -186,7 +187,7 @@ export const meta = {
     const start = s.rondes === 2 && !s.hulp.raketslak ? Math.max(0, B.helperPrice('raketslak', 0) - s.munten - n('munten')) : 0; r.munten = n('munten') + start; s.munten += n('munten'); s.beste = Math.max(s.beste, n('munten')); s.eieren = Math.min(99, s.eieren + (n('eieren') || (r.ei ? 1 : 0)));
     const extra = B.bonus({ blubs: n('blubs'), combo: n('combo'), voltreffer: n('voltreffer'), munten: n('munten') }, s.zwam.filter((q) => q.open).length, B.derive(s.upgrades, s.hulp).bonusDeel), bonusMunten = Object.values(extra).reduce((a, b) => a + b.geld, 0); s.munten += bonusMunten;
     for (const t of TELLERS) s.totaal[t] += n(t);
-    if (Array.isArray(r.zwammen)) r.zwammen.forEach((q, i) => q && meta.zetGang(i, q.gang, q.open)); delete r.zwammen;
+    if (Array.isArray(r.zwammen)) r.zwammen.forEach((q, i) => { if (!q) return; meta.zetGang(i, q.gang, q.open); for (const k in q.hoog || {}) meta.zetGang(i, q.hoog[k], q.open, +k); }); delete r.zwammen;
     if (r.portier && typeof r.portier === 'object') meta.setPortier(r.portier.n, r.portier.hp);
     if (afstand > s.record) s.record = afstand;
     // opdrachten
