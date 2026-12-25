@@ -225,9 +225,9 @@ export function derive(upgrades = {}, helpers = {}, poppetje = 'snuf') {
     maxSpeed: topSnelheid(n('sjaal')) * REGEL.top,
     gatePower: gatePower(l('wortel')), tand: GATES.map((_, i) => n('tand' + (i + 1))),
     helperGap: helperGap(l('klaver')),
-    goudBreed: 1 + 0.12 * l('bril'), pijlTraag: 1 + 0.08 * l('pijl'), ram: 1 + 0.2 * l('ram'), startHoog: 1.3 * l('start'), stoot: 0.2 + 0.08 * l('stoot'), critV: 1.2 + 0.02 * l('vuist'), koGeld: Math.pow(1.5, n('beloning')),
+    goudBreed: 1 + 0.12 * l('bril'), pijlTraag: 1 + 0.08 * l('pijl'), ram: 1 + 0.2 * l('ram'), startHoog: 1.3 * l('start'), stoot: 0.2 + 0.08 * l('stoot'), critV: 1.2 + 0.02 * l('vuist'), koGeld: Math.pow(1.5, n('beloning')) * REGEL.geld,
     superstuit: 0.5 + 0.045 * l('stuit'), laad: 1 + 0.12 * l('laad'), dreun: 1 + 0.09 * l('dreun'), wolk: 2 * l('wolk'), meewind: 0.16 * l('meewind'),
-    magneet: 0.5 * l('magneet'), sterWaarde: Math.pow(1.35, n('ster')), reis: Math.pow(1.35, n('reis')), kas: 1 + 0.15 * l('kas'), goudKans: 0.003 * l('goud'), bonusDeel: 0.25 + 0.04 * l('bonus'), schat: Math.pow(1.5, n('schat')),
+    magneet: 0.5 * l('magneet'), sterWaarde: Math.pow(1.35, n('ster')), reis: Math.pow(1.35, n('reis')), kas: 1 + 0.15 * l('kas'), goudKans: 0.003 * l('goud'), bonusDeel: 0.25 + 0.04 * l('bonus'), schat: Math.pow(1.5, n('schat')) * REGEL.geld,
     oog: 1 + 0.06 * l('oog'), kussen: l('kussen'), band: 0.07 * l('band'), helm: 1 - 0.18 * l('zolen'), prikT: prikTijd(l('zolen')), prikV: prikVerlies(l('zolen')), veer: 0, veerV: 0, eiKans: 0.08 * l('mand'), boei: l('boei'),
     klim: (n('sjaal') / U.sjaal.max + n('stuit') / U.stuit.max + n('laarzen') / U.laarzen.max) / 3,      // hoe ver je klimkracht is (0..1)
     helpers: hl,

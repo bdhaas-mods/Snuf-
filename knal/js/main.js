@@ -9,6 +9,7 @@ import { sfx } from './sfx.js';
 import { createGame } from './game.js';
 import { GATES } from './balance.js';
 import { tekenPas, onStyle, ST } from './stijl.js';
+import { velHerstel } from './p2.js';
 import { createAdmin } from './admin.js';
 
 const Q = new URLSearchParams(location.search), TEST = Q.has('test');
@@ -26,7 +27,7 @@ function resize() {
   W = Math.max(1, innerWidth); H = Math.max(1, innerHeight);
   const cap = Math.sqrt((ST.n === 5 ? 4e6 : 1.25e6) / (W * H));                 // grens aan het aantal pixels
   renderer.setPixelRatio(TEST ? 0.6 : Math.min(devicePixelRatio || 1, trap()[lvl], cap)); renderer.setSize(W, H, false);
-  camera.aspect = W / H; camera.updateProjectionMatrix(); if (game && game.sim) game.snapCam();
+  camera.aspect = W / H; camera.updateProjectionMatrix(); if (game && game.sim && game.phase !== 'vlucht' && game.phase !== 'einde') game.snapCam(); if (game && game.phase === 'vlucht' && H > W && W <= 900) pause();
 }
 let qSum = 0, qN = 0, wait = 0;
 function watch(ms) {   // elke 24 beelden (~0,4 s) kijken; onder ~52 beelden/s meteen een trede lager, onder ~32 twee
@@ -49,7 +50,7 @@ const _v = new THREE.Vector3();
 function hand() { _v.copy(game.hero.root.position); _v.y += 1; _v.project(camera); return { x: _v.x * 0.5 + 0.5, y: 0.5 - _v.y * 0.5 }; }
 function toTitle() { game.title(); game.snapCam(); show('titel'); sfx.music('menu'); }
 function pause() { if (!game || game.paused || !(game.phase === 'vlucht' || game.phase === 'start')) return; game.input.cancel(); game.paused = true; sfx.pause(true); show('pauze'); }
-function resume() { if (!game || !game.paused) return; game.paused = false; sfx.pause(false); last = 0; show(game.phase === 'start' ? 'start' : 'hud', game.phase === 'start' ? { portier: meta.portier(), terug: true } : undefined); }
+function resume() { if (!game || !game.paused) return; game.paused = false; sfx.pause(false); last = 0; show(game.phase === 'start' ? 'start' : 'hud', game.phase === 'start' ? { portier: meta.portier(), terug: true } : { hou: true }); }
 
 async function boot() {
   world = createWorld(scene, { gates: GATES, quality: TEST ? 0 : 2 }); fx = createFx(scene, { canvas });
@@ -64,13 +65,14 @@ async function boot() {
   ui.on('restart', () => { game.paused = false; sfx.pause(false); toStart(); });
   const admin = createAdmin({ meta, ui, sfx, pas: () => { if (game.sim && game.phase !== 'vlucht') { if (game.phase === 'titel') { game.title(); game.snapCam(); } } } }); ui.on('admin', admin.open); ui.admin = admin.gebruikt();
   { let kt = 0; ui.on('kleren', () => { clearTimeout(kt); kt = setTimeout(() => { if (game.phase === 'titel') game.title(); }, 450); }); }
+  ui.on('reset', () => { if (game.phase === 'titel') game.title(); });
   ui.on('character', () => { if (game.phase === 'titel') { game.title(); } });
 
   // invoer: alleen op het canvas; één vinger telt
-  let pid = null; const I = game.input, vast = new Set();      // vast = vingers die tijdens de vlucht op het scherm staan (de worm stuur je door vast te houden)
+  let pid = null, veegId = null; const I = game.input, vast = new Set();      // vast = vingers die tijdens de vlucht op het scherm staan (de worm stuur je door vast te houden)
   canvas.style.touchAction = 'none';
-  canvas.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && e.button) return; e.preventDefault(); if (game.phase === 'vlucht') { vast.add(e.pointerId); I.down(e.clientX, e.clientY); return; } if (pid !== null) return; pid = e.pointerId; try { canvas.setPointerCapture(pid); } catch (x) {} I.down(e.clientX, e.clientY); });
-  canvas.addEventListener('pointermove', (e) => { if (e.pointerId === pid) I.move(e.clientX, e.clientY); else if (vast.has(e.pointerId)) I.veeg(e.clientY); });
+  canvas.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && e.button) return; e.preventDefault(); if (game.phase === 'vlucht') { vast.add(e.pointerId); veegId = e.pointerId; I.down(e.clientX, e.clientY); return; } if (pid !== null) return; pid = e.pointerId; try { canvas.setPointerCapture(pid); } catch (x) {} I.down(e.clientX, e.clientY); });
+  canvas.addEventListener('pointermove', (e) => { if (e.pointerId === pid) I.move(e.clientX, e.clientY); else if (e.pointerId === veegId && vast.has(e.pointerId)) I.veeg(e.clientY); });
   const los = (e) => { if (vast.delete(e.pointerId) && !vast.size) I.los(); };
   for (const n of ['pointerup', 'pointercancel']) addEventListener(n, los, true); addEventListener('blur', () => { vast.clear(); I.los(); });
   const up = (e) => { if (e.pointerId !== pid) return; pid = null; I.up(); };
@@ -80,7 +82,7 @@ async function boot() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   addEventListener('blur', () => { if (!TEST && !ui.netVol) pause(); });
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); pause(); });
-  canvas.addEventListener('webglcontextrestored', () => { resize(); });
+  canvas.addEventListener('webglcontextrestored', () => { velHerstel(); resize(); });
 
   window.__knal = { game, meta, ui, world, fx, sfx, renderer, scene, camera, THREE, get state() { return { screen, phase: game.phase, paused: game.paused, lvl, s: game.sim && game.sim.s, res: game.sim && game.sim.res }; },
     manual(on) { manual = game.stil = !!on; last = 0; }, tick(dt = 1 / 60, n = 1) { for (let i = 0; i < n; i++) game.update(dt); renderer.render(scene, camera); }, setSeed: (n) => game.setSeed(n), start: toStart, titel: toTitle, pause, resume };

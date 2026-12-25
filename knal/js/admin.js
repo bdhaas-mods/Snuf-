@@ -25,7 +25,8 @@ const CSS = `#admin{position:fixed;inset:0;z-index:90;display:flex;flex-directio
 const lees = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, zet = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); return true; } catch (e) { return false; } };
 
 export function createAdmin({ meta, ui, sfx, pas }) {
-  let el = null, tab = 'Flight', veld = '';
+  let el = null, tab = 'Flight', veld = ''; ui.on('reset', () => zet(KOPIE, null));      // alles gewist: dan ook de kopie van je oude voortgang
+  const zeg = (t) => { ui.toast(t); const n = document.querySelector('#ui .toasts').lastChild, b = el.querySelector('.toasts'); b.textContent = ''; b.append(n); };      // het admin-menu ligt over #ui heen
   const naam = (id) => (B.HELPERS.find((h) => h.id === id) || {}).naam || id;
   const toon = (v, s) => s === S ? v.toFixed(1) + ' s' : '×' + (Math.round(v * 100) / 100);
   const rij = ([k, n, u, , , , s]) => `<div class="a-rij${REGEL[k] !== STD[k] ? ' anders' : ''}" data-k="${k}"><div class="n">${n}${u ? `<small>${u}</small>` : ''}</div><button class="nul" data-a="nul:${k}">reset</button><button class="st" data-a="min:${k}" aria-label="${n} lower">−</button><div class="w">${toon(REGEL[k], s)}</div><button class="st" data-a="plus:${k}" aria-label="${n} higher">+</button></div>`;
@@ -55,24 +56,24 @@ export function createAdmin({ meta, ui, sfx, pas }) {
     tab(t) { zeker = false; tab = t; veld = ''; el.querySelector('.a-lijf').scrollTop = 0; }, klaar: () => sluit(), nul(k) { zetRegel(k, STD[k]); }, min(k) { stap(k, -1); }, plus(k) { stap(k, 1); },
     uit(id) { const l = REGEL.uit ? REGEL.uit.split(',') : [], i = l.indexOf(id); i < 0 ? l.push(id) : l.splice(i, 1); zetRegel('uit', l.join(',')); if (REGEL.alleen === id) zetRegel('alleen', ''); },
     alleen(id) { zetRegel('alleen', id); if (id && isUit(id)) zetRegel('uit', REGEL.uit.split(',').filter((x) => x !== id).join(',')); },
-    begin(n) { zetRegel('begin', +n > 1 ? +n : 0); }, god() { zetRegel('god', REGEL.god ? 0 : 1); },
-    geef(n) { cheat((s) => { s.munten += +n; }); }, ei() { cheat((s) => { s.eieren += 5; }); }, kleren() { cheat((s) => { s.kast = KLEDING.map((k) => k.id); }); ui.toast('The whole wardrobe is open!'); }, hulp() { cheat((s) => { for (const h of B.HELPERS) s.hulp[h.id] = Math.max(1, s.hulp[h.id]); }); },
+    begin(n) { if (+n > 1) bewaarEcht(); zetRegel('begin', +n > 1 ? +n : 0); }, god() { zetRegel('god', REGEL.god ? 0 : 1); },
+    geef(n) { cheat((s) => { s.munten += +n; }); }, ei() { cheat((s) => { s.eieren += 5; }); }, kleren() { cheat((s) => { s.kast = KLEDING.map((k) => k.id); }); zeg('The whole wardrobe is open!'); }, hulp() { cheat((s) => { for (const h of B.HELPERS) s.hulp[h.id] = Math.max(1, s.hulp[h.id]); }); },
     half() { cheat((s) => { for (const u of B.UPGRADES) s.upgrades[u.id] = Math.ceil(u.max / 2); }); }, max() { cheat((s) => { for (const u of B.UPGRADES) s.upgrades[u.id] = u.max; for (const h of B.HELPERS) s.hulp[h.id] = B.HELPER_MAX; }); },
     open() { bewaarEcht(); B.GATES.forEach((g, i) => meta.setPoortHp(i, 0)); meta.save(); }, dicht() { bewaarEcht(); B.GATES.forEach((g, i) => meta.setPoortHp(i, null)); meta.save(); },
     kaal() { cheat((s) => { for (const u of B.UPGRADES) s.upgrades[u.id] = 0; for (const h of B.HELPERS) s.hulp[h.id] = h.start; }); }, blut() { cheat((s) => { s.munten = 0; }); },
-    echt() { const r = lees(KOPIE); if (!r) return; try { meta.load(JSON.parse(r)); meta.save(); zet(KOPIE, null); zetRegel('begin', 0); ui.toast('Your real progress is back!'); } catch (e) {} },
-    kopie() { const t = el.querySelector('textarea'); t.focus(); t.select(); const ok = () => ui.toast('Copied!'); const oud = () => { try { if (document.execCommand('copy')) ok(); } catch (e) {} }; if (navigator.clipboard) navigator.clipboard.writeText(t.value).then(ok, oud); else oud(); return true; },
-    plak() { let r; try { r = JSON.parse(el.querySelector('textarea').value); } catch (e) {} if (!r || typeof r !== 'object') { ui.toast('That text is not right.'); return true; } wisRegel(); for (const k in r) { const q = reg(k); zetRegel(k, q && typeof r[k] === 'number' ? Math.max(q[3], Math.min(q[4], r[k])) : r[k]); } veld = ''; ui.toast('Settings used!'); },
-    alles() { wisRegel(); veld = ''; ui.toast('Everything is back to normal.'); },
+    echt() { const r = lees(KOPIE); if (!r) return; try { meta.load(JSON.parse(r)); meta.save(); zet(KOPIE, null); zetRegel('begin', 0); zeg('Your real progress is back!'); } catch (e) {} },
+    kopie() { const t = el.querySelector('textarea'); t.focus(); t.select(); const ok = () => zeg('Copied!'); const oud = () => { try { if (document.execCommand('copy')) ok(); } catch (e) {} }; if (navigator.clipboard) navigator.clipboard.writeText(t.value).then(ok, oud); else oud(); return true; },
+    plak() { let r; try { r = JSON.parse(el.querySelector('textarea').value); } catch (e) {} if (!r || typeof r !== 'object') { zeg('That text is not right.'); return true; } wisRegel(); for (const k in r) { const q = reg(k); zetRegel(k, q && typeof r[k] === 'number' ? Math.max(q[3], Math.min(q[4], r[k])) : r[k]); } veld = ''; zeg('Settings used!'); },
+    alles() { wisRegel(); veld = ''; zeg('Everything is back to normal.'); },
   };
   function maak() {
     const s = document.createElement('style'); s.textContent = CSS; document.head.appendChild(s);
-    el = document.createElement('div'); el.id = 'admin'; el.hidden = true; el.innerHTML = '<div class="a-kop"></div><div class="a-lijf"></div>'; document.body.appendChild(el);
+    el = document.createElement('div'); el.id = 'admin'; el.hidden = true; el.innerHTML = '<div class="a-kop"></div><div class="a-lijf"></div><div class="toasts" style="pointer-events:none"></div>'; document.body.appendChild(el);
     for (const e of ['pointerdown', 'pointerup', 'pointermove']) el.addEventListener(e, (x) => x.stopPropagation());
     el.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b) return; const [a, ...x] = b.dataset.a.split(':'); if (sfx) sfx.play('klik'); const hou = DOE[a](x.join(':')); bewaarRegel(); if (!hou && !el.hidden) teken(); });
     addEventListener('snufterug', (e) => { if (!el.hidden) { e.preventDefault(); sluit(); } });
   }
   function open() { if (!el) maak(); zet(GEBRUIKT, '1'); ui.admin = true; veld = ''; zeker = false; el.hidden = false; teken(); }
-  function sluit() { el.hidden = true; bewaarRegel(); if (ui.scherm === 'pauze') return; pas(); ui.show(ui.scherm || 'titel'); }
+  function sluit() { el.hidden = true; bewaarRegel(); pas(); if (ui.scherm === 'pauze') return; ui.show(ui.scherm || 'titel'); }
   return { open, sluit, gebruikt: () => !!lees(GEBRUIKT) };
 }

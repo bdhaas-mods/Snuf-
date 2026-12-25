@@ -194,12 +194,12 @@ export const meta = {
     const trek = () => { let q = rnd(), i = 0; while (i < 4 && q >= RANG_KANS[i]) q -= RANG_KANS[i++]; return i; };
     const rang = [trek(), trek(), Math.max(1, trek())]; if (top) rang[2] = 4; if (!top) rang.sort((a, b) => a - b);      // de mooiste ligt rechts
     const had = new Set(), cash = (r) => { const n = geld([0.8, 2, 5, 12, 25][r]); s.munten += n; return { soort: 'sterrenstof', naam: ['Cash', 'Cash Stack', 'Cash Pile', 'Cash Mountain', 'Treasure'][r], aantal: n, tekst: 'For the shop.' }; };
-    const kaart = (k, n) => { s.kaarten[k] = Math.min(99, s.kaarten[k] + n); return { soort: k, aantal: n, ...KAART_INFO[k] }; }, korting = (n) => { s.kortingen = Math.min(9, s.kortingen + n); return { soort: 'korting', naam: 'Discount', aantal: n, tekst: n > 1 ? `Cheaper: your next ${n} buys.` : 'Cheaper: your next buy.' }; };
-    const ei = (n) => { s.eieren = Math.min(99, s.eieren + n); return { soort: 'ei', naam: n > 1 ? 'Extra eggs' : 'Extra egg', aantal: n, tekst: 'Crack on!' }; }, op = (goed) => { const id = meta.gratisNiveau(goed); if (!id) return null; const d = B.HELPERS.find((x) => x.id === id) || B.UPGRADES.find((x) => x.id === id); return { soort: id, naam: d.naam, aantal: 1, tekst: 'Free upgrade!', gratis: true }; };
+    const kaart = (k, n) => { n = Math.min(n, 99 - s.kaarten[k]); if (n < 1) return null; s.kaarten[k] += n; return { soort: k, aantal: n, ...KAART_INFO[k] }; }, korting = (n) => { n = Math.min(n, 9 - s.kortingen); if (n < 1) return null; s.kortingen += n; return { soort: 'korting', naam: 'Discount', aantal: n, tekst: n > 1 ? `Cheaper: your next ${n} buys.` : 'Cheaper: your next buy.' }; };
+    const ei = (n) => { n = Math.min(n, 99 - s.eieren); if (n < 1) return null; s.eieren += n; return { soort: 'ei', naam: n > 1 ? 'Extra eggs' : 'Extra egg', aantal: n, tekst: 'Crack on!' }; }, op = (goed) => { const id = meta.gratisNiveau(goed); if (!id) return null; const d = B.HELPERS.find((x) => x.id === id) || B.UPGRADES.find((x) => x.id === id); return { soort: id, naam: d.naam, aantal: 1, tekst: 'Free upgrade!', gratis: true }; };
     const los = () => KAARTEN[Math.floor(rnd() * KAARTEN.length)], BAK = [
       [cash, () => kaart(los(), 1), () => korting(1)],
       [cash, () => kaart(los(), 2), () => korting(2)],
-      [cash, () => { for (const k of KAARTEN) s.kaarten[k] = Math.min(99, s.kaarten[k] + 1); return { soort: 'voltreffer', naam: 'Full set', aantal: 1, tekst: 'One of every launch card.' }; }, () => ei(1)],
+      [cash, () => { if (KAARTEN.some((k) => s.kaarten[k] >= 99)) return null; for (const k of KAARTEN) s.kaarten[k] = Math.min(99, s.kaarten[k] + 1); return { soort: 'voltreffer', naam: 'Full set', aantal: 1, tekst: 'One of every launch card.' }; }, () => ei(1)],
       [cash, () => op(false), () => ei(2)],
       [cash, () => op(true), () => ei(3)]];
     const kleed = (r) => { const k = meta.vindKleding(r, rnd); return k && { soort: 'kleding', kleding: k.id, naam: k.naam, aantal: 1, tekst: `${k.setNaam} set` }; };

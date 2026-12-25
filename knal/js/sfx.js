@@ -136,7 +136,7 @@ const FX = {
   ei_open(t) { bukMuziek(0.6, 0.35); B('splijt', t, 0.72, { r: 0.9, rev: 0.08 }); vijf(t + 0.42, 52, 0.7, 0.07, { rev: 0.4 }); },
   kaart(t, o) { N('bandpass', t, 900, 5000, 0.07, 0.45, { a: 0.02 }); B('klap', t + 0.08, 0.6, { r: 1.2 }); vijf(t + 0.08, 52 + TOON[Math.round(clamp(o.p ?? 0) * 3)], 0.2, 0.08); },
 };
-const ALIAS = { duik: 'dash', stretch: 'rek', launch: 'knal', bounce: 'stuiter', ground: 'grond', dive: 'dash', splat: 'plet', impact: 'inslag', klap: 'vleugel', explosion: 'boem', explosie: 'boem', ontploffing: 'boem', boembes: 'boem', coin: 'munt', munten: 'munt', crit: 'voltreffer', gate: 'poort', gateBreak: 'poortdoor', poortDoor: 'poortdoor', gateCrack: 'poort',
+const ALIAS = { tok: 'tik_portier', plof: 'grond', duik: 'dash', stretch: 'rek', launch: 'knal', bounce: 'stuiter', ground: 'grond', dive: 'dash', splat: 'plet', impact: 'inslag', klap: 'vleugel', explosion: 'boem', explosie: 'boem', ontploffing: 'boem', boembes: 'boem', coin: 'munt', munten: 'munt', crit: 'voltreffer', gate: 'poort', gateBreak: 'poortdoor', poortDoor: 'poortdoor', gateCrack: 'poort',
   firework: 'vuurwerk', raketslak: 'slak', vuurvogel: 'vogel', flap: 'vleugel', vleugelslag: 'vleugel', click: 'klik', back: 'terug', buy: 'koop', deny: 'niet', egg: 'ei_tik', eggOpen: 'ei_open', card: 'kaart', tired: 'moe', portier: 'tik_portier', hit: 'tik_portier', helper: 'hulp', hop: 'sprong', plakblub: 'plak', reservevuur: 'doorstart' };
 const GAP = { munt: 0.05, rek: 0.07, tel: 0.045, poort: 0.05, stuiter: 0.05, plet: 0.07, inslag: 0.09, krak: 0.05, ei_tik: 0.05, boem: 0.12 };
 

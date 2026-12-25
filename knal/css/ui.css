@@ -427,3 +427,11 @@ button.bk{appearance:none;background:none;border:0;padding:0;font:inherit;pointe
 /* snelheid klein en rustig: de baan blijft vrij; groeit pas als je echt hard gaat */
 .snel b{font-size:1.45rem!important;transform-origin:100% 100%;transition:transform .2s}.snel.vol b{transform:scale(1.6)}.mini b{font-size:1.75rem!important}
 .mini{margin-right:.55rem}.mini .mt,.mini b{transform-origin:100% 50%}
+
+/* smalle schermen en een inkeping: niets over elkaar of uit zijn vak */
+.snel.vol .nodig{margin-bottom:.95rem}
+.cf.bn{gap:.25rem;padding:.25rem .3rem}.cf.bn .ic{width:1.8rem;height:1.8rem}.cf.bn .bon .ic{width:1.05rem;height:1.05rem}.cf.bn small{font-size:max(9px,.64rem)}
+.uk .kopt{font-size:1.55rem}
+#s-poppetjes .poppet{grid-template-rows:minmax(0,1fr) auto}.poppet .pl{height:100%;max-height:11.4rem}.poppet .pl .art{object-fit:contain}
+.brief>.ic{flex:0 1 4.4rem;min-height:2rem}.brief .stand{font-size:.92rem;gap:.3rem}.brief .stand .ic{width:1.2rem;height:1.2rem}
+#s-winkel .tabs{gap:.3rem}#s-winkel .tabs .knop{font-size:1rem;padding:0 .45rem .3rem}
