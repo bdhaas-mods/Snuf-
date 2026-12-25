@@ -150,6 +150,7 @@ export const GATES = [
 ];
 // grote geldzakken in het vlees: vaste plek (kolom, rij), één keer te pakken
 export const ZAKKEN = [[[29, 5]], [[20, 9], [48, 4]], [[25, 5], [52, 10]], [[17, 8], [44, 4]], [[22, 4], [51, 9]]], ZAK_GELD = [500, 6000, 80000, 450000, 2500000];
+export const ZWAM_HX = 172;      // zoveel hoger is de steel dan het deel waar je doorheen kunt: samen met de hoed is een Reuzenzwam 250 m hoog
 export const kolommen = (i) => Math.ceil(GATES[i].dik / KOL);
 /** rechte gang die voor deel f open is (oude opslag, tests) */
 export function gangVan(i, f, rij = 3) { const g = new Uint32Array(kolommen(i)); g.fill(((1 << HAP) - 1) << rij, 0, Math.round(g.length * Math.max(0, Math.min(1, f)))); return g; }
