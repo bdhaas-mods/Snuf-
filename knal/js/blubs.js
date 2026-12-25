@@ -282,7 +282,7 @@ attribute vec3 color; attribute vec3 aMat; attribute float aB; attribute vec4 iA
 #if STIJL > 0
 attribute vec2 iE; varying float vFl;
 #endif
-uniform vec3 uPv[12]; uniform float uTime, uMens, uLift; varying vec3 vC, vN, vW, vM; varying float vF;
+uniform vec3 uPv[12]; uniform float uTime, uMens, uLift, uProp; varying vec3 vC, vN, vW, vM; varying float vF;
 ${V2D}
 vec3 rod(vec3 v, vec3 k, float a) { float c = cos(a), s = sin(a); return v * c + cross(k, v) * s + k * dot(k, v) * (1.0 - c); }
 void main() {
@@ -301,7 +301,8 @@ void main() {
   else if (id == 9) { p.y *= mix(0.62, 1.5, iD.w); p.xz *= mix(1.15, 0.92, iD.w); }
   else if (id == 10) { float a = -iB.z * 1.3 - run * 0.16 * sin(ph * 2.0); p = rod(p, vec3(0.0, 0.0, 1.0), a); n = rod(n, vec3(0.0, 0.0, 1.0), a); }
   else if (id == 11) { p.y += 0.10 * pan - 0.015 * run; }
-  p += pv; if (!leg) p.y += uLift; p.y += bob * (leg ? 0.8 : 1.0);
+  if (uProp > 0.5 && id == 10 && p.y + pv.y > 1.88) { float a = uTime * 23.0 + ph, c = cos(a), s = sin(a); p.xz = vec2(c * p.x + s * p.z, c * p.z - s * p.x); n.xz = vec2(c * n.x + s * n.z, c * n.z - s * n.x); p.y += 0.02 * s; }      // propeller draait om zijn as
+  p += pv; if (!leg) p.y += uLift; if (uProp > 0.5) p.y += 0.13 * sin(uTime * 3.4 + iA.x * 0.05) + 0.018 * sin(uTime * 46.0); p.y += bob * (leg ? 0.8 : 1.0);
   float yy = max(0.0, p.y); if (uMens < 0.5) { p.x += yy * 0.20 * run; p.x += (sin(yy * 4.2 - uTime * 17.0 + ph) * 0.35 + 0.65) * iB.z * yy * 0.42; }      // alleen gelei trekt scheef; het volk leunt als geheel (iD.y)
   float br = 1.0 + 0.025 * sin(uTime * 5.0 + iB.w * 0.1); float sy = sq * br, sx = min(2.1, 1.0 / sqrt(max(sy, 0.05)));
   p.y *= sy; p.xz *= sx; n = normalize(vec3(n.x / sx, n.y / sy, n.z / sx));
@@ -335,8 +336,8 @@ class Batch {
   constructor(kind, cap) {
     const g0 = blubGeo(kind), g = this.geo = new THREE.InstancedBufferGeometry(); g.index = g0.index; for (const k in g0.attributes) g.setAttribute(k, g0.attributes[k]);
     this.cap = cap; this.n = 0; this.a = []; for (const k of ['iA', 'iB', 'iC', 'iD']) { const at = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); at.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, at); this.a.push(at); }
-    this.mat = new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime, uPv: { value: g0.userData.piv }, uMens: { value: MENS[kind] ? 1 : 0 }, uLift: { value: MENS[kind] ? 0 : LIFT } }, vertexShader: VS, fragmentShader: FS, side: THREE.DoubleSide }); reg(this.mat); this.aE = new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2); this.aE.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iE', this.aE);
-    this.uit = onStyle((s) => { const t = 'r_' + kind; if (s === 5 && !this.pm && TEK[t]) { const N = {}; for (const k in B) N[k] = [...g0.userData.piv[B[k]]]; const v = vel(t, B, N), q = new THREE.InstancedBufferGeometry(); q.index = v.geo.index; for (const k in v.geo.attributes) q.setAttribute(k, v.geo.attributes[k]); for (const [i, k] of ['iA', 'iB', 'iC', 'iD'].entries()) q.setAttribute(k, this.a[i]); q.setAttribute('iE', this.aE); q.instanceCount = 0; this.pm = new THREE.Mesh(q, platMat(VSP, v.tex, { uTime: U.uTime, uPv: this.mat.uniforms.uPv, uMens: this.mat.uniforms.uMens, uLift: this.mat.uniforms.uLift }, FSB)); this.pm.frustumCulled = false; this.pm.renderOrder = 2; } if (this.pm && this.mesh) this.kies(s); });
+    this.mat = new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime, uPv: { value: g0.userData.piv }, uMens: { value: MENS[kind] ? 1 : 0 }, uLift: { value: MENS[kind] ? 0 : LIFT }, uProp: { value: kind === 'ballon2' ? 1 : 0 } }, vertexShader: VS, fragmentShader: FS, side: THREE.DoubleSide }); reg(this.mat); this.aE = new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2); this.aE.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iE', this.aE);
+    this.uit = onStyle((s) => { const t = 'r_' + kind; if (s === 5 && !this.pm && TEK[t]) { const N = {}; for (const k in B) N[k] = [...g0.userData.piv[B[k]]]; const v = vel(t, B, N), q = new THREE.InstancedBufferGeometry(); q.index = v.geo.index; for (const k in v.geo.attributes) q.setAttribute(k, v.geo.attributes[k]); for (const [i, k] of ['iA', 'iB', 'iC', 'iD'].entries()) q.setAttribute(k, this.a[i]); q.setAttribute('iE', this.aE); q.instanceCount = 0; this.pm = new THREE.Mesh(q, platMat(VSP, v.tex, { uTime: U.uTime, uPv: this.mat.uniforms.uPv, uMens: this.mat.uniforms.uMens, uLift: this.mat.uniforms.uLift, uProp: this.mat.uniforms.uProp }, FSB)); this.pm.frustumCulled = false; this.pm.renderOrder = /^(goud|gulle|helm)$/.test(kind) ? 2.6 : 2; } if (this.pm && this.mesh) this.kies(s); });
     g.instanceCount = 0; this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.name = 'blub_' + kind; this.hull = regHull(new THREE.Mesh(schilGeo(g, 0.2), hullMat(this.mat, HULL_FS.replace('varying vec3 vC;', 'varying vec3 vC; varying float vFl;').replace('void main() {', 'void main() { if (gl_FrontFacing == (vFl > 0.0)) discard;'), THREE.DoubleSide))); this.mesh.add(this.hull); this.groep = new THREE.Group(); this.groep.add(this.mesh); if (this.pm) this.kies(ST.n);
   }
   kies(s) { if (!this.pm.parent) this.groep.add(this.pm); this.vlak = s === 5; this.mesh.visible = !this.vlak && this.n > 0; this.pm.visible = this.vlak; }

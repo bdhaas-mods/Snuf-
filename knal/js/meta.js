@@ -125,7 +125,7 @@ export const meta = {
   /** het eerstvolgende figuur dat je met afstand vrijspeelt */
   volgende() { return B.HELPERS.filter((h) => h.op > meta.state.record && !(meta.state.hulp[h.id] > 0)).sort((a, b) => a.op - b.op)[0] || null; },
   /** net gekocht en nog nooit ontmoet: die komt als eerste langs */
-  onbekend() { const h = B.HELPERS.find((x) => x.id !== 'gulle' && x.id !== 'boembes' && x.id !== 'bolkikker' && meta.state.hulp[x.id] > 0 && !meta.state.gezien['k_' + x.id]); return h ? h.id : ''; },
+  onbekend() { const h = B.HELPERS.find((x) => x.id !== 'gulle' && x.id !== 'boembes' && x.id !== 'bolkikker' && x.id !== 'walvis' && meta.state.hulp[x.id] > 0 && !meta.state.gezien['k_' + x.id]); return h ? h.id : ''; },
   canBuy(id) { if (meta.dicht(id)) return false; const p = meta.price(id); return p !== null && p <= meta.state.munten; },
   affordable() { return [...B.UPGRADE_IDS, ...B.HELPER_IDS].filter(meta.canBuy); },
   buy(id) {

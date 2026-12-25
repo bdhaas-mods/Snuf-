@@ -33,7 +33,7 @@ export const UPGRADES = [
   { id: 'wortel', naam: 'Chomp Jaws', kort: 'Go deeper into the Giant Shroom.', max: 9, base: 1100, op: 2200, groep: 'zwam' },
   { id: 'dreun', naam: 'Thunder Dash', kort: 'A good dash gives more speed.', max: 9, base: 2000, op: 3800, groep: 'vaart' },
   { id: 'zolen', naam: 'Steel Soles', kort: 'Less time stuck on a spike helmet.', max: 5, base: 2500, op: 5800, groep: 'vaart' },
-  { id: 'meewind', naam: 'Tailwind', kort: 'The air slows you down less.', max: 9, base: 3000, op: 6800, groep: 'vaart' },
+  { id: 'meewind', naam: 'Tailwind', kort: 'Fly high and the wind pushes you faster.', max: 9, base: 3000, op: 6800, groep: 'vaart' },
   // geld: wat je vlucht oplevert
   { id: 'smulzak', naam: 'Deep Pockets', kort: 'More cash per runner.', max: 9, base: 900, op: 0, groep: 'geld' },
   { id: 'magneet', naam: 'Cash Magnet', kort: 'Cash in the air comes to you.', max: 9, base: 800, op: 600, groep: 'geld' },
@@ -71,12 +71,13 @@ export const HELPER_MAX = 4;
 export const HELPERS = [
   { id: 'boembes',   naam: 'Bomber',      kort: 'Land on him: BOOM, way up!',         start: 1, thuis: 0, prijzen: [0, 2500, 30000, 330000] },
   { id: 'bolkikker', naam: 'Bloated Frog', kort: 'Hit him anywhere: sky high!', start: 1, thuis: 0, prijzen: [0, 3000, 35000, 360000] },
+  { id: 'walvis',    naam: 'Cloud Whale', kort: 'Swims way up high. Tap fast: he blows you to the stars!', start: 1, thuis: 0, prijzen: [0, 5000, 60000, 500000] },
   { id: 'gulle',     naam: 'Golden Shroom', kort: 'Stuffed with cash.',                      start: 1, thuis: 0, prijzen: [0, 2000, 25000, 300000] },
   // thuis = in dat gebied komt hij het vaakst langs. op = zo ver moet je ooit gekomen zijn; na = na die zwam in de winkel (gratis = dan krijg je hem cadeau)
   { id: 'raketslak', naam: 'Rocket Snail',   kort: 'Load him up, tap to fire, hold on!',       start: 0, thuis: 0, op: 0,    prijzen: [1250, 9000, 100000, 900000] },
   { id: 'geldkar',   naam: 'Cash Cart',     kort: 'Tap: the cart jumps. Fill it with cash!', start: 0, thuis: 0, op: 600,  prijzen: [2500, 14000, 150000, 1350000] },
   { id: 'kanonkrab', naam: 'Cannon Crab',   kort: 'Tap: you fly where the barrel points.',  start: 0, thuis: 0, op: 1400,  prijzen: [4000, 18000, 200000, 1800000] },
-  { id: 'bij',       naam: 'Rodeo Bee',   kort: 'Tap fast, or she throws you off!', start: 0, thuis: 1, na: 1, gratis: true, prijzen: [12000, 30000, 350000, 3000000] },
+  { id: 'bij',       naam: 'Rodeo Bee',   kort: 'Every tap she turns up or down. Keep tapping!', start: 0, thuis: 1, na: 1, gratis: true, prijzen: [12000, 30000, 350000, 3000000] },
   { id: 'kikker',    naam: 'Bullfrog',      kort: 'Tap right when he lands: bigger leaps!', start: 0, thuis: 1, na: 1, prijzen: [15000, 40000, 300000, 2300000] },
   { id: 'vuurvogel', naam: 'Firebird',   kort: 'Tap to flap, follow the cash.', start: 0, thuis: 1, na: 1, prijzen: [35000, 90000, 600000, 4500000] },
   { id: 'hemelpijl', naam: 'Skyrocket',   kort: 'Tap on green to go higher, three times!',      start: 0, thuis: 2, na: 2, gratis: true, prijzen: [90000, 200000, 1000000, 7000000] },
@@ -101,6 +102,7 @@ export const bijBuit = l => 0.7 + 0.3 * l, BIJ_TIJD = 3.4, BIJ_TIK = 0.125, bijL
 // ---------- formules ----------
 export function launchSpeed(l) { return 41 + 6.2 * l; }
 export function blubLoss(l) { return Math.pow(0.885, l); }
+const GROND = 2.0;      // vaart verlies je alleen op de grond (en een tikje op een hoofd): de grond telt dus zwaar
 export function groundLoss(l) { return Math.pow(0.895, l); }
 export function maxDives(l) { return 3 + (l >= 1) + (l >= 3) + (l >= 5) + (l >= 7) + (l >= 9); }
 export function diveRadius(l) { return 2.5 + 0.22 * l; }
@@ -132,10 +134,10 @@ export const KOL = 2, RIJ = 1, RIJEN = 24, HAP = 3;      // m per kolom, m per r
 // nodig = zo hard (km/u) moet je minstens gaan om door de huid te knallen; een verse dash of turbo scheelt een kwart
 export const GATES = [
   { x: 2600,  dik: 130, huid: 12, nodig: 175, taai: 0.36, naam: 'The First Giant Shroom' },
-  { x: 7600,  dik: 130, huid: 34, nodig: 260, taai: 0.92, naam: 'The Old Giant Shroom' },
-  { x: 13000, dik: 130, huid: 54, nodig: 330, taai: 1.75, naam: 'The Glowing Giant Shroom' },
-  { x: 18800, dik: 130, huid: 70, nodig: 390, taai: 3.0, naam: 'The Frozen Giant Shroom' },
-  { x: 25000, dik: 130, huid: 90, nodig: 440, taai: 5.0, naam: 'The Ember Giant Shroom' },
+  { x: 7600,  dik: 130, huid: 34, nodig: 260, taai: 1.25, naam: 'The Old Giant Shroom' },
+  { x: 13000, dik: 130, huid: 54, nodig: 330, taai: 3.0, naam: 'The Glowing Giant Shroom' },
+  { x: 18800, dik: 130, huid: 70, nodig: 390, taai: 6.0, naam: 'The Frozen Giant Shroom' },
+  { x: 25000, dik: 130, huid: 90, nodig: 440, taai: 10.5, naam: 'The Ember Giant Shroom' },
 ];
 // grote geldzakken in het vlees: vaste plek (kolom, rij), één keer te pakken
 export const ZAKKEN = [[[29, 5]], [[20, 9], [48, 4]], [[25, 5], [52, 10]], [[17, 8], [44, 4]], [[22, 4], [51, 9]]], ZAK_GELD = [500, 6000, 80000, 450000, 2500000];
@@ -193,7 +195,7 @@ export function derive(upgrades = {}, helpers = {}, poppetje = 'snuf') {
     launchSpeed: launchSpeed(l('steel')) * REGEL.launch,
     bounceVy: (22.5 + 0.45 * l('laarzen')) * REGEL.stuiter,
     blubLoss: blubLoss(l('laarzen')) * REGEL.verlies,
-    groundLoss: groundLoss(l('muts')) * 0.70 * REGEL.verlies,
+    groundLoss: groundLoss(l('muts')) * GROND * REGEL.verlies,
     maxDives: maxDives(l('neus')),
     diveRadius: diveRadius(l('neus')) * (poppetje === 'snuf' ? 1.2 : 1),
     extraHop: poppetje === 'pip',
@@ -202,7 +204,7 @@ export function derive(upgrades = {}, helpers = {}, poppetje = 'snuf') {
     gatePower: gatePower(l('wortel')), tand: GATES.map((_, i) => n('tand' + (i + 1))),
     helperGap: helperGap(l('klaver')),
     goudBreed: 1 + 0.12 * l('bril'), pijlTraag: 1 + 0.08 * l('pijl'), ram: 1 + 0.2 * l('ram'), startHoog: 1.3 * l('start'), stoot: 0.2 + 0.08 * l('stoot'), critV: 1.2 + 0.02 * l('vuist'), koGeld: Math.pow(1.5, n('beloning')),
-    superstuit: 0.5 + 0.045 * l('stuit'), laad: 1 + 0.12 * l('laad'), dreun: 1 + 0.09 * l('dreun'), wolk: 2 * l('wolk'), lucht: Math.pow(0.95, l('meewind')) * REGEL.verlies,
+    superstuit: 0.5 + 0.045 * l('stuit'), laad: 1 + 0.12 * l('laad'), dreun: 1 + 0.09 * l('dreun'), wolk: 2 * l('wolk'), meewind: 0.16 * l('meewind'),
     magneet: 0.5 * l('magneet'), sterWaarde: Math.pow(1.35, n('ster')), reis: Math.pow(1.35, n('reis')), kas: 1 + 0.15 * l('kas'), goudKans: 0.003 * l('goud'), bonusDeel: 0.25 + 0.04 * l('bonus'), schat: Math.pow(1.5, n('schat')),
     oog: 1 + 0.06 * l('oog'), kussen: l('kussen'), band: 0.07 * l('band'), helm: 1 - 0.18 * l('zolen'), prikT: prikTijd(l('zolen')), prikV: prikVerlies(l('zolen')), veer: 0, veerV: 0, eiKans: 0.08 * l('mand'), boei: l('boei'),
     helpers: hl,
