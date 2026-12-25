@@ -134,6 +134,11 @@ export function maakMijn(scene) {
     } };
 }
 
+/** diamanten in het vlees van de Reuzenzwammen: lijst van { x, y, R, soort } in de wereld */
+export function maakVleesEdel(root) {
+  const L = [0, 1, 2].map((k) => { const t = new THREE.CanvasTexture(doek(4.4, 4.4, steentje(k))); t.colorSpace = THREE.SRGBColorSpace; const mat = new THREE.MeshBasicMaterial({ map: t, alphaTest: 0.5, toneMapped: false }), geo = new THREE.PlaneGeometry(4.4, 4.4); return [0, 1, 2].map(() => { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = -212.5; m.position.z = -2.25; m.visible = false; root.add(m); return m; }); });
+  return { sync(D, t) { const n = [0, 0, 0]; for (const d of D) if (n[d.soort] < 3) { const m = L[d.soort][n[d.soort]++], s = d.R / 1.15; m.visible = true; m.position.x = d.x; m.position.y = d.y + 0.24 * 2.25; m.rotation.z = 0.05 * Math.sin(t * 1.6 + d.x); m.scale.setScalar(s * (1 + 0.025 * Math.sin(t * 4 + d.x))); } for (let k = 0; k < 3; k++) for (let i = n[k]; i < 3; i++) L[k][i].visible = false; } };
+}
 /** diamanten in de grond voor de Tunnelworm */
 function steentje(k) { return (x) => { const [c, l, rgb, d] = [ZW[0], ZW[1], ZW[2]][k]; licht(x, 2.2, 2.2, 2.2, rgb, 0.75); const T = [[1.05, 1.35], [1.55, 0.85], [2.85, 0.85], [3.35, 1.35]], O = [2.2, 3.45];
   vlak(x, [...T, O], c, 0.17, () => { x.fillStyle = l; pad(x, [[1.05, 1.35], [1.55, 0.85], [1.85, 1.35]]); x.fill(); x.fillStyle = '#ffffff'; pad(x, [[1.55, 0.85], [2.2, 0.85], [1.85, 1.35]]); x.fill(); x.fillStyle = l; pad(x, [[2.2, 0.85], [2.55, 1.35], [1.85, 1.35]]); x.fill(); x.fillStyle = d; pad(x, [[2.55, 1.35], [3.35, 1.35], O]); x.fill(); x.fillStyle = l; pad(x, [[1.05, 1.35], [1.85, 1.35], O]); x.fill(); x.strokeStyle = INK; x.lineWidth = 0.05; x.beginPath(); x.moveTo(1.05, 1.35); x.lineTo(3.35, 1.35); x.moveTo(1.85, 1.35); x.lineTo(2.2, 3.45); x.lineTo(2.55, 1.35); x.stroke(); });

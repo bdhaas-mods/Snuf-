@@ -1,6 +1,6 @@
 // physics.js — pure, deterministische simulatie (geen three, geen DOM, geen Math.random/Date).
 // Vaste stap STEP. De buitenwereld doet: launch() / tap() / step(), en leest `s`, `ents` en `events`.
-import { ZWAM_HX, HELPERS, ZAKKEN, ZAK_GELD, WAARDE, gebied, GATES, END_SIGN, portierHp, koCoins, gulleCoins, TOUGH_X, TOUGH_T, COIN_K, KOL, RIJEN, HAP, kolommen, gangVan, gangDiepte, gangMeters, schatRij, METER_GROEN, METER_ORANJE, METER_TEMPO, bijBuit, BIJ_TIJD, BIJ_TIK, bijLek, karTijd, karBuit } from './balance.js';
+import { diamanten, diaRijen, diaWeg, ZWAM_HX, HELPERS, ZAKKEN, ZAK_GELD, WAARDE, gebied, GATES, END_SIGN, portierHp, koCoins, gulleCoins, TOUGH_X, TOUGH_T, COIN_K, KOL, RIJEN, HAP, kolommen, gangVan, gangDiepte, gangMeters, schatRij, METER_GROEN, METER_ORANJE, METER_TEMPO, bijBuit, BIJ_TIJD, BIJ_TIK, bijLek, karTijd, karBuit } from './balance.js';
 import { REGEL, isUit } from './regel.js';
 
 export const STEP = 1 / 120;
@@ -744,6 +744,7 @@ export function createSim(cfg) {
       const nieuw = (BITS << rij) & ~g.gang[c];
       if (nieuw) { s.happen++;
         for (const [zc, zr] of ZAKKEN[g.i] || []) if (zc === c && Math.abs(zr - rij - 1) <= 2 && !(g.gang[c] >>> zr & 1)) { if (!(g.gang[c] >>> Math.max(0, zr - 2) & 31)) { const m = Math.round(ZAK_GELD[g.i] * Math.sqrt(st.coinMult) * st.schat); res.munten += m; ev('geldzak', { x: s.x, y: s.y, coins: m }); } }
+        for (const d of diamanten(g.i, g.vd)) if (nieuw & diaRijen(d, c) && !diaWeg(d, g.gang)) { const m = Math.round(d.geld * Math.sqrt(st.coinMult) * st.schat); res.munten += m; ev('edelsteen', { x: g.x + d.x, y: g.basis + d.r, R: d.R, soort: d.soort, coins: m }); }
         let n = 0; for (let b = nieuw; b; b &= b - 1) n++; const kaal0 = g.gang[c] === 0, deel = n / HAP; g.gang[c] |= nieuw; s.tel = Math.min(0.5, KOL * 1.1 / Math.max(4, s.eetV)); let week = 1; for (const k in g.gangen) if (+k !== g.vd && g.gangen[k][c]) { week = 0.45; break; }      // heb je hier op een andere hoogte al gegeten, dan is het vlees slap geworden
         s.vx -= g.taai * KOL * deel * week / (st.gatePower * bijt(g.i)); res.gegeten += KOL * deel;
         let m = 2 * deel * WAARDE[g.i] * Math.sqrt(st.coinMult) * st.schat, sch = kaal0 && schatRij(g.i, c) >= 0; if (sch) m += 18 * WAARDE[g.i] * Math.sqrt(st.coinMult) * st.schat; s.eetRest += m; const heel = Math.floor(s.eetRest); s.eetRest -= heel; res.munten += heel; res.eetgeld += heel;

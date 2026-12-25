@@ -18,7 +18,8 @@ import * as THREE from 'three';
 import { TEK, vel, platMat, teken, donker, lichter } from './p2.js';
 import { ST, SU, V2D, F2D, HULL_FS, LAND, INK, reg, hullMat, regHull, onStyle, setZone, setStyle, tikStijl, platteCamera, rawCol, schilGeo } from './stijl.js';
 import { TAU, PI, clamp, lerp, damp, sst, fr, hash, U, builder, blobGeo, lathe, tubeGeo, eye, detail, KO } from './artkit.js';
-import { ZAKKEN, ZWAM_HX } from './balance.js';
+import { ZAKKEN, ZWAM_HX, diamanten, diaWeg } from './balance.js';
+import { maakVleesEdel } from './mijn.js';
 
 export const VIEW = { fov: 36, z: 17.8, minY: 4.3 };   // vaste zoom: ± 25 × 11,6 m
 export const LAUNCH = { paddoX: 0, portierX: 9 };
@@ -717,7 +718,7 @@ function verteGeo(i) {
 
 // ---------------- alles bij elkaar ----------------
 function makeZwam(W, root) {
-  ZU.uNo.value = noiseTex(); const vlees = maakVlees(), hoed = maakHoed(), huid = maakHuid(), flap = maakFlap(), vond = maakVondsten(), verte = W.gates.map((_, i) => verteGeo(i)), alles = [vlees.mesh, hoed.mesh, huid.mesh, flap.mesh, ...vond]; for (const m of [...alles, ...verte]) root.add(m); vlees.u.uGat.value.set(0, 0, 0, 0);
+  ZU.uNo.value = noiseTex(); const vlees = maakVlees(), hoed = maakHoed(), huid = maakHuid(), flap = maakFlap(), vond = maakVondsten(), edel = maakVleesEdel(root), verte = W.gates.map((_, i) => verteGeo(i)), alles = [vlees.mesh, hoed.mesh, huid.mesh, flap.mesh, ...vond]; for (const m of [...alles, ...verte]) root.add(m); vlees.u.uGat.value.set(0, 0, 0, 0);
   const leeg = (g) => { g.tw = Math.ceil((g.dik + 4) / TP); g.sdf = new Uint8Array(g.tw * TH).fill(255); g.tex?.dispose(); const t = g.tex = new THREE.DataTexture(g.sdf, g.tw, TH, THREE.RedFormat, THREE.UnsignedByteType); t.magFilter = t.minFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.generateMipmaps = false; t.needsUpdate = true; g.gang = new Uint32Array(Math.ceil(g.dik / KOL)); g.vuil = true; };
   const stempel = (g, cx, cy, R) => { const r = R + 3.1, i0 = Math.max(0, Math.ceil((cx - r - TX0) / TP - 0.5)), i1 = Math.min(g.tw - 1, Math.floor((cx + r - TX0) / TP - 0.5)), j0 = Math.max(0, Math.ceil((cy - r - TY0) / TP - 0.5)), j1 = Math.min(TH - 1, Math.floor((cy + r - TY0) / TP - 0.5)); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = TX0 + (i + 0.5) * TP - cx, y = TY0 + (j + 0.5) * TP - cy, d = 128 + (Math.sqrt(x * x + y * y) - R) * TK, k = j * g.tw + i; if (d < g.sdf[k]) g.sdf[k] = d < 0 ? 0 : d; } };
   const hap = (g, k, bits) => { for (let r = 0; r < RIJEN; r++) if (bits >>> r & 1) for (let h = 0; h < 2; h++) { const q = hash(k * 2.7 + r * 13.1 + h * 5.3); stempel(g, k * KOL + 0.5 + h, (r + 0.5) * RIJ, 0.78 + 0.42 * q); } g.tex.needsUpdate = true; g.vuil = true; };
@@ -738,7 +739,8 @@ function makeZwam(W, root) {
         const dx = hero.x - (huid.mesh.position.x + s * 8.6), dy = hero.y - 7.2, D = Math.hypot(dx, dy) + 3; u.uLook.value.set(clamp(dx / D, -0.9, 0.9), clamp(dy / D, -0.5, 0.5) * 0.6); u.uLid.value = damp(u.uLid.value, g.shake > 0.25 ? 0.1 : (fr(t / 4.3) > 0.965 ? 0.1 : 0.85), 26, dt); }
       if (h) { flap.u.uO.value.set((kant ? g.x + g.dik - 0.9 : g.x + 0.9), h.y, back(h.t), h.t); flap.u.uMir.value = kant ? -1 : 1; }
       // vondsten: alleen wat in beeld is
-      const k = Math.floor(camX / 5); const dicht = !h && !bin && huid.mesh.visible && na < HB - 15; for (const m of vond) m.visible = vis && m.count > 0 && !dicht; if (vis && (k !== vk || g.vuil)) { vk = k; g.vuil = false; const n = [0, 0, 0]; for (const q of g.schat) { const x = g.x + q.x; if (Math.abs(x - camX) > 23 || n[q.soort] >= 40 || diep(g, q.x, q.y) < (q.s > 2 ? 0.8 : 0.62 * q.s + 0.15)) continue; const m = vond[q.soort], j = n[q.soort]++, c = VTINT[b][q.soort][q.t]; m.setMatrixAt(j, _m.compose(_p.set(x, q.y + BA - 0.24 * 2.25, -2.25), _q.setFromEuler(_e.set(0, 0, q.r)), _s.set(q.s, q.s, q.s))); const T = m.geometry.attributes.iT; T.setXYZW(j, c.r, c.g, c.b, 0); T.needsUpdate = true; }
+      const D = diamanten(b, Math.round(BA / 21)); edel.sync(vis && !(!h && !bin && huid.mesh.visible && na < HB - 15) ? D.filter((d) => Math.abs(g.x + d.x - camX) < 34 && !diaWeg(d, g.gang)).map((d) => ({ x: g.x + d.x, y: BA + d.r, R: d.R, soort: d.soort })) : [], t);
+      const k = Math.floor(camX / 5); const dicht = !h && !bin && huid.mesh.visible && na < HB - 15; for (const m of vond) m.visible = vis && m.count > 0 && !dicht; if (vis && (k !== vk || g.vuil)) { vk = k; g.vuil = false; const n = [0, 0, 0]; for (const q of g.schat) { const x = g.x + q.x; if (Math.abs(x - camX) > 23 || n[q.soort] >= 40 || D.some((d) => Math.abs(d.x - q.x) < d.R + q.s && Math.abs(d.r - q.y) < d.R + q.s) || diep(g, q.x, q.y) < (q.s > 2 ? 0.8 : 0.62 * q.s + 0.15)) continue; const m = vond[q.soort], j = n[q.soort]++, c = VTINT[b][q.soort][q.t]; m.setMatrixAt(j, _m.compose(_p.set(x, q.y + BA - 0.24 * 2.25, -2.25), _q.setFromEuler(_e.set(0, 0, q.r)), _s.set(q.s, q.s, q.s))); const T = m.geometry.attributes.iT; T.setXYZW(j, c.r, c.g, c.b, 0); T.needsUpdate = true; }
         vond.forEach((m, i) => { m.count = n[i]; m.hull.count = n[i]; m.instanceMatrix.needsUpdate = true; m.visible = n[i] > 0 && !dicht; }); }
       // klein aan de horizon, groeit bij het naderen
       W.gates.forEach((q, i) => { const d = q.x - camX, v = verte[i], on = d > 40 && d < 420 && camY < 40; v.visible = on; if (!on) return; const n = Math.pow(clamp((100 - d) / 60, 0, 1), 2), gr = 1.15 + 0.9 * clamp(1 - d / 420, 0, 1) + 0.7 * n, sL = 17.8 / (17.8 + VZ), sx = 7.4 + 13 * sst(200, 420, d) + n * (7 + gr * 6 * sL); _m.makeScale(gr, gr, gr); _m.setPosition(camX + sx / sL, -0.6 - 2 * n, -VZ); v.setMatrixAt(0, _m); v.instanceMatrix.needsUpdate = true; });

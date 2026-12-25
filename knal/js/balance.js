@@ -151,6 +151,18 @@ export const GATES = [
 // grote geldzakken in het vlees: vaste plek (kolom, rij), één keer te pakken
 export const ZAKKEN = [[[29, 5]], [[20, 9], [48, 4]], [[25, 5], [52, 10]], [[17, 8], [44, 4]], [[22, 4], [51, 9]]], ZAK_GELD = [500, 6000, 80000, 450000, 2500000];
 export const ZWAM_HX = 172;      // zoveel hoger is de steel dan het deel waar je doorheen kunt: samen met de hoed is een Reuzenzwam 250 m hoog
+/** diamanten in het vlees: per verdieping k (21 m) een paar, hoe hoger hoe groter en hoe meer waard. x = meters in de zwam, r = midden in rijen, R = halve breedte */
+const DIA = {};
+export function diamanten(i, k) {
+  return DIA[i * 9 + k] ||= (k ? [0.27, 0.72] : [0.62]).map((f, n) => {
+    const h = (q) => { const v = Math.sin((i * 31 + k * 7 + n * 3 + q) * 12.9898) * 43758.5453; return v - Math.floor(v); }, hoog = k + (k ? 0.45 * n : 0), R = 1.15 + 0.36 * hoog, r = k ? R + 2.5 + h(1) * (19 - 2 * R) : 17;
+    return { x: Math.max(25.5 + R, Math.min(GATES[i].dik - 25.5 - R, (f + (h(2) - 0.5) * 0.24) * GATES[i].dik)), r, R, soort: (k + n + i) % 3, geld: Math.round(ZAK_GELD[i] * 0.8 * (1 + 0.55 * hoog + 0.11 * hoog * hoog)) };
+  });
+}
+/** welke rijen van kolom c deze diamant vult (bits) */
+export function diaRijen(d, c) { const u = Math.abs(c * KOL + KOL / 2 - d.x) / d.R; if (u > 1) return 0; const h = d.R * Math.min(1, 1.35 - u); let m = 0; for (let r = 0; r < RIJEN; r++) if (Math.abs(r + 0.5 - d.r) <= h) m |= 1 << r; return m; }
+/** heeft een gang deze diamant al geraakt? */
+export function diaWeg(d, gang) { for (let c = Math.max(0, Math.floor((d.x - d.R) / KOL)); c <= (d.x + d.R) / KOL && c < gang.length; c++) if (gang[c] & diaRijen(d, c)) return true; return false; }
 export const kolommen = (i) => Math.ceil(GATES[i].dik / KOL);
 /** rechte gang die voor deel f open is (oude opslag, tests) */
 export function gangVan(i, f, rij = 3) { const g = new Uint32Array(kolommen(i)); g.fill(((1 << HAP) - 1) << rij, 0, Math.round(g.length * Math.max(0, Math.min(1, f)))); return g; }
