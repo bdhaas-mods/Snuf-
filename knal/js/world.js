@@ -837,7 +837,7 @@ void main(){
     /** kop van de worm (midden van de gang) en de rotsen van deze rit */
     sync(aan, camX, x, y, graaft, rotsen) { M.visible = aan; if (!aan) return; M.position.set(camX, -15 + 0.24 * AARDE_Z, AARDE_Z); u.uKop.value.set(graaft ? x : u.uKop.value.x, graaft ? y : u.uKop.value.y, 0);
       if (graaft) { const van = vorig || [x, y], a = Math.floor(van[0] / 0.5), b = Math.ceil(x / 0.5) + 5; for (let i = a; i <= b; i++) { const q = x > van[0] ? Math.min(1, Math.max(0, (i * 0.5 - van[0]) / (x - van[0]))) : 1; D[(((i % N) + N) % N) * 4] = van[1] + (y - van[1]) * q; } for (let i = b + 1; i < b + 90; i++) D[(((i % N) + N) % N) * 4] = 99; vorig = [x, y]; T.needsUpdate = true; }
-      let n = 0; for (const r of rotsen || []) if (r.heel && Math.abs(r.x - camX) < 24 && n < 12) u.uR.value[n++].set(r.x, r.y, r.r, r.ph); for (; n < 12; n++) u.uR.value[n].z = 0; } };
+      let n = 0; for (const r of rotsen || []) if (r.heel && Math.abs(r.x - camX) < 31 && n < 12) u.uR.value[n++].set(r.x, r.y, r.r, r.ph); for (; n < 12; n++) u.uR.value[n].z = 0; } };
 }
 /** één decorstuk los, voor tests/p2kijk.html */
 export function losDecor(name) {
