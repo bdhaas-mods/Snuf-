@@ -25,7 +25,8 @@ import { vlees, bol, zet, druk, streep, vlekje, blad } from './tekenwerk.js';
 import { createBlub, createBlubField, BLUB_KINDS, BLUB_COLORS, opp } from './blubs.js';
 import { VEREN } from './physics.js';
 import { slag, FPS, TEK, platLos, slangen } from './p2.js';
-import { LEDEN } from './p2_held.js';
+import { LEDEN, kleedVel, kleedWeg } from './p2_held.js';
+import { kleedOpties, kleedRig } from './kleding3d.js';
 import './p2_alles.js';
 import { METER_GROEN, METER_ORANJE } from './balance.js';
 export { createBlub, createBlubField, BLUB_KINDS, BLUB_COLORS };
@@ -86,22 +87,23 @@ const POSES = {
 };
 export const SNUF_ACTIONS = Object.keys(POSES);
 const FAST = { pannenkoek: 90, opbuik: 40, duik: 75, inslag: 90, stuiter: 60, vlieg: 34, gespannen: 40 };
-function makeHero(opt, scale) {
-  const ch = createCharacter({ lod: true, scale, ...opt }); ch.setLodForce(true);
+function makeHero(opt, scale, kl = null) {
+  const ch = createCharacter({ lod: true, scale, ...opt, ...kleedOpties(kl) }); ch.setLodForce(true);
   const root = new THREE.Group(), dirG = new THREE.Group(), strG = new THREE.Group(), tilt = new THREE.Group(), inner = new THREE.Group(), C = 0.9 * scale;
   root.name = opt.name; root.add(dirG); dirG.add(strG); strG.add(tilt); tilt.add(inner); inner.add(ch.root); dirG.position.y = C; inner.position.y = -C;
   const cur = new Float32Array(NP), tgt = new Float32Array(NP), ctx = { vx: 0, vy: 0, pull: 0, speed: 0 };
   const pose = { w: 1, gL: new Float32Array(6), gR: new Float32Array(6), sL: new Float32Array(6), sR: new Float32Array(6), lx: 0, lz: 0, tw: 0, udy: 0, hrx: 0, hry: 0, hrz: 0, mo: 0, eye: 1, eyeS: 1, brow: 0, sy: 0 }, arg = { grounded: true, speed: 0, pose };
   let action = 'klaar', k = 0, spr = 0, sprV = 0, first = true;
   // stijl 5: platte trekpop. Elk deel volgt het bijbehorende botje van het model; het vlak van de tekening is het vlak waar hij in kijkt
-  let pop = null, LD = null, sl = null; const PN = Object.keys(ch.delen), PB = Object.fromEntries(PN.map((n, i) => [n, i])), PM = PN.map(() => new THREE.Matrix4()), pFl = { value: new THREE.Color(0, 0, 0) }, YR = 0.95, inv = new THREE.Matrix4(), rel = new THREE.Matrix4(), soort = 'h_' + opt.name.toLowerCase(), PV = PN.map((n) => { const p = ch.delen[n].userData.pivot; return [p.x * Math.cos(YR) + p.z * Math.sin(YR), p.y]; });
-  const uitS = onStyle((s) => { if (s === 5 && !pop && TEK[soort]) { pop = platLos(soort, PB, PM, pFl); root.add(pop); LD = LEDEN(soort); sl = [0, 1].map((v) => { const q = LD.filter((l) => l[8] === v), s = slangen(q.map((l) => ({ kleur: l[6], dik: l[7] * scale }))); s.L = q; s.mesh.renderOrder = v ? 3.1 : 2.9; pop.add(s.mesh); return s; }); } if (pop) { pop.visible = s === 5; inner.visible = s !== 5; } });
+  let pop = null, LD = null, sl = null; const PN = Object.keys(ch.delen), PB = Object.fromEntries(PN.map((n, i) => [n, i])), PM = PN.map(() => new THREE.Matrix4()), pFl = { value: new THREE.Color(0, 0, 0) }, YR = 0.95, inv = new THREE.Matrix4(), rel = new THREE.Matrix4(), wie = opt.name.toLowerCase(), soort = kleedVel(wie, kl), kr = kleedRig(kl, wie === 'pip' ? '#6a48e8' : '#8a4a22'), PV = PN.map((n) => { const p = ch.delen[n].userData.pivot; return [p.x * Math.cos(YR) + p.z * Math.sin(YR), p.y]; });
+  const uitS = onStyle((s) => { if (s === 5 && !pop && TEK[soort]) { pop = platLos(soort, PB, PM, pFl); root.add(pop); LD = LEDEN(soort, kl); sl = [0, 1].map((v) => { const q = LD.filter((l) => l[8] === v), s = slangen(q.map((l) => ({ kleur: l[6], dik: l[7] * scale }))); s.L = q; s.mesh.renderOrder = v ? 3.1 : 2.9; pop.add(s.mesh); return s; }); } if (pop) { pop.visible = s === 5; inner.visible = s !== 5; } });
+  if (kr) { inner.add(kr.root); const volg = () => kr.volg(ch.delen); kr.mesh.onBeforeRender = kr.hull.onBeforeRender = volg; kr.mesh.frustumCulled = false; }
   const popStand = () => { root.updateWorldMatrix(true, false); dirG.updateWorldMatrix(false, true); inv.copy(root.matrixWorld).invert(); const y = cur[I.yaw], ax = Math.cos(y), az = Math.sin(y); PN.forEach((n, i) => { rel.multiplyMatrices(inv, ch.delen[n].matrixWorld); const e = rel.elements, Y = e[4], Y2 = e[5], los = i > 6, X = los ? Y2 : e[0] * ax + e[8] * az, X2 = los ? -Y : e[1] * ax + e[9] * az, [px, py] = PV[i]; PM[i].set(X, Y, 0, e[12] - X * px - Y * py, X2, Y2, 0, e[13] - X2 * px - Y2 * py, 0, 0, 1, 0, 0, 0, 0, 1); }); for (const [n, x, y] of [['gloveL', -0.15, 0.67], ['gloveR', 0.18, 0.68]]) { const i = PB[n], T = PM[PB.torso].elements, M = PM[i].elements, [px, py] = PV[i], sx = T[0] * x + T[4] * y + T[12], sy = T[1] * x + T[5] * y + T[13], gx = M[0] * px + M[4] * py + M[12], gy = M[1] * px + M[5] * py + M[13], d = Math.hypot(gx - sx, gy - sy), w = clamp((d - 0.55) / 0.3, 0, 1); if (w > 0) { const S = Math.hypot(M[4], M[5]), a0 = Math.atan2(M[5], M[4]), a1 = Math.atan2(sy - gy, sx - gx), a = a0 + Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0)) * w, Y = Math.cos(a) * S, Y2 = Math.sin(a) * S; PM[i].set(Y2, Y, 0, gx - Y2 * px - Y * py, -Y, Y2, 0, gy + Y * px - Y2 * py, 0, 0, 1, 0, 0, 0, 0, 1); } }   // gestrekte arm: de hand wijst van de schouder af
     const pt = (n, x, y) => { const e = PM[PB[n]].elements; return [e[0] * x + e[4] * y + e[12], e[1] * x + e[5] * y + e[13]]; }; for (const s of sl) s.L.forEach((l, i) => { const a = pt(l[0], l[1], l[2]), b = pt(l[3], l[4], l[5]), d = Math.hypot(b[0] - a[0], b[1] - a[1]); s.zet(i, ...a, ...b, l[3][0] === 'g' ? 0.34 * clamp(1.25 - d, 0.12, 1) : -0.12); }); };
   const self = {
     root, ch, scale, center: CENTER, get action() { return action; }, get time() { return k; },
     setAction(n, extra) { if (!POSES[n]) n = 'vlieg'; if (n === action && n !== 'stuiter' && n !== 'inslag') return; if (action === 'stuiter' || n === 'stuiter' || action === 'bal') cur[I.tilt] = cur[I.tilt] % TAU; if (cur[I.tilt] < -PI * 1.2) cur[I.tilt] += TAU; action = n; k = 0; if (n === 'moe') sprV -= 6; if (n === 'duik') sprV += 9; if (n === 'vlieg' && extra?.launch) sprV += 16; },
-    bump(v) { sprV += v; }, flash: (v) => { ch.setFlash(v); pFl.value.setRGB(v > 0.02 ? 1 : 0, 0.95 * v, 0.9 * v); },
+    bump(v) { sprV += v; }, flash: (v) => { kr?.flash(v); ch.setFlash(v); pFl.value.setRGB(v > 0.02 ? 1 : 0, 0.95 * v, 0.9 * v); },
     voor(v) { if (!pop || self.v5 === v) return; self.v5 = v; const o = v ? 0.6 : 0; pop.renderOrder = 3 + o; sl[0].mesh.renderOrder = 2.9 + o; sl[1].mesh.renderOrder = 3.1 + o; },      // plat: rijdt hij ergens op, dan hoort zijn been vóór het zadel
     anchor(n, out) { return ch.getAnchor(n, out); },
     update(dt, t, o) { let q = Math.min(dt, 0.5); do { const h = Math.min(q, 0.034); q -= h; self.step(h, t - q, o); } while (q > 1e-4); },
@@ -122,12 +124,12 @@ function makeHero(opt, scale) {
       if (ST.n) { const sm = ch.smeer, sp2 = ctx.speed; let x = 0, y = 0; if (action === 'duik') y = k < 0.03 ? 0.8 : 1.7; else if (action === 'inslag' && k < 0.05) y = 0.6; else if ((action === 'vlieg' || action === 'stuiter') && sp2 > 26) { const q = clamp((sp2 - 40) / 60, 0, 1) * 0.35 + (k < 0.08 ? 1.3 : 0); x = -ctx.vx / sp2 * q; y = -ctx.vy / sp2 * q; } sm.set(x, y); }   // smear: één kant van de tekening wordt uitgetrokken
       inner.children[0].rotation.y = cur[I.yaw]; ch.update(dt, arg); if (pop && pop.visible && slag(self, dt)) popStand();
     },
-    dispose() { uitS(); root.parent?.remove(root); ch.dispose(); },
+    dispose() { uitS(); root.parent?.remove(root); kr?.dispose(); if (pop) pop.material.dispose(); kleedWeg(soort); ch.dispose(); },
   };
   self.update(0.016, 0, null); return self;
 }
-export function createSnuf() { return makeHero({ name: 'Snuf', nose: 1.12 }, 1.22); }
-export function createPip() { return makeHero({ name: 'Pip', hoodie: 0xffb52e, scarf: 0x37d8ff, hair: 0x7a5cff, nose: 0.75 }, 0.98); }
+export function createSnuf(kleren = null) { return makeHero({ name: 'Snuf', nose: 1.12 }, 1.22, kleren); }
+export function createPip(kleren = null) { return makeHero({ name: 'Pip', hoodie: 0xffb52e, scarf: 0x37d8ff, hair: 0x7a5cff, nose: 0.75 }, 0.98, kleren); }
 
 // =====================================================================================================================
 // gezicht en ledematen voor de grote figuren (kijkrichting 3/4 naar de camera)

@@ -32,7 +32,7 @@ export const hoekig = (v) => { const p = v.map((q) => [q[0], q[1]]); p.klaar = 1
 export const eiv = (x, y, rx, ry, rot = 0) => { const p = ovaal(x, y, rx, ry, rot); p.klaar = 1; return p; };
 
 // ---- de Pen ----
-class Pen {
+export class Pen {
   constructor(c, meet) { this.c = c; this.m = meet; this.b = [1e9, 1e9, -1e9, -1e9]; this.dicht = 0; }      // meet: alleen de maat opnemen
   _box(v, r) { if (this.dicht) return; const d = doos(v), b = this.b; b[0] = Math.min(b[0], d[0] - r); b[1] = Math.min(b[1], d[1] - r); b[2] = Math.max(b[2], d[2] + r); b[3] = Math.max(b[3], d[3] + r); }
   /** gevulde vorm met schaduwrand en inktlijn. o: ink (lijndikte, 0 = geen), lijn (kleur), schaduw (false | kleur), licht (false | kleur), diep (hoe breed de schaduw, 0..1), kant ([dx, dy] waar het licht vandaan komt), bibber */
@@ -84,6 +84,8 @@ export function vel(soort, B, N) {
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.NoColorSpace; t.premultiplyAlpha = true; t.anisotropy = 4; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('aB', new THREE.Float32BufferAttribute(ab, 1)); g.setIndex(I);
   const r = { tex: t, geo: g, W, H, orde: T.orde ?? 3 }; t.onUpdate = () => { cv.width = cv.height = 0; t.onUpdate = null; }; if (typeof window !== 'undefined' && window.__p2houd) t.onUpdate = null; _vel.set(soort, r); return r;
 }
+/** een vel dat niet meer nodig is (andere kleren aan) */
+export const velWeg = (soort) => { const v = _vel.get(soort); if (v) { v.tex.dispose(); v.geo.dispose(); _vel.delete(soort); } delete TEK[soort]; };
 export const FSP = 'varying vec2 vU; uniform sampler2D map; uniform vec3 uFlash; uniform float uAlpha; void main(){ vec4 c = texture2D(map, vU, -0.8); if (c.a < 0.004) discard; c.rgb = mix(c.rgb, (uFlash.b < 0.001 ? vec3(1.0, 0.16, 0.10) : vec3(1.0, 0.97, 0.90)) * c.a, step(0.001, uFlash.r) * (uFlash.b < 0.001 ? 0.55 : 0.88)); gl_FragColor = c * uAlpha; }';
 const NULF = { value: new THREE.Color(0, 0, 0) }, EEN = { value: 1 };
 export const platMat = (vs, tex, uni = {}, fs = FSP) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, premultipliedAlpha: true, side: THREE.DoubleSide, uniforms: { map: { value: tex }, uFlash: NULF, uAlpha: EEN, ...uni }, vertexShader: vs, fragmentShader: fs });

@@ -26,6 +26,8 @@
 //   Laagtijd: ui.show('winkel'|'poppetjes'|'opdrachten'|'ei') regelt de UI zelf, ook het teruggaan.
 import { keuze, STIJLNAAM, LIEDNAAM } from './keuze.js';
 import { meta, KAART_INFO, RANGEN, EI_REEKS } from './meta.js';
+import { SLOTS, SLOT_IDS, SETS, KLEDING, VERF, stuk } from './kleding.js';
+import { stukPlaat, heldPlaat } from './kastplaat.js';
 import { sfx } from './sfx.js';
 import { offer } from './reward.js';
 import * as B from './balance.js';
@@ -104,19 +106,20 @@ const bouw = {
     <div class="wand" hidden><div class="k">Giant Shroom</div><div class="balk"><i></i></div></div>`,
   uitslag: () => `${blad}<div class="held"></div><div class="bord hout"></div><div class="ukn"></div>`,
   winkel: () => `<div class="kop">${knop('terug', ic('terug'), 'rond', 'aria-label="Back"')}<div class="tabs">${B.GROEPEN.map(([g, n]) => knop('tab:' + g, n, 'turq')).join('')}</div>${stof()}${knop('play', 'Fly!', 'goud')}</div><div class="rek"></div><div class="straks"></div>`,
-  poppetjes: () => `${blad}<div class="kop">${knop('terug', ic('terug'), 'rond', 'aria-label="Back"')}<h2>Who's flying?</h2>${knop('play', 'Fly!', 'goud')}</div><div class="rij3"></div>`,
+  poppetjes: () => `${blad}<div class="kop">${knop('terug', ic('terug'), 'rond', 'aria-label="Back"')}<h2>Who's flying?</h2>${knop('kast', `${ic('poppetjes')}Wardrobe`, 'turq')}${knop('play', 'Fly!', 'goud')}</div><div class="rij3"></div>`,
+  kast: () => `<div class="kop">${knop('terug', ic('terug'), 'rond', 'aria-label="Back"')}<div class="tabs">${SLOTS.map(([g, n]) => knop('kasttab:' + g, n, 'turq')).join('')}</div>${knop('play', 'Fly!', 'goud')}</div><div class="kl"><div class="kheld hout"><button type="button" class="wis2" data-doe="kastheld" aria-label="Other hero"></button><img alt=""><div class="nm k"></div><div class="kk">${knop('kastwillekeurig', 'Mix it!', 'turq')}${knop('kastuit', 'Reset', '')}</div></div><div class="krek"></div></div><div class="kverf"></div>`,
   opdrachten: () => `${blad}<div class="kop">${knop('terug', ic('terug'), 'rond', 'aria-label="Back"')}<h2>Goals</h2>${stof()}${knop('play', 'Fly!', 'goud')}</div><div class="rij3"></div>`,
   ei: () => `${blad}<div class="kop">${knop('terug', ic('terug'), 'rond', 'aria-label="Back"')}<h2>Surprise Egg</h2>${stof()}</div><div class="eiplek" data-doe="ei" role="button" aria-label="Tap the egg"></div><div class="eitip k"></div><div class="eireeks"></div>`,
   pauze: () => '<div class="pp hout"></div>',
 };
-const VOL = ['uitslag', 'winkel', 'ei', 'pauze', 'poppetjes', 'opdrachten'];
+const VOL = ['kast', 'uitslag', 'winkel', 'ei', 'pauze', 'poppetjes', 'opdrachten'];
 function maak(n) { if (el[n]) return el[n]; const s = document.createElement('section'); s.id = 's-' + n; s.className = 'scherm' + (VOL.includes(n) ? ' vol' : ''); s.innerHTML = bouw[n](); root.insertBefore(s, fx.cv); return el[n] = s; }
 
 // ================= vullen =================
 const vul = {
   titel(s) {
     const st = meta.state, k = meta.affordable().length, e = meta.eggs(); her(s, 'in');
-    bol(s, 'naar:winkel', st.rondes && k ? '!' : ''); bol(s, 'naar:ei', e ? e : ''); $('.rec', s).textContent = st.record ? `Record ${nl(st.record)} m` : '';
+    bol(s, 'naar:winkel', st.rondes && k ? '!' : ''); bol(s, 'naar:ei', e ? e : ''); bol(s, 'naar:poppetjes', meta.state.kastNieuw.length || ''); $('.rec', s).textContent = st.record ? `Record ${nl(st.record)} m` : '';
     sfx.music('menu');
   },
   start(s, d) {
@@ -126,7 +129,7 @@ const vul = {
     ui.portier(p, true); kaarten(s); sfx.music('vlucht', 0);
   },
   hud(s) { H = {}; $('.combo', s).className = 'combo'; $('.combo', s).style.opacity = 0; $('.gevaar', s).className = 'gevaar'; ui.pop(null); ui.tik(null); ui.wand(null); },
-  uitslag, winkel, poppetjes, opdrachten, ei: eiScherm, pauze,
+  uitslag, winkel, poppetjes, opdrachten, ei: eiScherm, pauze, kast,
 };
 const bol = (s, doe, t) => { const b = $(`[data-doe="${doe}"]`, s); if (!b) return; $('.bol', b)?.remove(); if (t !== '') b.insertAdjacentHTML('beforeend', `<i class="bol">${t}</i>`); };
 function kaarten(s) { const st = meta.state, h = Object.keys(KAART_INFO).filter((k) => st.kaarten[k] > 0); $('.kaarten', s).innerHTML = h.map((k) => knop('kaart:' + k, `${ic(k)}${KAART_INFO[k].naam.replace(' card', '')} ${st.gekozen[k] ? 'on' : '×' + st.kaarten[k]}`, 'kchip' + (st.gekozen[k] ? ' aan' : ''), `aria-pressed="${st.gekozen[k]}"`)).join(''); }
@@ -225,11 +228,24 @@ function koop(id, k) {
 
 // ---------- poppetjes, opdrachten ----------
 function poppetjes(s) {
-  $('.rij3', s).innerHTML = meta.characters().map((c) => `<button type="button" class="poppet hout${c.gekozen ? ' gk' : ''}${c.vrij ? '' : ' dicht' + (c.later ? '' : ' doel')}" data-doe="kies:${c.id}"><div class="pl">${c.id === 'pip' ? A.pip(c.gekozen ? 'juich' : 'blij') : c.id === 'kwak' ? A.kwak() : A.snuf(c.gekozen ? 'juich' : 'blij')}</div><div><div class="nm k">${c.naam}</div><div class="kt">${c.kracht}</div>${c.gekozen ? '<span class="lab k">Flying!</span>' : c.vrij ? '<span class="lab k">Pick me</span>' : c.later ? '<span class="lab k">Later</span>' : `<div class="kt">${c.mijlpaal.tekst}</div><div class="balk" style="--p:${c.stand / c.mijlpaal.waarde}"><i></i></div>`}</div>${c.vrij ? '' : `<div class="sl">${A.icoon('slot')}</div>`}</button>`).join('');
+  $('.rij3', s).innerHTML = meta.characters().map((c) => `<button type="button" class="poppet hout${c.gekozen ? ' gk' : ''}${c.vrij ? '' : ' dicht' + (c.later ? '' : ' doel')}" data-doe="kies:${c.id}"><div class="pl">${c.id === 'kwak' ? A.kwak() : `<img class="art" alt="" src="${heldPlaat(c.id, meta.aan(c.id))}">`}</div><div><div class="nm k">${c.naam}</div><div class="kt">${c.kracht}</div>${c.gekozen ? '<span class="lab k">Flying!</span>' : c.vrij ? '<span class="lab k">Pick me</span>' : c.later ? '<span class="lab k">Later</span>' : `<div class="kt">${c.mijlpaal.tekst}</div><div class="balk" style="--p:${c.stand / c.mijlpaal.waarde}"><i></i></div>`}</div>${c.vrij ? '' : `<div class="sl">${A.icoon('slot')}</div>`}</button>`).join('');
 }
 function opdrachten(s) {
   $('.rij3', s).innerHTML = meta.missions().map((m) => `<div class="brief"><div class="pin"></div>${opIc(m.id)}<div class="wat">${m.tekst}</div><div><div class="balk" style="--p:${m.stand / m.doel}"><i></i></div><div class="stand"><span>${nl(m.stand)}/${nl(m.doel)}</span><span>${ic('ster')}${nl(m.prijs)}</span></div></div></div>`).join('');
 }
+
+// ---------- kledingkast ----------
+let kSlot = 'hoed', kHeld = '', kastVan = 'poppetjes';
+const vrijeHelden = () => meta.characters().filter((c) => c.vrij).map((c) => c.id), naamVan = (id) => meta.characters().find((c) => c.id === id).naam;
+function kast(s, d = {}) {
+  if (d.slot) kSlot = d.slot; if (!vrijeHelden().includes(kHeld) || d.begin) kHeld = meta.state.figuur; const aan = meta.aan(kHeld), nu_ = aan[kSlot], nieuw = meta.state.kastNieuw;
+  $$('.tabs .knop', s).forEach((k) => { const n = k.dataset.doe.slice(8); k.classList.toggle('aan', n === kSlot); k.classList.toggle('kan', nieuw.some((id) => stuk(id).slot === n)); });
+  $('.kheld img', s).src = heldPlaat(kHeld, aan); $('.kheld .nm', s).textContent = naamVan(kHeld); $('.wis2', s).hidden = vrijeHelden().length < 2; $('.wis2', s).innerHTML = ic('poppetjes');
+  const l = KLEDING.filter((k) => k.slot === kSlot), rek = $('.krek', s), y = d.hou ? rek.scrollTop : 0;
+  rek.innerHTML = `<button type="button" class="kst r0${nu_ ? '' : ' aan'}" data-doe="kastaan:"><img alt="" src="${stukPlaat(null, kSlot, kHeld)}"><b>${naamVan(kHeld)}'s own</b></button>` + l.map((k) => { const heb = meta.heeft(k.id), a = nu_ && nu_.id === k.id; return `<button type="button" class="kst r${k.rang}${a ? ' aan' : ''}${heb ? '' : ' dicht'}" data-doe="kastaan:${k.id}"><img alt="" src="${stukPlaat(k.id, kSlot, 'snuf', a ? nu_.verf : null)}"><b>${k.naam}</b><i>${RANGEN[k.rang]}</i>${heb ? '' : ic('ei')}${nieuw.includes(k.id) ? '<u>New!</u>' : ''}</button>`; }).join(''); rek.scrollTop = y;
+  const k = nu_ && stuk(nu_.id), v = $('.kverf', s), tel_ = l.filter((q) => meta.heeft(q.id)).length; v.innerHTML = k && k.verf ? `<span class="k">Color</span>${VERF.map((c) => `<button type="button" class="vf${(nu_.verf || k.k[0]) === c ? ' aan' : ''}" style="--c:${c}" data-doe="kastverf:${c}" aria-label="Color ${c}"></button>`).join('')}` : `<span class="k">${tel_} of ${l.length} found. ${tel_ < l.length ? 'Crack eggs to find more!' : 'You have them all!'}</span>`;
+}
+const kastNa = (s, groot) => { kast(s, { hou: true }); const h = $('.kheld img', s); her(h, 'hup'); emit('kleren', { id: kHeld }); if (groot) { const m = mid(h); barst(m.x, m.y, groot); } };
 
 // ---------- ei ----------
 const wachtT = (ms) => { const m = Math.ceil(ms / 60000), u = Math.floor(m / 60); return u ? `${u} h ${m % 60} min` : `${m} min`; };
@@ -247,7 +263,7 @@ async function eiTik(s) {
   const buit = meta.openEgg(); if (!buit) { eiScherm(s); return; }
   sfx.play('ei_open'); p.className = 'eiplek'; p.innerHTML = `<div class="e hb">${A.eiHelft(true)}</div><div class="e ho">${A.eiHelft(false)}</div>`; const m = mid(p); barst(m.x, m.y, 46, { v: 1.3 }); $('.eitip', s).textContent = '';
   later(() => {
-    p.hidden = true; const d = document.createElement('div'); d.className = 'buit'; d.innerHTML = buit.map((b, i) => `<button type="button" class="bk r${b.rang}" style="--i:${i}" data-doe="eikaart:${i}" aria-label="Flip this card"><div class="gloed"></div><div class="rug">${A.ei(0)}</div><div class="voor"><div class="rang k">${RANGEN[b.rang]}</div>${b.gratis ? upIc(b.soort) : A.icoon(b.soort)}<div class="gr k">${b.soort === 'sterrenstof' ? '+' + nl(b.aantal) : b.gratis ? 'Free!' : b.aantal > 1 ? '×' + b.aantal : ''}</div><div class="nm">${b.naam}</div><div class="kt">${b.tekst}</div></div></button>`).join(''); s.insertBefore(d, $('.eitip', s));
+    p.hidden = true; const d = document.createElement('div'); d.className = 'buit'; d.innerHTML = buit.map((b, i) => `<button type="button" class="bk r${b.rang}" style="--i:${i}" data-doe="eikaart:${i}" aria-label="Flip this card"><div class="gloed"></div><div class="rug">${A.ei(0)}</div><div class="voor"><div class="rang k">${RANGEN[b.rang]}</div>${b.kleding ? `<img class="art" alt="" src="${stukPlaat(b.kleding, stuk(b.kleding).slot)}">` : b.gratis ? upIc(b.soort) : A.icoon(b.soort)}<div class="gr k">${b.soort === 'sterrenstof' ? '+' + nl(b.aantal) : b.kleding ? 'New!' : b.gratis ? 'Free!' : b.aantal > 1 ? '×' + b.aantal : ''}</div><div class="nm">${b.naam}</div><div class="kt">${b.tekst}</div></div></button>`).join(''); s.insertBefore(d, $('.eitip', s));
     const doek = document.createElement('div'); doek.className = 'eidoek'; s.insertBefore(doek, d); eiBuit = { b: buit, om: new Set() }; $('.eitip', s).textContent = 'Tap a card to flip it!'; eiReeks(s);
   }, 520); emit('openEgg', { buit });
 }
@@ -266,7 +282,7 @@ function eiKaart(s, i) {
     if (r > 1) { const w = document.createElement('div'); w.className = `rangroep k r${r}`; w.textContent = RANGEN[r] + '!'; s.append(w); later(() => w.remove(), r === 4 ? 2100 : 1300); }
     if (b.soort === 'sterrenstof') vliegSter(k, $('.stof .ic', s), 6 + r * 4, () => {});
     later(() => { B_.bezig = false; s.classList.remove('donker'); if (B_.om.size < 3) { $('.eitip', s).textContent = B_.om.size === 2 ? 'One more!' : 'Tap the next one!'; return; }
-      munten(true); $('.eitip', s).innerHTML = knop(meta.eggs() ? 'eiweer' : 'terug', meta.eggs() ? `Another egg (${meta.eggs()})` : 'Nice!', 'goud'); }, [450, 450, 700, 1100, 1900][r]);
+      munten(true); $('.eitip', s).innerHTML = knop(meta.eggs() ? 'eiweer' : 'terug', meta.eggs() ? `Another egg (${meta.eggs()})` : 'Nice!', 'goud') + (B_.b.some((q) => q.kleding) ? knop('kast', 'Wear it!', 'turq') : ''); }, [450, 450, 700, 1100, 1900][r]);
   }, wacht_);
 }
 
@@ -353,7 +369,13 @@ const DOE = {
   nieuwweg(k) { sfx.play('klik'); k.closest('.nieuwk').remove(); }, naarhulp(k) { sfx.play('klik'); k.closest('.nieuwk').remove(); terugNaar = 'uitslag'; tab = 'hulpjes'; toon('winkel', { tab: 'hulpjes' }); },
   restart() { sfx.play('klik'); emit('restart'); },
   instellingen() { sfx.play('klik'); terugNaar = 'titel'; toon('pauze', { instellingen: true }); }, naar(x) { sfx.play('klik'); terugNaar = nu === 'uitslag' || nu === 'titel' ? nu : terugNaar; toon(x); },
-  terug() { proefStop(); sfx.play('terug'); toon(terugNaar, terugNaar === 'uitslag' ? { hou: true } : {}); }, tab(x) { sfx.play('klik'); winkel(el.winkel, { tab: x }); }, koop, kies(x, k) { const oud = meta.state.figuur; if (!meta.choose(x)) { sfx.play('niet'); her(k, 'nee'); return; } sfx.play('sprong'); poppetjes(el.poppetjes); const n = $(`[data-doe="kies:${x}"]`, el.poppetjes); her(n, 'hup'); if (oud !== x) { const m = mid($('.pl', n)); barst(m.x, m.y, 20); emit('character', { id: x }); } },
+  terug() { proefStop(); sfx.play('terug'); if (nu === 'kast') { toon(kastVan === 'ei' ? 'ei' : 'poppetjes'); return; } toon(terugNaar, terugNaar === 'uitslag' ? { hou: true } : {}); }, tab(x) { sfx.play('klik'); winkel(el.winkel, { tab: x }); }, koop, kies(x, k) { const oud = meta.state.figuur; if (!meta.choose(x)) { sfx.play('niet'); her(k, 'nee'); return; } sfx.play('sprong'); poppetjes(el.poppetjes); const n = $(`[data-doe="kies:${x}"]`, el.poppetjes); her(n, 'hup'); if (oud !== x) { const m = mid($('.pl', n)); barst(m.x, m.y, 20); emit('character', { id: x }); } },
+  kast() { sfx.play('klik'); kastVan = nu; toon('kast', { begin: true }); }, kasttab(x) { sfx.play('klik'); kast(el.kast, { slot: x }); },
+  kastaan(id, k) { if (id && !meta.heeft(id)) { sfx.play('niet'); her(k, 'nee'); ui.toast(`Find it in a ${RANGEN[stuk(id).rang]} egg card!`, 'ei'); return; } meta.draag(kHeld, kSlot, id || null); sfx.play('sprong'); kastNa(el.kast, id ? 8 + 7 * stuk(id).rang : 6); },
+  kastverf(c) { const a = meta.aan(kHeld)[kSlot]; if (!a) return; meta.draag(kHeld, kSlot, a.id, c); sfx.play('plet'); kastNa(el.kast, 0); },
+  kastheld() { const l = vrijeHelden(); kHeld = l[(l.indexOf(kHeld) + 1) % l.length]; sfx.play('klik'); kast(el.kast, { hou: true }); her($('.kheld img', el.kast), 'hup'); },
+  kastuit() { for (const q of SLOT_IDS) meta.draag(kHeld, q, null); sfx.play('terug'); kastNa(el.kast, 0); },
+  kastwillekeurig() { for (const q of SLOT_IDS) { const l = [null, ...KLEDING.filter((k) => k.slot === q && meta.heeft(k.id))], k = l[Math.floor(Math.random() * l.length)]; meta.draag(kHeld, q, k && k.id, VERF[Math.floor(Math.random() * VERF.length)]); } sfx.play('kaart', { p: 0.8 }); kastNa(el.kast, 24); },
   kaart(x) { sfx.play(meta.kiesKaart(x) ? 'meter' : 'terug'); kaarten(el.start); }, ei() { eiTik(el.ei); }, eikaart(i) { eiKaart(el.ei, +i); }, eiweer() { sfx.play('klik'); eiScherm(el.ei); munten(); },
   stijl() { sfx.play('klik'); if (window.__stijl) window.__stijl(keuze.volgendeStijl()); pauze(el.pauze, { zelfde: true }); }, lied() { sfx.lied(keuze.volgendLied()); sfx.play('klik'); proef(); pauze(el.pauze, { zelfde: true }); },
   zet(x) { const g = meta.state.geluid; g[x] = !g[x]; meta.save(); sfx.setMute(g); sfx.play('klik'); pauze(el.pauze, { zelfde: true }); emit('mute', { ...g }); }, wis() { sfx.play('klik'); pauze(el.pauze, { zelfde: true, wis: true }); }, wisnee() { sfx.play('terug'); pauze(el.pauze, { zelfde: true }); },

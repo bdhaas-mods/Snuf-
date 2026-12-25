@@ -1,5 +1,6 @@
 // admin.js — het admin-menu: aan alle knoppen draaien terwijl je speelt, valsspelen om iets te testen, en de instellingen kopiëren.
 // Alles geldt alleen op deze telefoon. Je echte voortgang wordt bewaard zodra je iets cadeau neemt, en kan altijd terug.
+import { KLEDING } from './kleding.js';
 import { REGEL, STD, zetRegel, bewaarRegel, wisRegel, anders, isUit } from './regel.js';
 import * as B from './balance.js';
 const KOPIE = 'knal_save_echt', GEBRUIKT = 'knal_admin';
@@ -32,7 +33,7 @@ export function createAdmin({ meta, ui, sfx, pas }) {
   const lijst = () => `<h3>Tap a helper to switch it on or off</h3><div class="a-knopjes">${B.HELPERS.map((h) => knopje('uit:' + h.id, h.naam, isUit(h.id) ? 'uit' : '')).join('')}</div><h3>Only send this one, to test it</h3><div class="a-knopjes">${knopje('alleen:', 'All of them', REGEL.alleen ? '' : 'aan')}${B.HELPERS.map((h) => knopje('alleen:' + h.id, h.naam, REGEL.alleen === h.id ? 'aan' : '')).join('')}</div>`;
   const cheats = () => `<h3>Start in level (next launch)</h3><div class="a-knopjes">${[1, 2, 3, 4, 5].map((n) => knopje('begin:' + n, 'Level ' + n, Math.max(1, REGEL.begin) === n ? 'aan' : '')).join('')}</div>
     <h3>While flying</h3><div class="a-knopjes">${knopje('god', 'Never slow down: ' + (REGEL.god ? 'on' : 'off'), REGEL.god ? 'aan' : '')}</div>
-    <h3>Give me</h3><div class="a-knopjes">${knopje('geef:100000', '+100,000 cash')}${knopje('geef:10000000', '+10 million')}${knopje('geef:1000000000', '+1 billion')}${knopje('ei', '+5 eggs')}${knopje('hulp', 'All helpers')}${knopje('half', 'Half the upgrades')}${knopje('max', 'All upgrades')}${knopje('open', 'All shrooms eaten through')}</div>
+    <h3>Give me</h3><div class="a-knopjes">${knopje('geef:100000', '+100,000 cash')}${knopje('geef:10000000', '+10 million')}${knopje('geef:1000000000', '+1 billion')}${knopje('ei', '+5 eggs')}${knopje('kleren', 'All clothes')}${knopje('hulp', 'All helpers')}${knopje('half', 'Half the upgrades')}${knopje('max', 'All upgrades')}${knopje('open', 'All shrooms eaten through')}</div>
     <h3>Take away</h3><div class="a-knopjes">${knopje('dicht', 'Close all shrooms')}${knopje('kaal', 'No upgrades')}${knopje('blut', 'No cash')}</div>
     <h3>My real progress</h3>${lees(KOPIE) ? `<p>Your real progress is stored safely. Put it back when you are done testing.</p><div class="a-knopjes">${knopje('echt', 'Put my real progress back', 'aan')}</div>` : '<p>Your progress is copied first as soon as you use Give me or Take away. You can always put it back here.</p>'}
     <h3>Share your settings</h3><p>Copy this text and send it to Claude, so these settings can become the real game. You can also paste a text here.</p><textarea spellcheck="false" aria-label="Settings text"></textarea><div class="a-knopjes" style="margin-top:8px">${knopje('kopie', 'Copy')}${knopje('plak', 'Use this text')}${knopje('alles', 'All settings back to normal', 'a-rood')}</div>`;
@@ -55,7 +56,7 @@ export function createAdmin({ meta, ui, sfx, pas }) {
     uit(id) { const l = REGEL.uit ? REGEL.uit.split(',') : [], i = l.indexOf(id); i < 0 ? l.push(id) : l.splice(i, 1); zetRegel('uit', l.join(',')); if (REGEL.alleen === id) zetRegel('alleen', ''); },
     alleen(id) { zetRegel('alleen', id); if (id && isUit(id)) zetRegel('uit', REGEL.uit.split(',').filter((x) => x !== id).join(',')); },
     begin(n) { zetRegel('begin', +n > 1 ? +n : 0); }, god() { zetRegel('god', REGEL.god ? 0 : 1); },
-    geef(n) { cheat((s) => { s.munten += +n; }); }, ei() { cheat((s) => { s.eieren += 5; }); }, hulp() { cheat((s) => { for (const h of B.HELPERS) s.hulp[h.id] = Math.max(1, s.hulp[h.id]); }); },
+    geef(n) { cheat((s) => { s.munten += +n; }); }, ei() { cheat((s) => { s.eieren += 5; }); }, kleren() { cheat((s) => { s.kast = KLEDING.map((k) => k.id); }); ui.toast('The whole wardrobe is open!'); }, hulp() { cheat((s) => { for (const h of B.HELPERS) s.hulp[h.id] = Math.max(1, s.hulp[h.id]); }); },
     half() { cheat((s) => { for (const u of B.UPGRADES) s.upgrades[u.id] = Math.ceil(u.max / 2); }); }, max() { cheat((s) => { for (const u of B.UPGRADES) s.upgrades[u.id] = u.max; for (const h of B.HELPERS) s.hulp[h.id] = B.HELPER_MAX; }); },
     open() { bewaarEcht(); B.GATES.forEach((g, i) => meta.setPoortHp(i, 0)); meta.save(); }, dicht() { bewaarEcht(); B.GATES.forEach((g, i) => meta.setPoortHp(i, null)); meta.save(); },
     kaal() { cheat((s) => { for (const u of B.UPGRADES) s.upgrades[u.id] = 0; for (const h of B.HELPERS) s.hulp[h.id] = h.start; }); }, blut() { cheat((s) => { s.munten = 0; }); },

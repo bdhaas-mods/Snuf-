@@ -9,6 +9,7 @@ import { maakMijn, maakEdel } from './mijn.js';
 import { ST } from './stijl.js';
 import { REGEL } from './regel.js';
 import { maakMaan } from './maan.js';
+import { outfit } from './kleding.js';
 import { geldSet, geldSoort, geldRang, geldTijd } from './geld.js';
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, k) => a + (b - a) * k;
@@ -34,7 +35,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
     kr.t += dt / kr.T; const q = kr.t % 2; kr.m = q < 1 ? q : 2 - q; const goud = krVak() === 'goud'; if (goud && !kr.in) play('tel', { p: 0.9 }); kr.in = goud; ui.kracht(kr.m, kr.c, kr.g, goud);
   }
   let volg = null, volgOk = false, recOk = false;      // het figuur dat je met afstand vrijspeelt
-  const maanKlap = maakMaan(scene); let slowT = 0, dakK = 0, valK = 0;
+  const maanKlap = maakMaan(scene); let slowT = 0, dakK = 0, valK = 0, spoorT = 0;
   let nextSeed = 0, acc = 0, t = 0, hitT = 0, clock = 0, shake = 0, shakeX = 0, shakeY = 0, dragOn = false, dragX = 0, dragY = 0, pull = 0, pullV = 0, ang = 0.66, weakT = 9, endT = 0, ended = false, zone = -1, lastTap = 0, punch = 0, heroRot = 0, dreun = 0, hudT = 0, flyFrom = null, portN = 0, camOff = 0, plakActor = null;
   const view = new Map();      // entiteit-id -> beeldobject
   const pools = {};            // hulpje-soort -> vrije acteurs
@@ -94,9 +95,9 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
   const tril = (p) => { try { if (meta.state.geluid.effect && navigator.vibrate) navigator.vibrate(p); } catch (e) { /* niet elk toestel kan trillen */ } };
 
   function setHero(kind) {
-    if (G.heroKind === kind && G.hero) return;
+    const kl = outfit(meta.aan(kind)), sl = kind + '|' + kl.sleutel; if (G.heroKind === sl && G.hero) return;
     if (G.hero) { scene.remove(G.hero.root); G.hero.dispose(); }
-    G.hero = kind === 'pip' ? actors.createPip() : actors.createSnuf(); G.heroKind = kind; G.hero.root.rotation.order = 'ZYX'; scene.add(G.hero.root);
+    G.hero = kind === 'pip' ? actors.createPip(kl) : actors.createSnuf(kl); G.heroKind = sl; G.spoor = { ijs: [0x8ff2ff, 0xffffff], heelal: [0xff8fe0, 0x7fe9ff], lava: [0xff6a1e, 0xffd23a] }[kl.hoed && kl.hoed.set] || null; G.hero.root.rotation.order = 'ZYX'; scene.add(G.hero.root);
   }
   function setPortier(n) {
     portN = n; const i = n % 3; if (portier) portier.root.visible = false;
@@ -589,6 +590,7 @@ function slakLont(a, s, x, y, z, dt) {      // alleen de raket gloeit rood en kn
       koT += real; const f = Math.min(koT, KO_T); POPT.hp = 0; portier.update(real, clock, POPT); portier.root.position.set(PORTIER_X + 1 + f * 8.5, 0.6 + f * 13 - f * f * 9, 0.4);
       if (koT >= KO_T) { portier.root.visible = false; }
     }
+    if (G.spoor && G.phase === 'vlucht' && sim.s.mode === 'vlieg' && (spoorT -= dt) < 0) { spoorT = 0.12; burst('vonken', hero2.x - 0.4, hero2.y + 1.4, { n: 1, power: 0.35, color: G.spoor[(clock * 9 | 0) % 2] }); }      // de mooiste hoeden laten een fonkelspoor achter
     syncHero(a, dt); maanKlap.sync(G.phase === 'vlucht' ? sim.s : null, hero2.x, hero2.y, dt, t, XK, G.cam); syncEnts(a, dt); syncBuit(koT < KO_T ? real : dt); field.update(dt, t, hero2); krStap(dt); syncDots();
     paddo.update(dt, t);
     if (koT < KO_T) {} else if (koT < 9) portier.root.visible = false; else if (hero2.x < 40) { POPT.hp = G.sim.portier.n === portN ? G.sim.portier.hp / G.sim.portier.max : 0; portier.update(dt, t, POPT); portier.root.visible = true; if (koT >= 9) portier.root.position.x = G.phase === 'titel' ? 6.2 : PORTIER_X; } else portier.root.visible = false;

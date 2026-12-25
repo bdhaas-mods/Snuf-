@@ -175,9 +175,9 @@ function tick() {
     if (cur) lagen(cur, t);
   } catch (e) { console.warn('muziek', e); }
 }
-function riser(sec) {     // ruis en toon omhoog + versnellende roffel
+function riser(sec) {     // toon omhoog (zonder windruis) + versnellende roffel
   const t = ctx.currentTime + 0.02, e = 60 / BPM.vlucht / 4, n = Math.max(8, Math.round(sec / e)), g = cur.g; cur.bouwT = t + n * e + 0.6; sec = n * e;
-  N('bandpass', t, 350, 7000, sec * 0.1, 0.32, { a: sec * 0.95, q: 1.1, to: g }); T('sawtooth', t, 82, 330, sec * 0.1, 0.11, { a: sec * 0.95, glide: sec, lp: 500, lp1: 4000, lt: sec, to: g });
+  T('sawtooth', t, 82, 330, sec * 0.1, 0.11, { a: sec * 0.95, glide: sec, lp: 500, lp1: 4000, lt: sec, to: g });
   for (let s = 0; s < n; s++) { const k = s / n; if (s % (k < 0.4 ? 4 : k < 0.75 ? 2 : 1) === 0) B('snare', t + s * e, 0.18 + 0.4 * k, { to: g, r: 0.9 + 0.5 * k }); }
 }
 function drop() { const t = ctx.currentTime + 0.015, w = cur; weg(w, t, 0.012); cur = start('vlucht', t, 8, 0.004); cur.dropT = t + 8 * maatS('vlucht'); lagen(cur, t, true); B('crash', t, 0.5, { to: busMu }); }
@@ -199,7 +199,7 @@ export const sfx = {
   music(name, intensity) { want = BPM[name] ? name : null; if (intensity !== undefined) inten = clamp(+intensity || 0); },
   riser(sec = 2) { try { if (speelt() && ctx.currentTime > cur.bouwT + 3 && ctx.currentTime > cur.dropT) riser(clamp(sec, 0.6, 5)); } catch (e) {} },
   drop() { try { if (speelt()) drop(); } catch (e) {} },
-  wind(x) { x = clamp(+x || 0); if (!ctx || !windG || Math.abs(x - wind) < 0.02) return; wind = x; to(windG.gain, x * x * 0.26, 0.1); to(windF.frequency, 260 + 1300 * x, 0.12); },
+  wind() { const x = 0; /* geen windruis meer: die suisde bij hoge snelheid overal doorheen */ if (!ctx || !windG || Math.abs(x - wind) < 0.02) return; wind = x; to(windG.gain, x * x * 0.26, 0.1); to(windF.frequency, 260 + 1300 * x, 0.12); },
   slowmo() {},
   pause(p) { paused = !!p; if (ctx) { to(busMu.gain, muVol(), 0.06); if (paused) { wind = 0; to(windG.gain, 0, 0.05); } } },
   get mute() { return muted; },

@@ -53,6 +53,8 @@ export function loadCharacterBase() {
   return _basePromise;
 }
 
+/** omtrek van de trui: [straal, hoogte] van onder naar boven, voor een patroon er strak omheen */
+let _om = null; export function omtrek() { if (_om) return _om; const n = 26, y0 = 0.325, y1 = 0.90, R = new Float32Array(n); for (const k of ['hoodie_torso', 'hoodie_hem']) { const g = _geos.get(k); if (!g) continue; const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const u = Math.round((p.getY(i) - y0) / (y1 - y0) * (n - 1)); if (u >= 0 && u < n) R[u] = Math.max(R[u], Math.hypot(p.getX(i), p.getZ(i))); } } for (let i = 1; i < n; i++) if (!R[i]) R[i] = R[i - 1]; return _om = Array.from(R, (r, i) => [r, y0 + (y1 - y0) * i / (n - 1)]); }
 // Rig-groepen (namen uit het model). Elke groep = één mesh.
 const GROUPS = {
   torso: ['hoodie_torso', 'hoodie_hem', 'hoodie_pocket', 'hoodie_patch_0', 'hoodie_cords', 'hood', 'chest_ring', 'scarf_wrap'],
@@ -77,6 +79,7 @@ const CLOTH = new Set(['hoodie_patch_0', 'hoodie_cords', 'hoodie_torso', 'hoodie
   'glove_L', 'glove_R', 'glove_cuff_L', 'glove_cuff_R', 'thumb_L', 'thumb_R', 'shoe_tongue_L', 'shoe_tongue_R', 'sole_L', 'sole_R']);
 const GLOW = { hair_tuft_3: 0.55, chest_ring: 0.3, hair_tuft_1: 0.07, hair_tuft_0: 0.22, 'eye_white_-1': 0.07, eye_white_1: 0.07 };
 const TINT_SETS = {
+  kap: ['hair_base'], cape: ['hood'], merk: ['chest_ring', 'hoodie_patch_0', 'hoodie_cords'], handen: ['glove_L', 'glove_R', 'thumb_L', 'thumb_R'], boord: ['glove_cuff_L', 'glove_cuff_R'], schoen: ['shoe_L', 'shoe_R'], zool: ['sole_L', 'sole_R'], tong: ['shoe_tongue_L', 'shoe_tongue_R'],      // kleding (kleding3d.js)
   hoodie: ['hoodie_torso', 'hoodie_hem', 'hoodie_pocket', 'hood'],
   scarf: ['scarf_wrap', 'scarf_tail', 'scarf_stripe'],
   hair: ['hair_base', 'brow_-1', 'brow_1'],
@@ -243,7 +246,7 @@ function tintColors(src, col) {
   }
   return out;
 }
-function buildMerged(tintFor, src = _geos) {
+function buildMerged(tintFor, src = _geos, weg = null) {
   // antenne-buigingsgewicht: 0 aan de voet, 1 bij het lampje
   _box.makeEmpty();
   for (const n of ANTENNA) { const g = src.get(n); if (g) _box.union(g.boundingBox); }
@@ -253,7 +256,7 @@ function buildMerged(tintFor, src = _geos) {
     let nv = 0, ni = 0;
     const parts = [];
     for (const n of names) {
-      const g = src.get(n); if (!g) continue;
+      const g = src.get(n); if (!g || (weg && weg.has(n))) continue;
       parts.push([n, g]); nv += g.getAttribute('position').count; ni += g.index ? g.index.count : g.getAttribute('position').count;
     }
     if (!parts.length) { res[gname] = null; continue; }
@@ -300,7 +303,10 @@ function mergedFor(opts) {
     const col = new THREE.Color(opts[k]); key += k + col.getHexString() + ';';
     for (const n of TINT_SETS[k]) tintFor.set(n, col);
   }
-  if (!_mergedCache.has(key)) { const r = buildMerged(tintFor); r._tint = tintFor; _mergedCache.set(key, r); }
+  for (const n of ['hair', 'hoodie']) if (opts[n] != null) for (const [a, b] of [['kap', 'hair'], ['cape', 'hoodie']]) if (b === n && opts[a] != null) for (const m of TINT_SETS[a]) tintFor.set(m, new THREE.Color(opts[a]));      // het kledingstuk wint van de eigen kleur
+  const weg = new Set((opts.weg || []).flatMap((g) => GROUPS[g])); if (weg.size) key += 'weg' + opts.weg.join('+');
+  if (!_mergedCache.has(key) && _mergedCache.size > 5) for (const [k, v] of _mergedCache) if (k && !v._inGebruik) { _mergedCache.delete(k); for (const f of _farGeo) { f.get(v)?.dispose(); f.delete(v); } for (const g of Object.values(v)) g?.dispose?.(); break; }
+  if (!_mergedCache.has(key)) { const r = buildMerged(tintFor, _geos, weg); r._tint = tintFor; r._weg = weg; _mergedCache.set(key, r); }
   return _mergedCache.get(key);
 }
 
@@ -347,7 +353,7 @@ function farGeoFor(geos, lvl = 0) {
       base.set(n, d);
     }
   }
-  const low = buildMerged(geos._tint || new Map(), _farBase[lvl]);
+  const low = buildMerged(geos._tint || new Map(), _farBase[lvl], geos._weg);
   const parts = [];
   FAR_PARTS.forEach((names, gi) => {
     for (const n of names) {

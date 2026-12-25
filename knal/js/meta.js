@@ -20,6 +20,7 @@
 //   meta.eggWait()      → ms tot het gratis ei (0 = klaar)
 //   meta.reset()        alles wissen
 import * as B from './balance.js';
+import { KLEDING, SLOT_IDS, VERF, stuk } from './kleding.js';
 
 const KEY = 'knal_save1', EI_MS = 3 * 3600e3, RANG_KANS = [0.60, 0.25, 0.10, 0.04, 0.01];
 /** elk zoveelste ei heeft zeker een Supreme-kaart */
@@ -55,6 +56,9 @@ export function clean(raw) {
   if (obj(r.hulp).eenhoorn > 0) s.hulp.vuurvogel = Math.max(s.hulp.vuurvogel, hulpNiveau(int(r.hulp.eenhoorn, 0, 4)));      // de vuurvogel heeft de plek van de eenhoorn
   if (obj(r.hulp).feestkever > 0) s.hulp.bij = Math.max(s.hulp.bij, hulpNiveau(int(r.hulp.feestkever, 0, 4)));      // de Rodeobij heeft de plek van de feestkever
   if (obj(r.hulp).bubbel > 0) s.hulp.worm = Math.max(s.hulp.worm, hulpNiveau(int(r.hulp.bubbel, 0, 4)));      // de Tunnelworm heeft de plek van de bubbel
+  // kledingkast: wat je gevonden hebt, wat nog 'nieuw' is, en wat elke held aanheeft
+  { const van = (v) => (Array.isArray(v) ? v : []).filter((id, i, a) => typeof id === 'string' && stuk(id) && a.indexOf(id) === i); s.kast = [...new Set([...KLEDING.filter((k) => k.start).map((k) => k.id), ...van(r.kast)])]; s.kastNieuw = van(r.kastNieuw).filter((id) => s.kast.includes(id)); s.aan = {};
+    for (const w of ['snuf', 'pip']) { const a = obj(obj(r.aan)[w]); s.aan[w] = {}; for (const q of SLOT_IDS) { const x = obj(a[q]), k = stuk(x.id); if (k && k.slot === q && s.kast.includes(k.id)) s.aan[w][q] = k.verf && VERF.includes(x.verf) ? { id: k.id, verf: x.verf } : { id: k.id }; } } }
   s.figuren = { snuf: true, pip: obj(r.figuren).pip === true };
   s.figuur = s.figuren[r.figuur] === true ? r.figuur : 'snuf';
   s.eieren = int(r.eieren, 0, 99, 0); s.eiTel = int(r.eiTel, 0, EI_REEKS - 1, 0);
@@ -147,6 +151,14 @@ export const meta = {
   },
   choose(id) { if (meta.state.figuren[id] !== true) return false; meta.state.figuur = id; meta.save(); return true; },
 
+  // ---------- kleding ----------
+  heeft: (id) => meta.state.kast.includes(id),
+  aan: (wie = meta.state.figuur) => meta.state.aan[wie] || {},
+  /** trekt iets aan; id leeg = weer het eigen kledingstuk */
+  draag(wie, slot, id, verf) { const a = meta.state.aan[wie], k = id && stuk(id); if (!a) return false; if (!id) delete a[slot]; else { if (!k || k.slot !== slot || !meta.heeft(id)) return false; a[slot] = k.verf && VERF.includes(verf) ? { id, verf } : { id }; const n = meta.state.kastNieuw.indexOf(id); if (n >= 0) meta.state.kastNieuw.splice(n, 1); } meta.save(); return true; },
+  /** een nieuw stuk uit het ei: rang r, of null als je daar alles al van hebt. Black Ice eerst: hoed, dan sjaal */
+  vindKleding(r, rnd) { const s = meta.state, l = KLEDING.filter((k) => k.rang === r && !s.kast.includes(k.id)); if (!l.length) return null; const ijs = r === 4 && ['ijs_hoed', 'ijs_sjaal'].find((id) => !s.kast.includes(id)), k = ijs ? stuk(ijs) : l[Math.floor(rnd() * l.length)]; s.kast.push(k.id); s.kastNieuw.push(k.id); return k; },
+
   // ---------- opdrachten ----------
   missions() {
     return meta.state.missies.map((m) => { const d = B.MISSIONS.find((x) => x.id === m.id), t = trap(d, meta.state.trap[m.id]); return { id: m.id, tekst: d.tekst(t.doel), stand: Math.min(m.stand, t.doel), ...t, eenRonde: !!d.eenRonde }; });
@@ -190,7 +202,8 @@ export const meta = {
       [cash, () => { for (const k of KAARTEN) s.kaarten[k] = Math.min(99, s.kaarten[k] + 1); return { soort: 'voltreffer', naam: 'Full set', aantal: 1, tekst: 'One of every launch card.' }; }, () => ei(1)],
       [cash, () => op(false), () => ei(2)],
       [cash, () => op(true), () => ei(3)]];
-    const uit = rang.map((r) => { let k = Math.floor(rnd() * 3); for (let i = 0; i < 3 && had.has(k); i++) k = (k + 1) % 3; had.add(k); return { rang: r, ...(BAK[r][k](r) || cash(r)) }; });      // drie keer iets anders
+    const kleed = (r) => { const k = meta.vindKleding(r, rnd); return k && { soort: 'kleding', kleding: k.id, naam: k.naam, aantal: 1, tekst: `${k.setNaam} set` }; };
+    const uit = rang.map((r, i) => { if (r === 4 || rnd() < 0.55) { const q = kleed(r); if (q) return { rang: r, ...q }; } let k = Math.floor(rnd() * 3); for (let i = 0; i < 3 && had.has(k); i++) k = (k + 1) % 3; had.add(k); return { rang: r, ...(BAK[r][k](r) || cash(r)) }; });      // drie keer iets anders
     meta.save(); return uit;
   },
 
