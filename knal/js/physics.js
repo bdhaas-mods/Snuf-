@@ -435,9 +435,9 @@ export function createSim(cfg) {
   function hogSprong() { if (s.y > 0) { s.karBuf = 0.14; return; } s.vy = 25; s.y = 0.01; ev('hogsprong'); }
   function ritLos(k) { const O = k === 'onweer', q = clamp(s.raak / (O ? 22 : 34), 0, 1), b = coins((8 + 26 * q) * bijBuit(s.level)); s.vx = Math.max(s.vx, s.bewaar); s.y = Math.max(s.y, O ? 0 : 3); fly(24 + 17 * q); s.vx += (3 + 7 * q) * kracht(); s.dives = Math.min(s.dives + (q > 0.7 ? 2 : 1), s.maxDives); ev('ritlos', { kind: k, q, n: s.raak, coins: b }); }
   // ---------- Rodeobij: tik snel; elke tik gooit haar omhoog of omlaag en geeft jou grip ----------
-  const BIJ_TOP = 17;
-  /** geld in een zigzag: precies wat je haalt als je op tijd van richting wisselt */
-  function bijBaan() { const V = clamp(s.vx * 0.62, 20, 38); let y = s.y, w = 1, T = 0.35, k = 0; const X = s.x; while (T < BIJ_TIJD - 0.2) { const doel = w > 0 ? 9.5 + R3() * 6 : 3.6 + R3() * 3.4; while (w > 0 ? y < doel : y > doel) { T += 0.085; y += w * V * 0.085; const x = X + s.vx * T * XK; if (T > BIJ_TIJD || nearGate(x)) return; if (k++ % 2 === 0) add('ster', 'ster', x, y + 0.6, { hw: 0.7, h: 0.7 }, 0).rit = true; } w = -w; } }
+  const BIJ_TOP = 90;      // ze kan heel hoog: lang omhoog en kort omlaag tikken, dan klimt ze
+  /** geld in een klimmende zigzag: elke keer een lang stuk omhoog en een kort stukje omlaag. Hoe hoger, hoe meer het waard is */
+  function bijBaan() { const V = clamp(s.vx * 0.62, 20, 38), X = s.x; let y = s.y, w = 1, T = 0.30, k = 0; while (T < BIJ_TIJD - 0.2) { const eind = T + (w > 0 ? 0.30 + R3() * 0.12 : 0.13 + R3() * 0.07); while (T < eind) { T += 0.05; y = clamp(y + w * V * 0.05, 3.4, BIJ_TOP); const x = X + s.vx * T * XK; if (T > BIJ_TIJD || nearGate(x + 30)) return; if (k++ % 2 === 0) { const e = add('ster', 'ster', x, y + 0.6, { hw: 0.7, h: 0.7 }, 0); e.rit = true; e.rijk = 1 + y / 45; } } w = -w; } }
   function bijTik() {
     s.hits++; s.combo++; if (s.combo > res.combo) res.combo = s.combo; s.grip = Math.min(1, s.grip + BIJ_TIK); s.wip = -s.wip; s.vx += 0.45 * kracht();
     const c = coins(1.7 * bijBuit(s.level)); ev('bijtik', { n: s.hits, wip: s.wip, coins: c });
@@ -567,7 +567,7 @@ export function createSim(cfg) {
     } else if (s.mode === 'walvis') {      // je zakt in zijn spuitgat en hij zwemt met je mee, steeds boller
       const k = Math.exp(-11 * dt); s.wdx *= k; s.wdy *= k; s.vx = s.pv; s.y = s.wdoel - s.wdy; if (s.modeT >= s.modeMax) walvisSpuit();
     } else if (s.mode === 'bij') {      // wild op en neer om haar vaste hoogte; de grip lekt steeds sneller weg
-      { const V = clamp(s.vx * 0.62, 20, 38), want = s.wip * V * clamp((s.wip > 0 ? BIJ_TOP - s.y : s.y - 2.6) / 1.6, 0, 1); s.vy += (want - s.vy) * Math.min(1, 26 * dt); s.y = clamp(s.y + s.vy * dt, 2.5, 60); }      // schuin omhoog of schuin omlaag, jij kiest met een tik
+      { const V = clamp(s.vx * 0.62, 20, 38), want = s.wip * V * clamp((s.wip > 0 ? BIJ_TOP - s.y : s.y - 2.6) / 1.6, 0, 1); s.vy += (want - s.vy) * Math.min(1, 26 * dt); s.y = clamp(s.y + s.vy * dt, 2.5, BIJ_TOP + 1); }      // schuin omhoog of schuin omlaag, jij kiest met een tik
       if (s.modeT > 0.55) s.grip -= bijLek(s.modeT, s.level) * dt;
       let nabij = false; for (const g of gates) if (s.x < g.x && s.x > g.x - 35) nabij = true; if (s.grip <= 0) bijAf(); else if (nabij || s.modeT >= s.modeMax) bijLos();
     } else if (s.mode === 'onweer') {      // drijft op vaste hoogte boven de menigte en laadt steeds weer op

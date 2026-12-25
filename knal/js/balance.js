@@ -97,7 +97,7 @@ export function gulleCoins(l) { return [0, 50, 90, 150, 250][l] || 0; }
 // metertje op de raket: halve breedte van groen en van oranje, als deel van de cirkel (0 = bovenaan); omwentelingen per seconde per knal
 export const METER_GROEN = 0.075, METER_ORANJE = 0.175, METER_TEMPO = [0.80, 0.98, 1.18];
 // Rodeobij: elke tik geeft grip, de grip lekt weg; op nul word je eraf gesmeten
-export const bijBuit = l => 0.7 + 0.3 * l, BIJ_TIJD = 3.4, BIJ_TIK = 0.125, bijLek = (t, l) => (0.52 + 0.10 * t) / (1 + 0.09 * (l - 1)), karTijd = l => 3.3 + 0.2 * l, karBuit = l => 0.9 + 0.2 * l;
+export const bijBuit = l => 0.7 + 0.3 * l, BIJ_TIJD = 4.2, BIJ_TIK = 0.125, bijLek = (t, l) => (0.52 + 0.065 * t) / (1 + 0.09 * (l - 1)), karTijd = l => 3.3 + 0.2 * l, karBuit = l => 0.9 + 0.2 * l;
 
 // ---------- formules ----------
 export function launchSpeed(l) { return 41 + 6.2 * l; }
