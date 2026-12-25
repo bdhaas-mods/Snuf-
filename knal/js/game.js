@@ -280,11 +280,11 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
       case 'slaksprong': klapZoom(0.55 + 0.45 * e.q); if (G.ride) { if (G.ride.rig) G.ride.rig.flash(0); G.ride.setAction('raket'); legLeeg(); const o = (pools.raketslak || []).pop() || kindNew('raketslak'); o.root.visible = true; o.root.position.set(G.ride.root.position.x, 0, -0.15); o.root.rotation.set(0, 0, 0); o.root.scale.copy(G.ride.root.scale); if (o.rig) o.rig.flash(0); o.setAction('kaal'); G.leave = { a: o, k: 'raketslak', t: 0, blijf: true }; } ui.tik(null); play('knal'); play('slak'); burst('stof', s.x - 1, 0.2, { power: 1 + e.q }); burst('knal', s.x - 2.6, s.y + 0.6, { power: 0.40 + 0.35 * e.q }); bump(0.3 + 0.5 * e.q); beloon(e); break;
       case 'walvispomp': play('bubbel', { vol: 0.55 }); burst('klets', s.x + 0.2, s.y + 0.3, { color: 0x8fe0ff, n: 3, power: 0.4 }); bump(0.10 + 0.12 * e.p); tril(10); break;
       case 'walvisspuit': klapZoom(1.0 + 0.4 * e.p); ui.tik(null); if (G.ride) { G.ride.setAction('spuit'); straalVan = { x: G.ride.root.position.x + 0.8 * WALVIS_M, y: G.ride.root.position.y + 3.5 * WALVIS_M, t: 0, d: 0.45 + 0.3 * e.p }; G.leave = null; blijf('spuit'); } act('stuiter'); play('boem', { vol: 0.7 }); play('spat'); play('vleugel'); burst('klets', s.x, s.y, { color: 0x8fe0ff, n: 16, power: 1.6 }); burst('ring', s.x, s.y, { power: 1.4 }); bump(0.9); tril([40, 20, 60]); pop(e.p > 0.95 ? 'To the stars!' : e.p > 0.4 ? 'Whoosh!' : 'Up you go!', 'super'); break;
-      case 'vogelval': play('vogel'); act('slak'); fx.trail('vuur', true); klapZoom(0.4); if (G.ride) G.ride.setAction('dicht'); if (!G.stil) { ui.tik('Hold: wings out! Let go: dive!'); vogelTip = 3.2; } break;
-      case 'vogelopen': if (G.ride) G.ride.setAction('open'); fx.trail('vuur', false); play('vleugel'); burst('wolkje', s.x - 0.8, s.y - 0.8, { power: 0.8 }); if (s.kracht > 34) { burst('ring', s.x, s.y, { power: 1.0 }); tril(18); } break;
-      case 'vogeldicht': fx.trail('vuur', true); if (G.ride) G.ride.setAction('dicht'); play('duik', { vol: 0.6 }); break;
+      case 'vogelval': vogelZ = Math.max(vogelZ, -0.2); play('vogel'); act('slak'); klapZoom(0.4); if (G.ride) G.ride.setAction('dicht'); if (!G.stil) { ui.tik('Hold: wings out! Let go: dive!'); vogelTip = 3.2; } break;
+      case 'vogelopen': if (G.ride) G.ride.setAction('open'); play('vleugel'); burst('wolkje', s.x - 0.8, s.y - 0.8, { power: 0.8 }); if (s.kracht > 34) tril(18); break;
+      case 'vogeldicht': if (G.ride) G.ride.setAction('dicht'); play('duik', { vol: 0.6 }); break;
       case 'vogelgrond': play('grond'); burst('stof', s.x, 0.2, { power: 1.3 }); burst('vonken', s.x, 0.4, { n: 8, power: 0.9 }); bump(0.7); tril([30, 20, 30]); pop('Too low!', 'rood'); break;
-      case 'vogelweg': klapZoom(0.9); ui.tik(null); endRide(true); fx.trail('vuur', false); act('stuiter'); play('vogel'); beloon(e); break;
+      case 'vogelweg': klapZoom(0.9); ui.tik(null); endRide(true); act('stuiter'); play('vogel'); beloon(e); break;
       case 'bliksem': { if (G.ride) G.ride.setAction('flits'); if (!bliksem) { bliksem = actors.createBliksem(); scene.add(bliksem.root); } bliksem.toon(s.x + 0.4, s.y + 0.3, e.x, 0.2); play('donder', { n: e.n }); burst('vonken', e.x, 0.6, { n: 12, power: 1.1 }); burst('stof', e.x, 0.1, { power: 1.5 }); bump(0.3 + 0.05 * e.n); dreun = -0.12; tril(15 + 4 * e.n); if (e.n) geef(e.x, 1.5, e.coins, false, true); if (e.n > 3) pop(e.n + ' at once!', 'super'); break; }
       case 'hogsprong': if (G.ride) G.ride.setAction('spring'); play('sprong'); break;
       case 'hogland': if (G.ride) G.ride.setAction('land'); play('inslag', { vol: 0.5 }); burst('stof', s.x, 0.1, { power: 1.6 }); burst('ring', s.x, 0.3, { power: 1 }); bump(0.4); dreun = -0.2; tril(20); break;
@@ -392,7 +392,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
     if (S.t < S.d) { S.x1 = x1; S.y1 = y1; } const X = S.x1, Y = S.y1 - 14 * af * af, H = Math.max(1, Y - S.y); straal.position.set(0, 0, -0.3);
     for (const m of straal.children) { const P = m.geometry.attributes.position, n = 19; for (let i = 0; i < n; i++) { const u = i / (n - 1), k = m.userData.b * (1 - 0.35 * u) * (1 - af) * (1 + 0.22 * Math.sin(u * 16 - t * 38 + m.userData.b * 9)) * (u > 0.93 ? 1.5 : 1), q = u * u * (3 - 2 * u), x = S.x + (X - S.x) * (0.35 * u + 0.65 * u * u) + 0.10 * Math.sin(u * 9 - t * 30), y = S.y + H * u; const j = P.count === n * 2 ? (n - 1 - i) * 2 : 0; P.setXYZ(j, x - k, y, 0); P.setXYZ(j + 1, x + k, y, 0); } P.needsUpdate = true; }
   }
-  let vogelTip = 0;
+  let vogelD = 0, vogelZ = 0, vogelTip = 0;
   let prikV = null, prikA = 0, prikStof = 0;
   const wervel = new THREE.Group(); wervel.visible = false; scene.add(wervel);
   for (const [r, h, a, w] of [[2.0, 2.4, 0, 1.7], [2.4, 3.5, 2.2, 2.0], [1.9, 4.7, 4.3, 1.6]]) for (const [d, c] of [[0.13, 0x1d1240], [0.065, 0xfff6e0]]) {
@@ -465,7 +465,7 @@ const deukplek = (() => { const S = new THREE.Shape(); S.moveTo(0.05, 2.1); for 
           bijT -= dt; if (bijT <= 0) { bijT = 0.21; play('zoem', { p: 0.2 + 0.5 * los, vol: 0.35 }); } const h = g < 0.38 ? 'geprikt' : 'slak'; if (G.hero.action !== h) act(h);
         }
         else if (G.rideKind === 'vuurvogel') { if (vogelTip > 0 && (vogelTip -= dt) <= 0) ui.tik(null);      // Snuf zit op zijn rug; bij een duik wijst alles steil naar beneden
-          const m = 1.45, eind = s.vf === 2 ? clamp(1 - (s.modeMax - s.modeT) / 0.34, 0, 1) : 0, z = heroRot = damp(heroRot, clamp(s.vy * (s.vy < 0 ? 0.0165 : 0.016), -0.95, 0.5) + 0.75 * eind, 11, dt), c = Math.cos(z), q = Math.sin(z), ox = -0.15 * m, oy = 1.72 * m;
+          const m = 1.45, eind = s.vf === 2 ? clamp(1 - (s.modeMax - s.modeT) / 0.34, 0, 1) : 0, val = s.vf === 2 && !s.open && eind <= 0, z = heroRot = vogelZ = damp(vogelZ, (val ? -0.62 - clamp(-s.vy, 0, 50) * 0.014 : clamp(s.vy * 0.014, -0.5, 0.38)) + 0.75 * eind, val ? 9 : 13, dt), c = Math.cos(z), q = Math.sin(z), ox = -0.15 * m, oy = (1.72 - 0.26 * (vogelD = damp(vogelD, val ? 1 : 0, 12, dt))) * m;
           a.root.scale.setScalar(m); a.root.rotation.z = z; a.root.position.set(x - ox * c + oy * q, y - ox * q - oy * c, -0.2); r.position.set(x - 0.1 * c, y - 0.05, 0.1); r.rotation.z = z; }
         else if (G.rideKind === 'worm') {      // de leden volgen het gegraven spoor; Snuf zit op het derde lid
           if (!spoor.length) for (let i = 0; i < 40; i++) spoor.push([x - i * 0.32, y + 1 + i * 0.30]); const h = spoor[0]; if (Math.hypot(x - h[0], y + 1 - h[1]) > 0.05) { spoor.unshift([x, y + 1]); if (spoor.length > 160) spoor.length = 160; }
