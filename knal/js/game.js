@@ -6,6 +6,7 @@ import { createSim, STEP, VEREN, LAUNCH_Y, PORTIER_X, schotTijd, HELPER_DEF, SPI
 import { GATES, ZONES, PORTIERS, HELPERS, gebied } from './balance.js';
 import { maakAarde, AARDE_Z } from './world.js';
 import { maakMijn } from './mijn.js';
+import { ST } from './stijl.js';
 import { REGEL } from './regel.js';
 import { geldSet, geldSoort, geldRang, geldTijd } from './geld.js';
 
@@ -466,7 +467,7 @@ const deukplek = (() => { const S = new THREE.Shape(); S.moveTo(0.05, 2.1); for 
         }
         else if (G.rideKind === 'vuurvogel') { if (vogelTip > 0 && (vogelTip -= dt) <= 0) ui.tik(null);      // Snuf zit op zijn rug; bij een duik wijst alles steil naar beneden
           const m = 1.45, eind = s.vf === 2 ? clamp(1 - (s.modeMax - s.modeT) / 0.34, 0, 1) : 0, val = s.vf === 2 && !s.open && eind <= 0, z = heroRot = vogelZ = damp(vogelZ, (val ? -0.62 - clamp(-s.vy, 0, 50) * 0.014 : clamp(s.vy * 0.014, -0.5, 0.38)) + 0.75 * eind, val ? 9 : 13, dt), c = Math.cos(z), q = Math.sin(z), ox = -0.15 * m, oy = (1.72 - 0.26 * (vogelD = damp(vogelD, val ? 1 : 0, 12, dt))) * m;
-          a.root.scale.setScalar(m); a.root.rotation.z = z; a.root.position.set(x - ox * c + oy * q, y - ox * q - oy * c, -0.2); r.position.set(x - 0.1 * c, y - 0.05, 0.1); r.rotation.z = z; }
+          a.root.scale.setScalar(m); a.root.rotation.z = z; a.root.position.set(x - ox * c + oy * q, y - ox * q - oy * c, -0.2); r.position.set(x - 0.1 * c, y - 0.05, ST.n === 5 ? 0.1 : -0.26); r.rotation.z = z; }      // zijn voorste vleugel gaat over Snuf heen
         else if (G.rideKind === 'worm') {      // de leden volgen het gegraven spoor; Snuf zit op het derde lid
           if (!spoor.length) for (let i = 0; i < 40; i++) spoor.push([x - i * 0.32, y + 1 + i * 0.30]); const h = spoor[0]; if (Math.hypot(x - h[0], y + 1 - h[1]) > 0.05) { spoor.unshift([x, y + 1]); if (spoor.length > 160) spoor.length = 160; }
           let i = 0, over = 0, px = x, py = y + 1; const stap = 0.60 * big; for (let k = 0; k < 14; k++) { let nood = k ? stap : 0; while (nood > 0 && i < spoor.length) { const q = spoor[i], d = Math.hypot(q[0] - px, q[1] - py); if (d >= nood) { px += (q[0] - px) * nood / d; py += (q[1] - py) * nood / d; nood = 0; } else { nood -= d; px = q[0]; py = q[1]; i++; } } LEDEN[k][0] = (px - x) / big; LEDEN[k][1] = (py - y - 1) / big; }

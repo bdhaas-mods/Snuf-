@@ -95,8 +95,10 @@ void main(){ vU = uv; vF = uFlash.b > 0.001 || uFlash.g < 0.001 || abs(aB - uFla
 export const plat = () => ST.n === 5;
 /** hang de platte tekening aan een skelet (Rig): zodra stijl 5 aan staat verdwijnt het 3D-model */
 export function platRig(rig, soort, nodes, o = {}) {
-  if (!TEK[soort]) return; const B = {}; Object.keys(nodes).forEach((k, i) => { B[k] = i; }); let m = null;
-  const uit = onStyle((n) => { if (n === 5 && !m) { const v = vel(soort, B, nodes); m = new THREE.Mesh(v.geo, platMat(VSR(rig.mats.length, !!o.bend), v.tex, { uB: rig.uni.uB, uFlash: rig.uni.uFlash, uAlpha: rig.uni.uAlpha, ...(o.uniforms || {}) }, FSR)); m.frustumCulled = false; m.renderOrder = v.orde; rig.root.add(m); rig.plat = m; } if (m) m.visible = n === 5; rig.mesh.visible = n !== 5; });
+  if (!TEK[soort]) return; const B = {}; Object.keys(nodes).forEach((k, i) => { B[k] = i; }); let m = null, m2 = null;
+  const uit = onStyle((n) => { if (n === 5 && !m) { const v = vel(soort, B, nodes); m = new THREE.Mesh(v.geo, platMat(VSR(rig.mats.length, !!o.bend), v.tex, { uB: rig.uni.uB, uFlash: rig.uni.uFlash, uAlpha: rig.uni.uAlpha, ...(o.uniforms || {}) }, FSR)); m.frustumCulled = false; m.renderOrder = v.orde; rig.root.add(m); rig.plat = m;
+    // delen op deze botjes (achteraan in de tekening) komen als aparte laag vóór de berijder
+    const V = TEK[soort].voor; if (V) { const set = new Set(V.map((k) => B[k])), ix = v.geo.index, ab = v.geo.attributes.aB; let i = ix.count; while (i > 0 && set.has(Math.round(ab.getX(ix.getX(i - 1))))) i--; const deel = (a, n) => { const g = new THREE.BufferGeometry(); for (const k in v.geo.attributes) g.setAttribute(k, v.geo.attributes[k]); g.setIndex(ix); g.setDrawRange(a, n); return g; }; m.geometry = deel(0, i); m2 = new THREE.Mesh(deel(i, ix.count - i), m.material); m2.frustumCulled = false; m2.renderOrder = 3.9; rig.root.add(m2); } } if (m) m.visible = n === 5; if (m2) m2.visible = n === 5; rig.mesh.visible = n !== 5; });
   const d = rig.dispose.bind(rig); rig.dispose = () => { uit(); m?.material.dispose(); d(); };
 }
 /** eigen skelet zonder Rig (held): mats = lijst Matrix4 die de aanroeper zelf vult */

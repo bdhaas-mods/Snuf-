@@ -26,7 +26,7 @@ const dicht = (q) => { const D = (k) => q ? k : donker(k, 0.32), A = Math.PI + 0
   const b = D(BL); P.vorm([[0.70, 1.66], [0.60, 1.82], [0.34, 1.80], [-0.02, 1.60], [-0.36, 1.36], [-0.50, 1.18], [-0.20, 1.14], [0.20, 1.20], [0.54, 1.38]], b, { ink: W, diep: 0.2, licht: q ? lichter(b, 0.4) : false });
   if (q) for (const [x, y] of [[0.40, 1.56], [0.14, 1.42], [-0.12, 1.32]]) P.lijn([[x - 0.02, y + 0.10], [x - 0.09, y], [x + 0.03, y - 0.07]], 0.028, INK, { punt: 1 }); }]]; };
 teken({
-  vuurvogel: { ppu: 96, delen: [
+  vuurvogel: { ppu: 96, voor: ['vN', 'tN', 'oN', 'dN'], delen: [
     ...vleugel(0), ...open(0), ...dicht(0),
     ['s1', (P) => veer(P, -0.66, 1.10, Math.PI - 0.16, 2.4, 0.18, -0.30, RO, GO, { g: 0.66 })], ['s3', (P) => veer(P, -0.66, 0.98, Math.PI + 0.38, 2.05, 0.18, 0.26, RO, OR, { g: 0.6 })],
     ['s2', (P) => { veer(P, -0.66, 1.03, Math.PI + 0.07, 2.9, 0.21, -0.12, OR, GO, { g: 0.70 }); P.rond(-3.05, 0.98, 0.17, 0.14, BL, { ink: 0.03 }); P.stip(-3.07, 0.98, 0.075, 0.065, INK); }],
