@@ -38,6 +38,7 @@ const heel = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ',');
 // geld: voluit tot een miljoen, daarna 1.25M / 3.4B
 const nl = (n) => { n = Math.round(n); if (n < 1e6) return heel(n); const [d, l] = n < 1e9 ? [1e6, 'M'] : [1e9, 'B'], v = n / d; return (Math.floor(v * (v < 10 ? 100 : v < 100 ? 10 : 1)) / (v < 10 ? 100 : v < 100 ? 10 : 1)) + l; };
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const balk = (kmh) => kmh <= 600 ? Math.max(0, kmh) / 600 * 0.7 : Math.min(1, 0.7 + (kmh - 600) / 1400 * 0.3);      // snelheidsbalk: vol bij 2000 km/u
 const ICO = { neus: 'neus-upgrade', gulle: 'gulle' };
 const upIc = (id) => ic(ICO[id] || id);
 const OPIC = { blubs: 'blub', voltreffer: 'voltreffer', afstand: 'speel_', combo: 'laarzen', hulpjes: 'boembes', duiken: 'bliksem' };
@@ -297,11 +298,11 @@ function hud(o) {
   // afstand, poort en sterrenstof
   if (nuT - (H.tT || 0) > 80 || nuT < H.tT) {
     H.tT = nuT; const a = Math.floor(o.afstand || 0), g = o.poortAfstand, m = Math.floor(o.munten || 0);
-    if (a !== H.a) { H.a = a; h.m.textContent = nl(a) + ' m'; } const sp = Math.round(v0 * 3.6); if (sp !== H.sv) { H.sv = sp; h.sp.textContent = sp; const f = clamp(sp / 860), b = $('.snel .sb i', s); if (b) { b.style.transform = `scaleX(${f})`; } const kl = sp > 430 ? 'vol' : sp > 250 ? 'vlot' : ''; if (kl !== H.kl) { H.kl = kl; $('.snel', s).className = 'snel ' + kl; } }
+    if (a !== H.a) { H.a = a; h.m.textContent = nl(a) + ' m'; } const sp = Math.round(v0 * 3.6); if (sp !== H.sv) { H.sv = sp; h.sp.textContent = sp; const f = balk(sp), b = $('.snel .sb i', s); if (b) { b.style.transform = `scaleX(${f})`; } const kl = sp > 430 ? 'vol' : sp > 250 ? 'vlot' : ''; if (kl !== H.kl) { H.kl = kl; $('.snel', s).className = 'snel ' + kl; } }
     if (g > 0) { const doel = a + g; if (Math.abs(doel - (H.doel || 0)) > 5) { H.doel = doel; H.van = B.GATES.reduce((v, q) => q.x < doel - 5 ? Math.max(v, q.x) : v, 0); H.ris = false; merk(s, H.van, doel); } const k = Math.round(clamp((a - H.van) / Math.max(1, doel - H.van)) * 200) / 200; if (k !== H.k) { H.k = k; sx(h.nb, k); h.pt.style.transform = `translateX(${k * 100}%)`; }
       const dicht = g < 120; if (dicht !== H.dicht) h.naar.classList.toggle('dicht', H.dicht = dicht); const over = g / Math.max(8, o.speed || 0); if (nu === 'hud' && !H.ris && over < 2 && o.speed > 12) { H.ris = true; sfx.riser(over); } }
     // vlak voor een Reuzenzwam: hoe hard je minstens moet gaan om erdoor te knallen
-    const nd = g > 0 && g < 520 && o.nodig ? o.nodig : 0, ok = v0 * 3.6 >= nd; if (nd !== H.nd || (nd && ok !== H.ndOk)) { H.nd = nd; H.ndOk = ok; const e = $('.snel .nodig', s), u = $('.snel .sb u', s); e.hidden = u.hidden = !nd; if (nd) { e.textContent = 'Shroom: ' + nd + '+'; e.classList.toggle('goed', ok); u.style.left = clamp(nd / 620) * 100 + '%'; } }
+    const nd = g > 0 && g < 520 && o.nodig ? o.nodig : 0, ok = v0 * 3.6 >= nd; if (nd !== H.nd || (nd && ok !== H.ndOk)) { H.nd = nd; H.ndOk = ok; const e = $('.snel .nodig', s), u = $('.snel .sb u', s); e.hidden = u.hidden = !nd; if (nd) { e.textContent = 'Shroom: ' + nd + '+'; e.classList.toggle('goed', ok); u.style.left = balk(nd) * 100 + '%'; } }
     const nv = !(g > 0); if (nv !== H.nv) h.naar.classList.toggle('open', H.nv = nv);
     if (m !== H.mu) { h.mt.textContent = nl(m); if (m > H.mu && nuT - (H.mh || 0) > 180) { H.mh = nuT; speelAf(h.st, HOP, 180); } H.mu = m; }
   }

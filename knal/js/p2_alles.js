@@ -9,3 +9,4 @@ import './p2_decorb.js';
 import './p2_rug.js';
 import './p2_vogel.js';
 import './p2_walvis.js';
+import './p2_ruimte.js';

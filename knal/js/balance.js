@@ -113,8 +113,10 @@ export function maxDives(l) { return 3 + (l >= 1) + (l >= 3) + (l >= 5) + (l >= 
 export function diveRadius(l) { return 2.5 + 0.22 * l; }
 export function coinMult(l) { return Math.pow(1.5, l); }
 export function maxSpeed(l) { return 46 + 6.2 * l; }
-/** niveau 0..25 → topsnelheid: t/m 18 de oude weg in halve stapjes, daarna 6 m/s per stap erbij */
-export const topSnelheid = (n) => maxSpeed(10 * Math.pow(Math.min(18, n) / 18, 0.72)) + 6 * Math.max(0, n - 18);
+/** niveau 0..25 → topsnelheid: t/m 18 de oude weg in halve stapjes, daarna 11,7 m/s per stap erbij */
+export const topSnelheid = (n) => maxSpeed(10 * Math.pow(Math.min(18, n) / 18, 0.72)) + 11.7 * Math.max(0, n - 18);
+/** vaart in m/s → de km/u op de teller; boven 600 loopt de teller sneller op (top: rond 2000) */
+export const kmh = (v) => { const x = v * 5.76; return x <= 600 ? x : 600 + (x - 600) * 2.83; };
 export function gatePower(l) { return 1 + 0.3 * l; }
 // stekelhelm: zo lang zit je vast (s) en zoveel van je vaart ben je kwijt, per niveau van Stalen Zolen
 export const prikTijd = l => 0.36 + 1.09 * (1 - l / 5), prikVerlies = l => 0.04 + 0.32 * (1 - l / 5);

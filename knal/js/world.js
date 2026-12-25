@@ -375,6 +375,14 @@ function makeSky() {
   const m = reg(new THREE.ShaderMaterial({ depthWrite: false, uniforms: { ...G, uCam, map: { value: starTex() } }, vertexShader: `varying vec3 vY; varying vec2 vO; uniform vec3 uTop, uMid, uHor; uniform float uCamY; uniform vec2 uCam; varying vec3 vC; varying vec3 u; varying float vB; void main(){ vB = (1.2 + viewMatrix[3][1]) * projectionMatrix[1][1] * 0.1682; ${CL} float alt = clamp(uCamY / 110.0, 0.0, 1.6), y = position.y * 0.5 + alt * 1.55 + max(0.0, uCamY - 5.0) * 0.004;
   vec3 c = mix(uHor * 1.1, uMid, smoothstep(-0.02, 0.34, y)); c = mix(c, uTop, smoothstep(0.16, 0.72, y)); c = mix(c, vec3(0.008, 0.005, 0.04), smoothstep(0.8, 1.9, y)); vC = pow(c, vec3(0.4545)); vY = vec3(position.x * asp, position.y, y); vO = vY.xy; u = vec3((position.x * asp + uCam.x * 0.0016) * 0.75, (position.y + uCam.y * 0.006) * 0.75, smoothstep(0.16, 0.9, y)); gl_Position = vec4(position.xy, 1.0, 1.0); }`, fragmentShader: `varying float vB; varying vec3 vC, u, vY; uniform sampler2D map; uniform vec3 uL[9]; uniform vec2 uCam;
 ${F2D}
+// de ruimte: diep donkerblauw met nevelslierten, dubbel zoveel sterren, een geringde planeet en een klein blauw maantje
+vec3 bol(vec3 c, vec2 q, float R, vec3 a, vec3 b, float band) { float r = length(q); if (r > R + 0.012) return c; if (r > R - 0.004) return vec3(0.05, 0.02, 0.12); vec3 k = mix(a, b, step(0.0, sin(q.y / R * band + 0.6 * sin(q.x / R * 3.0)))); if (length(q - vec2(-0.22, 0.24) * R) > R * 0.93) k *= 0.62; return k; }
+vec3 ruimte(vec3 c, vec2 p) { float r = smoothstep(105.0, 165.0, uCam.y); if (r <= 0.0) return c; vec2 d = vec2(uCam.x * 0.0006, uCam.y * 0.0030);
+  vec3 z = vec3(0.030, 0.018, 0.095); vec2 n = p + d; float w = sin(n.x * 1.7 + 1.3 * sin(n.y * 2.1)) + sin(n.y * 2.6 - n.x * 1.1 + 2.0); z = mix(z, vec3(0.115, 0.045, 0.235), step(0.55, w)); z = mix(z, vec3(0.215, 0.070, 0.340), step(1.25, w));
+  z = mix(z, vec3(1.0, 0.96, 0.86), step(0.30, texture2D(map, (n * 0.75) * 0.8).g)); z = mix(z, vec3(0.62, 0.86, 1.0), step(0.34, texture2D(map, (n * 0.75).yx * 1.3 + 0.37).g));
+  vec2 q = p - vec2(-1.02 - (uCam.y - 200.0) * 0.0006, 0.34 - (uCam.y - 200.0) * 0.0016), e = vec2(q.x * 0.94 + q.y * 0.34, (-q.x * 0.34 + q.y * 0.94) * 3.6); float g = length(e); bool ring = g > 0.40 && g < 0.60; bool rand = abs(g - 0.40) < 0.014 || abs(g - 0.60) < 0.014 || abs(g - 0.50) < 0.008; vec3 rc = rand ? vec3(0.05, 0.02, 0.12) : vec3(0.36, 0.90, 0.86);
+  if ((ring || rand) && e.y > 0.0) z = rc; z = bol(z, q, 0.27, vec3(1.0, 0.56, 0.30), vec3(0.96, 0.36, 0.42), 9.0); if ((ring || rand) && e.y <= 0.0) z = rc;
+  z = bol(z, p - vec2(1.72, -0.38 - (uCam.y - 200.0) * 0.0010), 0.11, vec3(0.36, 0.62, 1.0), vec3(0.28, 0.46, 0.92), 5.0); return mix(c, z, r); }
 void main(){
 #if STIJL > 0
   float y = vY.z; vec2 p = vY.xy; vec3 c = uL[2]; float st = step(0.30, texture2D(map, u.xy * 0.8).g) * step(0.24, y);   // vlakke luchtbanen
@@ -387,9 +395,9 @@ void main(){
 #endif
   c = mix(c, vec3(1.0, 0.95, 0.82), st * (STIJL == 4 ? 0.0 : 0.9)); float dal = vB - vY.y;   // onder de verste heuvelrij: dal in nevel, geen kale lucht
   if (dal > 0.0) c = mix(uL[3], uL[4], clamp(floor(dal * 9.0 + 0.25 * sin(vY.x * 2.3 + uCam.x * 0.004)) * 0.22, 0.0, 0.8));
-  gl_FragColor = vec4(papier(c), 1.0);
+  gl_FragColor = vec4(papier(ruimte(c, p)), 1.0);
 #else
-  gl_FragColor = vec4(vC + texture2D(map, u.xy).rgb * u.z, 1.0);
+  gl_FragColor = vec4(ruimte(vC + texture2D(map, u.xy).rgb * u.z, vY.xy), 1.0);
 #endif
 }` }));
   const sky = new THREE.Mesh(g, m); sky.renderOrder = 900; root.add(sky);
@@ -800,7 +808,7 @@ export function createWorld(scene, opts = {}) {
       }
       let f = 0; for (let i = 0; i < NW; i++) f += over(i, camX); USN.value = clamp(f - 2, 0, 1) * clamp(4 - f, 0, 1); mix3(G.uTop.value, 'top', f); mix3(G.uMid.value, 'mid', f); mix3(G.uHor.value, 'hor', f); mix3(flies.u.uCol.value, 'spark', f); mix3(G.uHz.value, 'hil', f); G.uHz.value.convertLinearToSRGB();
       if (ST.n) { const zi = W.zoneAt(camX), L = LAND[ST.n], i = Math.min(NZ - 2, Math.floor(f)), uu = f - i; if (SU.uZn.value !== zi || koWas) setZone(zi); for (let q = 0; q < 9; q++) G.uL.value[q].copy(rawCol(L[i][q], _c)).lerp(rawCol(L[i + 1][q], _c2), uu); G.uHz.value.copy(G.uL.value[3]); flies.u.uCol.value.copy(G.uL.value[8]); tikStijl(t); } G.uCamY.value = camY; UBL.value = clamp(Math.abs(speed) / 60 * 0.55 / 24, 0, 0.05); sky.uCam.value.set(camX, camY); sky.aur.visible = camY > 30 && !ST.n;
-      ground.root.visible = camY < 120; if (camY < 120) ground.update(camX, W.gates); clouds.uCam.value.set(camX, camY); clouds.mesh.visible = camY > 6; flies.u.uCam.value.set(camX, camY); flies.u.uSp.value = clamp(speed / 40, 0, 0.5);
+      ground.root.visible = camY < 120; if (camY < 120) ground.update(camX, W.gates); clouds.uCam.value.set(camX, camY); clouds.mesh.visible = camY > 6 && camY < 128; flies.u.uCam.value.set(camX, camY); flies.u.uSp.value = clamp(speed / 40, 0, 0.5);
       for (const s of strips) s.update(camX, camY); end.visible = Math.abs(camX - end.position.x) < 60;
       zwam.update(dt, t, camX, camY, hero); const bin = zwam.binnen(camX, camY); sky.root.visible = !bin; if (bin) { for (const s of strips) s.mesh.visible = false; clouds.mesh.visible = ground.banden.visible = false; for (const m of ground.root.children) m.visible = false; } else ground.banden.visible = ST.n > 0;
     },

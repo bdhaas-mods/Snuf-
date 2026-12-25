@@ -511,6 +511,41 @@ o.sx = o.sy = o.sz = 0.001; }
       const kn = fr(t / 3.3), dicht = Math.max(kn > 0.955 ? 1 : 0, pers > 0.6 ? 0.55 : 0), l = Math.max(0.001, dicht); m.lid.sy = dicht ? l : 0.001; m.lid.sx = m.lid.sz = dicht ? 1 : 0.001; m.lid.y = dicht && dicht < 1 ? 0.10 : 0;
     } });
   },
+  astro() {   // paddenstoelmannetje in een astronautenpak: tuimelt traag door de ruimte en zwaait
+    const N = { lijf: [null, 0, 0.95, 0], kop: ['lijf', 0.03, 1.36, 0], tank: ['lijf', -0.5, 1.0, -0.2], aN: ['lijf', -0.42, 1.18, 0.3], aV: ['lijf', 0.40, 1.28, -0.2], bN: ['lijf', -0.22, 0.52, 0.2], bV: ['lijf', 0.24, 0.52, -0.2] }, B = Rig.bones(N), IN = 0x1a0b38, WI = 0xf4f6ff, OR = 0xff9226, RO = 0xff3b4a, BL = 0x4a62e0, CR = 0xffe2b8;
+    const g = geoOf('astro', (b) => {
+      const ink = (g2, k, c = IN, gl = 0) => b.add(g2, c, { b: k, g: 0, gl }), q = { seg: 18, n: 9 };
+      b.add(vlees([[-0.62, 0.66, -0.34, 0.24], [-0.62, 1.30, -0.34, 0.26]], q), 0x7f8bc4, { b: B.tank, g: 0.3 });
+      b.add(vlees([[0, 0.52, 0, 0.44, 0.36], [0, 0.92, 0, 0.54, 0.44], [0, 1.30, 0, 0.42, 0.36]], q), WI, { b: B.lijf, g: 0.2 }); b.add(zet(new THREE.BoxGeometry(0.52, 0.34, 0.10), [0.04, 0.90, 0.44]), BL, { b: B.lijf, g: 0 }); for (const [x, c] of [[-0.11, RO], [0.04, 0xffcf2e], [0.19, 0x5fe06a]]) b.add(zet(bol(10, 5), [x, 0.95, 0.51], [0.05, 0.05, 0.03]), c, { b: B.lijf, gl: 0.6, g: 0 });
+      for (const [k, z, L] of [['aN', 0.34, [[-0.40, 1.20], [-0.70, 1.04], [-0.88, 0.82]]], ['aV', -0.24, [[0.40, 1.28], [0.72, 1.40], [0.96, 1.60]]]]) { b.add(vlees(L.map(([x, y], i) => [x, y, z, 0.17 - 0.01 * i]), { seg: 10, n: 6 }), WI, { b: B[k], g: 0 }); b.add(zet(bol(12, 5), [L[2][0], L[2][1], z], [0.19, 0.19, 0.17]), OR, { b: B[k], g: 0 }); }
+      for (const [k, x, z] of [['bN', -0.24, 0.16], ['bV', 0.28, -0.16]]) { b.add(vlees([[x, 0.52, z, 0.20], [x + 0.02, 0.10, z, 0.18]], { seg: 10, n: 5 }), WI, { b: B[k], g: 0 }); b.add(zet(bol(14, 5), [x + 0.08, -0.10, z + 0.03], [0.30, 0.16, 0.2]), BL, { b: B[k], g: 0 }); }
+      // glazen helm: donkere binnenkant achter hem, voor zijn gezicht alleen een glansstreep
+      b.add(zet(bol(34, 9), [0.06, 2.06, -0.30], [0.96, 0.90, 0.30]), 0x35479c, { b: B.kop, g: 0 }); b.add(zet(new THREE.TorusGeometry(0.60, 0.13, 9, 26), [0.02, 1.30, 0.02], [1, 0.7, 1], [PI / 2, 0, 0]), OR, { b: B.kop, g: 0.2 });
+      const K = vlees([[0.06, 1.40, 0.06, 0.44, 0.34], [0.06, 1.70, 0.06, 0.46, 0.36], [0.06, 1.92, 0.06, 0.36, 0.3]], q); b.add(K, CR, { b: B.kop, g: 0.2 }); b.add(new THREE.SphereGeometry(1, 26, 9, 0, TAU, 0, PI * 0.55), RO, { b: B.kop, p: [0.04, 1.98, 0.10], s: [0.74, 0.68, 0.50], g: 0.3 });
+      const H = zet(bol(26, 9), [0.04, 1.98, 0.10], [0.74, 0.68, 0.50]); for (const [x, y, a, c] of [[-0.24, 2.32, 0.15, 0.12], [0.24, 2.42, 0.17, 0.11], [0.52, 2.14, 0.09, 0.09]]) ink(druk([H], vlekje(x, y, a, c, 0, 1, 10), { d: 0.03 }), B.kop, 0xffffff, 0.3);
+      for (const x of [-0.02, 0.32]) { ink(druk([K], vlekje(x, 1.72, 0.115, 0.145, 0, 0, 10), { d: 0.05 }), B.kop, 0xffffff, 0.5); ink(druk([K], vlekje(x + 0.03, 1.71, 0.058, 0.085, 0, 0, 9), { d: 0.08 }), B.kop); } b.add(zet(bol(12, 5), [0.18, 1.58, 0.46], [0.11, 0.09, 0.08]), 0xffb48a, { b: B.kop, g: 0 });
+      ink(streep(null, [[-0.68, 1.80, 0.010], [-0.72, 2.16, 0.055], [-0.50, 2.56, 0.050], [-0.24, 2.74, 0.008]], { z: 0.62 }), B.kop, 0xffffff, 0.8); ink(streep(null, [[0.84, 1.62, 0.006], [0.94, 1.94, 0.030], [0.88, 2.28, 0.006]], { z: 0.62 }), B.kop, 0x8fe6ff, 0.8);
+    });
+    return rigActor(new Rig(g, N), { start: 'zweef', r: 1.5, cy: 1.2, anim(n, dt, t, k, s) { s.ph ??= Math.random() * 6; const p = t * 1.5 + s.ph;
+      n.lijf.rz = 0.34 * Math.sin(p * 0.6); n.lijf.y = 0.20 * Math.sin(p); n.kop.rz = -0.12 * Math.sin(p * 0.6 - 0.7); n.aV.rz = 0.45 + 0.5 * Math.sin(t * 7); n.aN.rz = -0.35 + 0.30 * Math.sin(p - 1); n.bN.rz = -0.30 + 0.34 * Math.sin(p * 1.2); n.bV.rz = 0.34 + 0.34 * Math.sin(p * 1.2 + 2); n.tank.rz = 0.05 * Math.sin(p - 1);
+    } });
+  },
+  ufo() {   // vliegende schotel met een vrolijke groene alien onder een glazen koepel
+    const N = { schijf: [null, 0, 1.0, 0], koepel: ['schijf', 0, 1.4, 0], alien: ['schijf', 0, 1.4, 0], straal: ['schijf', 0, 0.5, 0], l0: ['schijf', -1.62, 0.98, 0.5], l1: ['schijf', -0.84, 1.05, 0.9], l2: ['schijf', 0, 1.08, 1], l3: ['schijf', 0.84, 1.05, 0.9], l4: ['schijf', 1.62, 0.98, 0.5] }, B = Rig.bones(N), IN = 0x1a0b38, PA = 0xa05cff, GR = 0x7be04a, GE = 0xffcf2e;
+    const g = geoOf('ufo', (b) => {
+      const ink = (g2, k, c = IN, gl = 0) => b.add(g2, c, { b: k, g: 0, gl });
+      b.add(lathe([[0.3, 0.30], [0.55, 0.50], [1.5, 0.62], [2.34, 0.92], [1.6, 1.24], [0.9, 1.40], [0.2, 1.42]], 40), PA, { b: B.schijf, g: 0.4, s: [1, 1, 0.55] }); b.add(new THREE.CylinderGeometry(0.62, 0.40, 0.24, 24), GE, { b: B.schijf, p: [0, 0.38, 0], s: [1, 1, 0.55], gl: 0.5, g: 0 });
+      b.add(zet(bol(30, 9), [0, 1.62, -0.36], [1.04, 1.16, 0.34]), 0x3a4aa8, { b: B.koepel, g: 0 });
+      const K = vlees([[0, 1.38, 0.08, 0.30, 0.28], [0, 1.62, 0.08, 0.46, 0.36], [0, 1.90, 0.08, 0.54, 0.40], [0, 2.10, 0.08, 0.36, 0.3]], { seg: 24, n: 12 }); b.add(K, GR, { b: B.alien, g: 0.3 });
+      for (const s of [-1, 1]) { ink(druk([K], vlekje(s * 0.24, 1.84, 0.14, 0.19, -s * 0.25, 0, 10), { d: 0.04 }), B.alien); ink(druk([K], vlekje(s * 0.24 - 0.03, 1.91, 0.045, 0.055, 0, 0, 8), { d: 0.07 }), B.alien, 0xffffff, 0.7); b.tube(GR, [[s * 0.18, 2.14, 0.08, 0.05], [s * 0.26, 2.42, 0.08, 0.04]], { b: B.alien, seg: 7, div: 1 }); b.add(zet(bol(10, 5), [s * 0.27, 2.46, 0.08], [0.09, 0.09, 0.09]), GE, { b: B.alien, gl: 0.6, g: 0 }); } ink(streep([K], [[-0.16, 1.58, 0.006], [0, 1.52, 0.024], [0.17, 1.59, 0.006]], { d: 0.05 }), B.alien);
+      ink(streep(null, [[-0.86, 1.72, 0.008], [-0.80, 2.14, 0.055], [-0.52, 2.52, 0.045], [-0.26, 2.68, 0.006]], { z: 0.66 }), B.koepel, 0xffffff, 0.8);
+      for (const [i, x] of [-1.62, -0.84, 0, 0.84, 1.62].entries()) b.add(zet(bol(14, 5), [x, 0.98 + 0.07 * (1 - (x / 1.62) ** 2), 1.12 * Math.sqrt(Math.max(0.06, 1 - (x / 2.2) ** 2)) + 0.06], [0.17, 0.13, 0.12]), i % 2 ? 0x5ff0e0 : GE, { b: B['l' + i], gl: 0.9, g: 0 });
+      b.add(new THREE.CylinderGeometry(0.5, 1.3, 1.9, 22), 0xb8ff5a, { b: B.straal, p: [0, -0.60, -0.5], s: [1, 1, 0.16], gl: 0.9, g: 0 }); b.add(new THREE.CylinderGeometry(0.26, 0.70, 1.9, 18), 0xeaffb4, { b: B.straal, p: [0, -0.60, -0.36], s: [1, 1, 0.16], gl: 1, g: 0 });
+    });
+    return rigActor(new Rig(g, N), { start: 'zweef', r: 2.2, cy: 1.2, anim(n, dt, t, k, s) { s.ph ??= Math.random() * 6; const p = t * 2.1 + s.ph;
+      n.schijf.rz = 0.13 * Math.sin(p); n.schijf.y = 0.22 * Math.sin(p * 0.8 + 1); n.schijf.x = 0.18 * Math.sin(p * 0.5); n.alien.rz = 0.10 * Math.sin(p * 1.7); n.alien.y = 0.05 * Math.sin(p * 3); n.straal.sx = 1 + 0.10 * Math.sin(t * 9); n.straal.rz = -0.10 * Math.sin(p); for (let i = 0; i < 5; i++) { const v = fr(t * 1.6 + i / 5) < 0.4 ? 1.28 : 0.86; n['l' + i].sx = n['l' + i].sy = v; }
+    } });
+  },
   ballon() {   // luchtballon van een vliegenzwamhoed, met een mandje vol biljetten eronder
     const N = { bol: [null, 0, 1.6, 0], mand: ['bol', 0, 1.35, 0] }, B = Rig.bones(N), IN = 0x1a0b38, RO = 0xff3b4a, WI = 0xffffff, BR = 0xa9683a;
     const g = geoOf('ballon', (b) => {
@@ -1295,7 +1330,7 @@ export function createEi() {
 let _keep = null;
 export async function prewarm({ renderer, scene, camera, world, fx, pause = true }) {
   if (_keep) return; _keep = new THREE.Group(); _keep.name = 'voorverwarmd'; scene.add(_keep); const wait = () => pause ? new Promise((r) => setTimeout(r, 0)) : null, x = camera.position.x, y = camera.position.y;
-  await loadActors(); const L = [() => createKnalpaddo(), () => createSnuf(), () => createPip(), () => createEi(), ...[0, 1, 2].map((i) => () => createPortier(i)), ...['boembes', 'raketslak', 'vuurvogel', 'pluis', 'worm', 'kikker', 'wolk', 'kwal', 'ballon', 'bolkikker', 'walvis', 'hemelpijl', 'bij', 'onweer', 'egel', 'bommer', 'spin', 'cocon', 'kanonkrab', 'schild'].map((k) => () => createHelper(k)), ...BLUB_KINDS.map((k) => () => createBlub(k))];
+  await loadActors(); const L = [() => createKnalpaddo(), () => createSnuf(), () => createPip(), () => createEi(), ...[0, 1, 2].map((i) => () => createPortier(i)), ...['boembes', 'raketslak', 'vuurvogel', 'pluis', 'worm', 'kikker', 'wolk', 'kwal', 'ballon', 'astro', 'ufo', 'bolkikker', 'walvis', 'hemelpijl', 'bij', 'onweer', 'egel', 'bommer', 'spin', 'cocon', 'kanonkrab', 'schild'].map((k) => () => createHelper(k)), ...BLUB_KINDS.map((k) => () => createBlub(k))];
   for (const f of L) { const a = f(); a.root.position.set(x, y - 1, 0); a.root.traverse((m) => { m.frustumCulled = false; }); a.update(0.016, 0, { n: 3 }); _keep.add(a.root); await wait(); }
   const rt = new THREE.WebGLRenderTarget(32, 32), old = renderer.getRenderTarget(), un = world?.warm?.(true); fx?.warm?.(true);
   try { renderer.compile(scene, camera); renderer.setRenderTarget(rt); renderer.render(scene, camera); } finally { renderer.setRenderTarget(old); rt.dispose(); world?.warm?.(false); fx?.warm?.(false); _keep.visible = false; }
