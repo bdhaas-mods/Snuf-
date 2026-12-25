@@ -112,7 +112,7 @@ export function tubeGeo(pts, seg = 7, div = 3) {
 // ---------------------------------------------------------------------------
 const RIG_VS = (n, bend) => `
 attribute vec3 color; attribute vec3 aMat; attribute float aB;
-uniform mat4 uB[${n}]; uniform float uLw; varying vec3 vC, vN, vW, vM;
+uniform mat4 uB[${n}]; uniform float uLw; varying vec3 vC, vN, vW, vM; uniform vec3 uFlash; varying float vF;
 ${V2D}
 ${bend ? 'uniform vec2 uP1, uP2; uniform float uH, uFat;' : ''}
 void main() {
@@ -122,7 +122,7 @@ void main() {
     float fat = 1.0 + uFat * sin(s * 3.1416);
     p.xyz = vec3(c + k * p.x * fat + t * over, p.z * fat); n = vec3(k * n.x + t * n.y, n.z);
   } else` : ''} { mat4 B = uB[int(aB + 0.5)]; p = B * p; n = mat3(B) * n; }
-  vec4 w = modelMatrix * p; vW = w.xyz; vN = mat3(modelMatrix) * n; vC = color; vM = aMat;
+  vF = uFlash.b > 0.001 || uFlash.g < 0.001 || abs(aB - uFlash.g * 100.0) < 0.4 ? 1.0 : 0.0; vec4 w = modelMatrix * p; vW = w.xyz; vN = mat3(modelMatrix) * n; vC = color; vM = aMat;
 #if STIJL > 0
   vC = NAAR_INKT(vC); gl_Position = knalPos(w.xyz, vN, modelMatrix[3].xy, 0.0, uLw);
 #else
@@ -130,13 +130,13 @@ void main() {
 #endif
 }`;
 export const FS_HEAD = `varying vec3 vC, vN, vW, vM; uniform vec3 uFlash; uniform float uAlpha;\n` + F2D + SHADE;
-const RIG_FS = FS_HEAD + `
+const RIG_FS = FS_HEAD + `varying float vF;
 void main() {
 #if STIJL > 0
-  gl_FragColor = vec4(mix(toon(vC, normalize(vN), vM), uFlash.b < 0.001 ? vec3(1.0, 0.16, 0.10) : vec3(1.0, 0.97, 0.9), step(0.001, uFlash.r) * (uFlash.b < 0.001 ? 0.55 : 0.85)), uAlpha); return;
+  gl_FragColor = vec4(mix(toon(vC, normalize(vN), vM), uFlash.b < 0.001 ? vec3(1.0, 0.16, 0.10) : vec3(1.0, 0.97, 0.9), vF * step(0.001, uFlash.r) * (uFlash.b < 0.001 ? (uFlash.g > 0.001 ? 0.80 : 0.55) : 0.85)), uAlpha); return;
 #endif
   vec3 c = knalShade(vC, normalize(vN), normalize(cameraPosition - vW), vM);
-  c = mix(c, uFlash, step(0.001, uFlash.r) * 0.75);
+  c = mix(c, vec3(uFlash.r, uFlash.b > 0.001 ? uFlash.g : 0.0, uFlash.b), vF * step(0.001, uFlash.r) * 0.75);
   gl_FragColor = vec4(c, uAlpha);
   #include <colorspace_fragment>
 }`;
@@ -168,6 +168,8 @@ export class Rig {
       o[12] = m[12] - (m[0] * x + m[4] * y + m[8] * z); o[13] = m[13] - (m[1] * x + m[5] * y + m[9] * z); o[14] = m[14] - (m[2] * x + m[6] * y + m[10] * z);
     }
   }
+  /** één botje rood */
+  rood(bot, aan) { this.uni.uFlash.value.setRGB(aan ? 1 : 0, aan ? this.names.indexOf(bot) / 100 : 0, 0); }
   flash(k) { this.uni.uFlash.value.setRGB(k > 0.02 ? 1 : 0, 0.95 * k, 0.9 * k); }
   dispose() { this.root.parent?.remove(this.root); dropHull(this.hull); this.hull.material.dispose(); this.mat.dispose(); }
 }

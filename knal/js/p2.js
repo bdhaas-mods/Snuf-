@@ -87,15 +87,16 @@ export function vel(soort, B, N) {
 export const FSP = 'varying vec2 vU; uniform sampler2D map; uniform vec3 uFlash; uniform float uAlpha; void main(){ vec4 c = texture2D(map, vU, -0.8); if (c.a < 0.004) discard; c.rgb = mix(c.rgb, (uFlash.b < 0.001 ? vec3(1.0, 0.16, 0.10) : vec3(1.0, 0.97, 0.90)) * c.a, step(0.001, uFlash.r) * (uFlash.b < 0.001 ? 0.55 : 0.88)); gl_FragColor = c * uAlpha; }';
 const NULF = { value: new THREE.Color(0, 0, 0) }, EEN = { value: 1 };
 export const platMat = (vs, tex, uni = {}, fs = FSP) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, premultipliedAlpha: true, side: THREE.DoubleSide, uniforms: { map: { value: tex }, uFlash: NULF, uAlpha: EEN, ...uni }, vertexShader: vs, fragmentShader: fs });
-const VSR = (n, bend) => `attribute float aB; uniform mat4 uB[${n}]; varying vec2 vU; ${bend ? 'uniform vec2 uP1, uP2; uniform float uH, uFat;' : ''}
-void main(){ vU = uv; vec4 p = vec4(position, 1.0);
+const FSR = FSP.replace('varying vec2 vU;', 'varying vec2 vU; varying float vF;').replace('step(0.001, uFlash.r) * (uFlash.b < 0.001 ? 0.55 : 0.88)', 'vF * step(0.001, uFlash.r) * (uFlash.b < 0.001 ? (uFlash.g > 0.001 ? 0.80 : 0.55) : 0.88)');
+const VSR = (n, bend) => `uniform vec3 uFlash; varying float vF; attribute float aB; uniform mat4 uB[${n}]; varying vec2 vU; ${bend ? 'uniform vec2 uP1, uP2; uniform float uH, uFat;' : ''}
+void main(){ vU = uv; vF = uFlash.b > 0.001 || uFlash.g < 0.001 || abs(aB - uFlash.g * 100.0) < 0.4 ? 1.0 : 0.0; vec4 p = vec4(position, 1.0);
   ${bend ? 'if (aB < 0.5) { float s = clamp(p.y / uH, 0.0, 1.0), q = 1.0 - s, over = p.y - s * uH; vec2 c = 2.0 * q * s * uP1 + s * s * uP2, t = normalize(2.0 * q * uP1 + 2.0 * s * (uP2 - uP1) + vec2(0.0, 1e-4)), k = vec2(t.y, -t.x); p.xy = c + k * p.x * (1.0 + uFat * sin(s * 3.1416)) + t * over; } else' : ''} p = uB[int(aB + 0.5)] * p;
   vec4 w = modelMatrix * vec4(p.xy, 0.0, 1.0); w.z = modelMatrix[3].z; gl_Position = projectionMatrix * viewMatrix * w; }`;
 export const plat = () => ST.n === 5;
 /** hang de platte tekening aan een skelet (Rig): zodra stijl 5 aan staat verdwijnt het 3D-model */
 export function platRig(rig, soort, nodes, o = {}) {
   if (!TEK[soort]) return; const B = {}; Object.keys(nodes).forEach((k, i) => { B[k] = i; }); let m = null;
-  const uit = onStyle((n) => { if (n === 5 && !m) { const v = vel(soort, B, nodes); m = new THREE.Mesh(v.geo, platMat(VSR(rig.mats.length, !!o.bend), v.tex, { uB: rig.uni.uB, uFlash: rig.uni.uFlash, uAlpha: rig.uni.uAlpha, ...(o.uniforms || {}) })); m.frustumCulled = false; m.renderOrder = v.orde; rig.root.add(m); rig.plat = m; } if (m) m.visible = n === 5; rig.mesh.visible = n !== 5; });
+  const uit = onStyle((n) => { if (n === 5 && !m) { const v = vel(soort, B, nodes); m = new THREE.Mesh(v.geo, platMat(VSR(rig.mats.length, !!o.bend), v.tex, { uB: rig.uni.uB, uFlash: rig.uni.uFlash, uAlpha: rig.uni.uAlpha, ...(o.uniforms || {}) }, FSR)); m.frustumCulled = false; m.renderOrder = v.orde; rig.root.add(m); rig.plat = m; } if (m) m.visible = n === 5; rig.mesh.visible = n !== 5; });
   const d = rig.dispose.bind(rig); rig.dispose = () => { uit(); m?.material.dispose(); d(); };
 }
 /** eigen skelet zonder Rig (held): mats = lijst Matrix4 die de aanroeper zelf vult */
