@@ -19,7 +19,7 @@ const G_UP = 58, G_DOWN = 62, V_TERM = -62, DASH_V = 78, HOLD = 0.11;     // zwa
 const GELDRIJ = [1, 2, 2, 3, 3];      // verderop hangt het geld in meer rijen boven elkaar (samen evenveel waard)
 const BANG = 7;      // onder deze vaart (ongeveer 40 km/u) rent iedereen weg
 // hoog in de lucht is de lucht dun: daar trekt de zwaartekracht minder hard aan je op weg omhoog, dus een goede klap brengt je echt ver
-export const MAAN_STOF = 2, MAAN_VAL = 2.7, MAAN = 600, RUIMTE = 150;      // vanaf deze hoogte (m) ben je in de ruimte
+export const MAAN_STOF = 2, MAAN_VAL = 4.6, MAAN = 600, RUIMTE = 150;      // vanaf deze hoogte (m) ben je in de ruimte
 // hoe hoger, hoe minder de grond aan je trekt; hoe ver (u, 0..1) hangt af van hoe ver je in het spel bent, zodat de ruimte en de maan pas later komen
 const trekkracht = (y, u) => G_UP * (1 - (0.44 + 0.14 * u) * Math.max(0, Math.min(1, (y - 14) / 14)) - 0.24 * u * Math.max(0, Math.min(1, (y - 55) / 95)) - 0.055 * u * Math.max(0, Math.min(1, (y - 260) / 190)));
 const valV = (y) => y > RUIMTE ? -36 : V_TERM;      // in de ruimte zak je rustiger
@@ -28,6 +28,7 @@ const DUN = [1, 0.86, 0.69, 0.54, 0.42, 0.32], dun = (x) => { let i = 0; while (
 // iedereen beweegt ongeveer met jou mee: het verschil in vaart groeit bijna niet meer als jij heel hard gaat
 const verschil = (v, m) => { const r = (1 - m) * v; return v < 55 ? r : (1 - m) * (55 + (v - 55) * 0.16); };
 const SPAWN_AHEAD = 66, DESPAWN = 14;
+const VAL_C = (MAAN - 10 * MAAN_VAL) / MAAN_VAL ** 3;      // zo is hij in precies MAAN_VAL tellen beneden
 const STEEL = 22.6 + ZWAM_HX;      // vanaf hier begint de hoed
 const BEK = 0.7, PLAFOND = 18.5, BAL_MAX = 60, BAL_G = 34, VLEES_G = 5.5, VLEES_REM = 2.6, KRUIP = 5, KLEM = 13, KETS = 0.5, PLAK_T = 0.75;      // hap-afstand voor Snuf (m); hoogste punt waar je binnenkomt; de bal: hoogste vaart, zwaartekracht in lege ruimte en in vlees, hoe stroperig vlees is, kruipvaart en hoelang hij die volhoudt, terugkaats op de bodem
 const TAU = Math.PI * 2;
@@ -515,12 +516,12 @@ export function createSim(cfg) {
       if (s.modeT > MAAN_STOF) {
         const L = s.vMaan * XK * MAAN_VAL, x0 = s.x;      // valt het brok straks door een Reuzenzwam? Dan schuif je in de stofwolk ongezien een stuk op
         for (const g of gates) if (s.x < g.x + g.dik + 34 && s.x + L > g.x - 60) { const voor = gates.filter((q) => q.x < g.x).reduce((m, q) => Math.max(m, q.x + q.dik + 34), 20); if (s.x > g.x - 12) { s.x = g.x + g.dik + 34; g.seen = g.over = true; } else { s.x = Math.max(voor, g.x - 60 - L); s.vMaan = Math.min(s.vMaan, Math.max(4, (g.x - 60 - s.x) / (XK * MAAN_VAL))); } }
-        if (s.x !== x0) s.px = s.x; s.fase = 2; s.valT = 0; s.vy = -14; s.vx = s.vMaan; ev('maanval');
+        if (s.x !== x0) s.px = s.x; s.fase = 2; s.valT = 0; s.vy = -10; s.vx = s.vMaan; ev('maanval');
       } return;
     }
     if (s.fase === 2) {
-      s.valT += dt; if (s.valT < 1) s.vy -= 40 * dt; else { s.vy = Math.max(-430, s.vy - 560 * dt); } s.vx = s.vMaan; s.y += s.vy * dt; s.heet = clamp((MAAN - s.y) / (MAAN * 0.8), 0, 1);      // eerst een seconde door de onderkant van de wolk heen, dan pas volle vaart
-      for (let i = 0; i < ents.length; i++) { const e = ents[i]; if (e.alive && e.type === 'blub' && e.y > 3 && Math.abs(e.x - s.x) < 4 && Math.abs(e.y - s.y) < 5) kill(e, 'slak'); }
+      s.valT += dt; s.vy = -(10 + 3 * VAL_C * s.valT * s.valT); s.vx = s.vMaan; s.y = MAAN - 10 * s.valT - VAL_C * s.valT ** 3; s.heet = Math.pow(clamp((MAAN - s.y) / (MAAN - RUIMTE), 0, 1), 0.8);      // eerst traag door de wolk, dan steeds sneller; vuurrood zodra hij de ruimte uit komt
+      for (let i = 0; i < ents.length; i++) { const e = ents[i]; if (e.alive && e.type === 'blub' && e.y > 3 && Math.abs(e.x - s.x) < 4 && Math.abs(e.y - s.y) < 5) kill(e, 'slak'); else if (e.alive && (e.kind === 'astro' || e.kind === 'ufo') && Math.abs(e.x - s.x - 2) < 7 && Math.abs(e.y - s.y) < 8) { e.alive = false; ev(e.kind, { id: e.id, x: e.x, y: e.y + 1.2, coins: coins(20) }); } }
       if (s.y <= 0) { s.y = 0; s.vy = 0; s.vx = 3; s.fase = 3; s.golf = 6; s.klapX = s.x; s.klapT = 0; ev('maanklap'); } return;
     }
     s.klapT += dt; s.golf = 6 + 78 * Math.min(1, s.klapT / 0.34);      // de schokgolf: iedereen in beeld in één keer weggevaagd
