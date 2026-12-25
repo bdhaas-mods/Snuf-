@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { createSim, STEP, VEREN, LAUNCH_Y, PORTIER_X, schotTijd, HELPER_DEF, SPIN_OP, XK, distanceCoins } from './physics.js';
 import { GATES, ZONES, PORTIERS, HELPERS, gebied } from './balance.js';
 import { maakAarde, AARDE_Z } from './world.js';
+import { maakMijn } from './mijn.js';
 import { REGEL } from './regel.js';
 import { geldSet, geldSoort, geldRang, geldTijd } from './geld.js';
 
@@ -131,7 +132,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
     down(x, y) {
       if (G.paused) return;
       if (G.phase === 'start') { dragOn = true; document.body.classList.add('sleept'); dragX = x; dragY = y; }
-      else if (G.phase === 'vlucht') { lastTap = t; G.sim.druk(true); G.sim.tap(); drain(); }
+      else if (G.phase === 'vlucht') { lastTap = t; G.sim.druk(true); G.sim.tap(y > innerHeight * 0.5 ? -1 : 1); drain(); }
     },
     move(x, y) {
       if (!dragOn || G.phase !== 'start') return;
@@ -166,7 +167,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
   // na een rit: hoe beter het moment, hoe voller de knal; alleen de allerbeste krijgen een kreet
   const beloon = (e) => { const q = e.q || 0, x = G.sim.s.x, y = G.sim.s.y + 1; if (q > 0.93) { play('voltreffer'); pop('Awesome!', 'super'); burst('voltreffer', x, y, { power: 0.8 }); tril([20, 20, 60]); bump(0.5); } else if (q > 0.6) { play('boem', { vol: 0.7 }); tril(35); bump(0.3); } else play('sprong'); burst('wolkje', x, y - 0.8, { power: 0.6 + q }); if (q > 0.35) burst('vonken', x, y, { n: Math.round(4 + 14 * q), power: 0.7 + q * 0.7 }); };
   const spat = (e, s) => burst('spetter', e.x, e.y, { color: soort(e), power: e.kind === 'dik' ? 1.35 : 1, vx: s.vx * XK, muur: e.how === 'muur' });
-  const aarde = maakAarde(scene); let aardeVuil = false;
+  const aarde = maakAarde(scene); let aardeVuil = false; const mijn = maakMijn(scene); mijn.bouw(); let mijnK = 0, mijnNa = null;
   let cocon = null, kevertip = '', bliksem = null; const hitKever = () => { if (G.ride) { G.ride.action = ''; G.ride.setAction('tik'); } };
   function on(e) {
     const simNu = G.sim;
@@ -210,6 +211,12 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
       case 'karraak': bump(0.12); break;
       case 'ritbom': if (v) { view.delete(e.id); release(v); } klapZoom(1.0); bump(1.1); dreun = -0.3; play('boem', { vol: 0.8 }); burst('knal', e.x, 1, { power: 1.5 }); burst('vonken', e.x, 1, { n: 14, power: 1.2 }); if (G.ride) G.ride.setAction(G.rideKind === 'geldkar' ? 'tik' : 'spring'); tril([50, 20, 30]); pop('BOOM! Faster!', 'super'); break;
       case 'karland': act('slak'); play('tok', { vol: 0.5 }); burst('stof', s.x, 0.1, { power: 0.9 }); burst('vonken', s.x - 0.6, 0.2, { n: 5, power: 0.6 }); bump(0.22); dreun = -0.10; if (G.ride) G.ride.setAction('tik'); break;
+      case 'mijnin': ui.tik('Tap high or low: pick a track!'); play('plof'); play('graaf', { vol: 0.5 }); bump(0.4); tril(20); break;
+      case 'mijnhop': act('klaar'); act('juich'); play('sprong'); tril(10); break;
+      case 'mijnland': act('slak'); play('tok', { vol: 0.6 }); burst('vonken', s.x - 0.8, s.y + 0.1, { n: 8, power: 0.8, diep: AARDE_Z + 1.6 }); bump(0.2); if (G.ride) G.ride.setAction('tik'); break;
+      case 'mijnzak': play('gulle'); play('meter'); ui.tik(null); if (G.ride) G.ride.setAction('tik'); burst('munten', s.x + 1.5, s.y + 2, { n: 16, power: 1.3, diep: AARDE_Z + 1.6 }); geef(s.x + 1, s.y + 2.5, e.coins, false, true); pop(['', 'Cash bag!', 'Two in a row!', 'JACKPOT!'][e.n], 'super'); tril([15, 15, 30]); bump(0.3); break;
+      case 'mijnpuin': ui.tik(null); play('boem', { vol: 0.7 }); play('poort', { p: 0.6 }); aardKlets(s.x + 2, s.y + 1.5, 20, 1.7, [0x8d8aa8, 0x625d80, 0xa7683d]); act('klaar'); act('slak'); bump(1.0); tril([50, 20, 40]); pop('Wrong track!', ''); break;
+      case 'mijnlos': klapZoom(e.alles ? 1.2 : 0.7); blijf('kiep'); act('stuiter'); play('boem', { vol: 0.8 }); if (e.alles) { play('vuurwerk'); play('voltreffer'); burst('ring', s.x, s.y + 1, { power: 2 }); } burst('brok', s.x, 0.6, { n: 20, power: 1.8, vx: s.vx * XK * 0.6, kleuren: [0x8d8aa8, 0x625d80, 0xa7683d] }); burst('munten', s.x + 0.6, s.y + 0.6, { n: 8 + 8 * e.n, power: 1.2 + 0.4 * e.n }); bump(0.6 + 0.2 * e.n); dreun = -0.3; tril(e.alles ? [40, 20, 80] : 40); ui.tik(null); pop((e.alles ? 'GIANT BOOST! +' : 'Out of the mine! +') + ui.geld(e.coins), 'super'); break;
       case 'karkiep': { klapZoom(0.6 + 0.4 * e.q); blijf('kiep'); act('stuiter'); play('knal', { vol: 0.8 }); play('gulle'); burst('munten', s.x + 0.6, s.y + 0.6, { n: Math.round(8 + 24 * e.q), power: 1.1 + 0.5 * e.q }); burst('wolkje', s.x, 0.6, { power: 0.8 + e.q }); if (e.vol) { play('vuurwerk'); burst('ring', s.x, s.y + 1, { power: 1.6 }); } bump(0.4 + 0.5 * e.q); tril(e.vol ? [25, 20, 60] : 30); pop((e.vol ? 'Cart full! +' : 'Cart empty! +') + ui.geld(e.coins), 'super'); break; }
       case 'web': { if (v) v.a.webStuk && v.a.webStuk(true); if (!cocon) { cocon = actors.createHelper('cocon'); } G.hero.root.add(cocon.root); cocon.root.visible = true; cocon.action = ''; cocon.setAction('om'); fx.trail('duik', false); act('klaar'); play('plak'); play('spat', { vol: 0.5 }); burst('klets', s.x, s.y + 1, { color: 0xf6f2ff, power: 1, n: 10 }); bump(0.45); tril([20, 20, 40]); break; }
       case 'weblos': klapZoom(0.5); if (cocon) cocon.root.visible = false; act('stuiter'); play('stuiter', { combo: 2 }); play('spat', { vol: 0.6 }); burst('brok', s.x, s.y + 0.9, { n: 12, power: 0.9, vx: s.vx * XK, kleuren: [0xf6f2ff, 0xd9cdf6, 0xffffff] }); burst('klets', s.x, 0.3, { color: 0xf6f2ff, power: 1.2, n: 12 }); burst('stof', s.x, 0.1, { power: 0.9 }); bump(0.4); tril(30); break;
@@ -332,7 +339,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
     boembes: [['duik', 'Land on his bomb'], ['omhoog', 'BOOM, high into the air']],
     raketslak: [['duik', 'He loads up. Wait longer: further and faster!'], ['tik', 'Tap: the rocket fires with you on it']],
     kanonkrab: [['omhoog', 'The barrel swings up and down'], ['tik', 'Tap: you fly where it points']],
-    geldkar: [['tik', 'Tap: the cart jumps'], ['ster', 'Follow the cash, fill the cart']],
+    geldkar: [['duik', 'Down into the mine: two tracks!'], ['tik', 'Tap high or low on your screen to pick a track'], ['ster', 'Three bags of cash? Giant boost!']],
     bij: [['tik', 'Every tap: she turns up or down'], ['omhoog', 'Long up, short down: she climbs sky high'], ['duik', 'Too slow? She throws you off']],
     hemelpijl: [['tik', 'Tap when the needle is on green'], ['omhoog', 'Three boosts, but red blows it up']],
     spin: [['omhoog', 'Grab his thread: he reels you in'], ['tik', 'Tap: let go before it eats you']],
@@ -445,7 +452,7 @@ const deukplek = (() => { const S = new THREE.Shape(); S.moveTo(0.05, 2.1); for 
         }
         else if (G.rideKind === 'spin') { HOPT.hap = G.sim.haalK(); spil.x = s.px0 - s.pv * XK * STEP * (1 - k); spil.y = s.py0; HOPT.los = false; a.root.scale.setScalar(1.5); a.root.position.set(spil.x, spil.y + 0.2, -0.2); if (s.mode === 'spin') r.rotation.z = heroRot = Math.atan2(x - spil.x, spil.y - y); }
         else if (G.rideKind === 'kanonkrab') { const z = HOPT.hoek = G.sim.loop(s.modeT), c = Math.cos(z), q = Math.sin(z); a.root.scale.setScalar(1.35); a.root.position.set(x, 0, 0.1); r.position.set(x + c * 1.0 - 0.0, 1.9 + q * 1.0, -0.1); r.rotation.z = heroRot = z - Math.PI / 2; }
-        else if (G.rideKind === 'geldkar') { HOPT.vol = G.sim.karVol(); HOPT.y = s.y; a.root.scale.setScalar(1.25); a.root.position.set(x - 0.1, y, 0.1); a.root.rotation.z = heroRot = clamp(s.vy * 0.009, -0.17, 0.2); zit = damp(zit, 1.62 + 0.95 * HOPT.vol, 12, dt); r.position.set(x - 0.05 - zit * Math.sin(heroRot), y + zit, -0.25); r.rotation.z = heroRot; }
+        else if (G.rideKind === 'geldkar') { HOPT.vol = G.sim.karVol(); HOPT.y = s.y; a.root.scale.setScalar(1.25); const M = s.mijn && s.mijn.fase ? s.mijn : null, Z = s.mijn && s.mijn.u > -14 ? AARDE_Z + 1.4 : 0, dy = 0.24 * Z; a.root.position.set(x - 0.1, y + dy, Z + 0.1); a.root.rotation.z = heroRot = M ? damp(heroRot, M.hoek, 16, dt) : clamp(s.vy * 0.009, -0.17, 0.2); zit = damp(zit, 1.62 + 0.95 * HOPT.vol, 12, dt); r.position.set(x - 0.05 - zit * Math.sin(heroRot), y + zit * Math.cos(heroRot) + dy, Z - 0.25); r.rotation.z = heroRot; }
         else if (G.rideKind === 'onweer') { const m = 1.35, z = heroRot = damp(heroRot, clamp(s.vy * 0.012, -0.15, 0.15), 10, dt), h = 1.95 * m + 0.10 * Math.sin(t * 9); HOPT.lading = s.lading; a.root.scale.setScalar(m); a.root.position.set(x, y, 0.3); a.root.rotation.z = z; r.position.set(x - 0.15 * m - h * Math.sin(z), y + h * Math.cos(z), 0); r.rotation.z = z; }
         else if (G.rideKind === 'egel') { hogR -= s.vx * XK * dt / 2.6; HOPT.rol = hogR; hogG = damp(hogG, s.rolG, 6, dt); HOPT.groei = hogG; const m = 1 + 0.35 * hogG; a.root.scale.setScalar(1); a.root.position.set(x, y, 0.3); a.root.rotation.z = 0; r.position.set(x + 0.1 * Math.sin(t * 11), y + 3.3 * m + 0.10 * Math.abs(Math.sin(t * 13)), 0); r.rotation.z = heroRot = 0.10 * Math.sin(t * 7); }
         else if (G.rideKind === 'bij') {      // te paard: hoe minder grip, hoe verder hij van het zadel glijdt
@@ -512,6 +519,7 @@ const deukplek = (() => { const S = new THREE.Shape(); S.moveTo(0.05, 2.1); for 
       c.y = Math.max(c.h * 0.5 - BODEM, hero2.y + offY + 1.1 + rideUp - c.h * 0.26); if (G.phase === 'start') c.y = VH * 0.5 - BODEM;
       { const w = fly && G.sim.s.mode === 'worm'; onder = snap || !fly ? 0 : damp(onder, w ? 1 : 0, w ? 7 : 5, dt); if (onder > 0.002) { const u = onder; wormHoog = damp(wormHoog, w ? clamp((hero2.y + 2.4) * 0.98, 0, 9) : 0, 9, dt); c.h = lerp(c.h, 16.6, u); c.y = lerp(c.y, -3.9 + wormHoog, u); } else wormHoog = 0; aarde.sync(fly && (w || onder > 0.01), c.x, hero2.x + 0.5, hero2.y + 1, w, G.sim.s.rotsen); if (!w && onder <= 0.01 && aardeVuil) { aarde.wis(); aardeVuil = false; } if (w) aardeVuil = true; }
     }
+    if (G.phase !== 'titel') { const s0 = G.sim.s, m = fly && s0.mijn, diep = m && m.fase && m.u < m.eind + 5 && m.u > 4; if (m && m.fase) mijnNa = { ...m, na: 0 }; else if (mijnNa && ((mijnNa.na += dt) > 1.1 || !fly || snap)) mijnNa = null; else if (mijnNa) mijnNa.u += s0.vx * XK * dt; mijnK = snap || !fly ? 0 : damp(mijnK, diep ? 1 : 0, diep ? 8 : 6, dt); if (mijnK > 0.002) { c.h = lerp(c.h, 16.3, mijnK); c.y = lerp(c.y, -9.15, mijnK); c.x = lerp(c.x, hero2.x + 0.30 * c.h * asp, mijnK); } } mijn.sync(!fly ? null : G.sim.s.mijn ? (G.sim.s.mijn.u > -60 ? G.sim.s.mijn : null) : mijnNa, hero2.x, c.x, c.h * asp, t);
     rideUp = damp(rideUp, G.ride ? { vuurvogel: G.sim.s.vf === 1 ? 0.8 : G.sim.s.vf === 2 ? 2.8 : 4, hemelpijl: 1.5 }[G.rideKind] || 0 : 0, 10, dt); dreun = damp(dreun, 0, 16, dt); shake = Math.max(0, shake - dt * 4.5);
     const a = Math.min(1, shake * shake) * 0.32, q = clock; shakeX = (Math.sin(q * 97) + Math.sin(q * 61.3 + 2)) * a * 0.4; shakeY = (Math.sin(q * 113 + 1.3) + Math.sin(q * 71.7)) * a * 0.6;
     camera.position.set(c.x + shakeX, c.y + shakeY + dreun, c.h * 0.5 / Math.tan(camera.fov * Math.PI / 360)); camera.rotation.set(0, 0, 0);
@@ -581,9 +589,9 @@ const deukplek = (() => { const S = new THREE.Shape(); S.moveTo(0.05, 2.1); for 
     if (!plakActor) { plakActor = actors.createBlub('plak'); plakActor.setAction('kleef'); scene.add(plakActor.root); }
     all.forEach((a, i) => { a.root.position.set(-4 + i, 1, -1); a.root.visible = true; a.update(0.016, 0, HOPT); }); portiers.forEach((q) => { q.root.visible = true; }); plakActor.root.visible = true; plakActor.update(0.016, 0);
     const bl = actors.BLUB_KINDS.map((k, i) => field.spawn(k, i % 14, { vx: 1, state: 'loop' })); field.update(0.016, 0, hero2);
-    luchtGeld.warm(true); buitGeld.warm(true); for (const m of touw) m.visible = true; dots.visible = true; dots.setMatrixAt(0, _m);
+    luchtGeld.warm(true); buitGeld.warm(true); mijn.root.visible = true; for (const m of touw) m.visible = true; dots.visible = true; dots.setMatrixAt(0, _m);
     FH.x = 0; FH.y = 3; render();
-    for (const n of TRAILS) fx.trail(n, false); if (fx.clearTrails) fx.clearTrails(); all.forEach((a) => { a.root.visible = false; pools[a.kind].push(a); }); bl.forEach((b) => field.kill(b, 'direct')); portiers.forEach((q) => { q.root.visible = false; }); plakActor.root.visible = false; dots.visible = false; luchtGeld.warm(false); buitGeld.warm(false); for (const m of touw) m.visible = false; fx.update(3, FH);
+    for (const n of TRAILS) fx.trail(n, false); if (fx.clearTrails) fx.clearTrails(); mijn.root.visible = false; all.forEach((a) => { a.root.visible = false; pools[a.kind].push(a); }); bl.forEach((b) => field.kill(b, 'direct')); portiers.forEach((q) => { q.root.visible = false; }); plakActor.root.visible = false; dots.visible = false; luchtGeld.warm(false); buitGeld.warm(false); for (const m of touw) m.visible = false; fx.update(3, FH);
   }
   function kindNew(k) { const a = k === 'ei' ? actors.createEi() : actors.createHelper(k === 'boembes' ? 'bommer' : k); a.kind = k; scene.add(a.root); return a; }
   Object.assign(G, { warm, start, title, update, input, field, paddo, pushHud, setSeed: (n) => { nextSeed = n; }, snapCam: () => syncCam(0.016, true), finishNow: finish, view, hud, heroPos: hero2 });

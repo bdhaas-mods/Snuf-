@@ -77,7 +77,7 @@ export const HELPERS = [
   { id: 'gulle',     naam: 'Golden Shroom', kort: 'Stuffed with cash.',                      start: 1, thuis: 0, prijzen: [0, 2000, 25000, 300000] },
   // thuis = in dat gebied komt hij het vaakst langs. op = zo ver moet je ooit gekomen zijn; na = na die zwam in de winkel (gratis = dan krijg je hem cadeau)
   { id: 'raketslak', naam: 'Rocket Snail',   kort: 'Load him up, tap to fire, hold on!',       start: 0, thuis: 0, op: 0,    prijzen: [1250, 9000, 100000, 900000] },
-  { id: 'geldkar',   naam: 'Cash Cart',     kort: 'Tap: the cart jumps. Fill it with cash!', start: 0, thuis: 0, op: 600,  prijzen: [2500, 14000, 150000, 1350000] },
+  { id: 'geldkar',   naam: 'Cash Cart',     kort: 'Down into the mine! Pick the track with the cash.', start: 0, thuis: 0, op: 600,  prijzen: [2500, 14000, 150000, 1350000] },
   { id: 'kanonkrab', naam: 'Cannon Crab',   kort: 'Tap: you fly where the barrel points.',  start: 0, thuis: 0, op: 1400,  prijzen: [4000, 18000, 200000, 1800000] },
   { id: 'bij',       naam: 'Rodeo Bee',   kort: 'Every tap she turns up or down. Keep tapping!', start: 0, thuis: 1, na: 1, gratis: true, prijzen: [12000, 30000, 350000, 3000000] },
   { id: 'kikker',    naam: 'Bullfrog',      kort: 'Tap right when he lands: bigger leaps!', start: 0, thuis: 1, na: 1, prijzen: [15000, 40000, 300000, 2300000] },

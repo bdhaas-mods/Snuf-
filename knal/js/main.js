@@ -75,7 +75,7 @@ async function boot() {
   const up = (e) => { if (e.pointerId !== pid) return; pid = null; I.up(); };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', (e) => { if (e.pointerId === pid) { pid = null; I.cancel(); } });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-  addEventListener('keydown', (e) => { if (e.repeat) return; if (e.code === 'Space' && game.phase === 'vlucht') { e.preventDefault(); I.down(0, 0); } if (e.code === 'Escape') (game.paused ? resume : pause)(); });
+  addEventListener('keydown', (e) => { if (e.repeat) return; if (e.code === 'Space' && game.phase === 'vlucht') { e.preventDefault(); I.down(0, 0); } if ((e.code === 'ArrowUp' || e.code === 'ArrowDown') && game.phase === 'vlucht') { e.preventDefault(); I.down(0, e.code === 'ArrowUp' ? 0 : innerHeight); } if (e.code === 'Escape') (game.paused ? resume : pause)(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   addEventListener('blur', () => { if (!TEST && !ui.netVol) pause(); });
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); pause(); });
