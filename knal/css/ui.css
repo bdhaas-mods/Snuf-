@@ -237,8 +237,8 @@ h1,h2,h3,p{margin:0}
 .rek:is(.een,.groot) .kaart .kt,.rek.hulp :is(.fig,.hoog) .kt{font-size:max(12px,.84rem);line-height:1.18}
 .kaart .prijs{flex:none}
 /* niveau als balkje in vakjes */
-.pips{display:flex;flex:1;max-width:7rem;height:.72rem;border:.16rem solid var(--ink);border-radius:.4rem;background:var(--ink);overflow:hidden;gap:.1rem}
-.pips i{flex:1;background:#5b331b}.pips i.aan{background:linear-gradient(#a8fff0,#23cdb2)}
+.pips{display:flex;flex:1;max-width:7.4rem;height:.72rem;border:.16rem solid var(--ink);border-radius:.4rem;background:var(--ink);overflow:hidden;gap:.1rem}
+.pips.veel{gap:.05rem}.pips i{flex:1;background:#5b331b}.pips i.aan{background:linear-gradient(#a8fff0,#23cdb2)}
 .beste{position:absolute;right:-.25rem;top:-.5rem;background:var(--goud);color:var(--ink);border:.18rem solid var(--ink);border-radius:.6rem;font-size:max(10px,.72rem);padding:.16rem .45rem .2rem;transform:rotate(2deg);z-index:2}
 /* wat nog dicht zit */
 .straks{display:flex;align-items:center;gap:.5rem;height:2rem;padding:0 .8rem;border:.2rem solid var(--ink);border-radius:.9rem;background:#2b1a66;color:#cbbdf2;font-size:max(12px,.86rem);white-space:nowrap}

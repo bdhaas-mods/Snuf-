@@ -66,8 +66,10 @@ const net = v => { const m = Math.pow(10, Math.max(1, Math.floor(Math.log10(v)) 
 export function price(id, level) { const u = U[id]; return !u || level >= u.max ? null : net(u.base * (u.trap || TRAP)[level] * REGEL.prijs); }
 
 // ---------- hulpjes ----------
-// niveau 0 = nog niet ontgrendeld, 1 = ontgrendeld, 2..4 = drie verbeteringen
-export const HELPER_MAX = 4;
+// niveau 0 = nog niet ontgrendeld, 1 = ontgrendeld, 2..12 = elf verbeteringen
+export const HELPER_MAX = 12;
+/** hoe sterk een niveau in de vlucht telt: elke stap merk je, het hoogste is ruim twee keer zo ver als het oude maximum (4) */
+export const hulpKracht = l => l > 0 ? 1 + 0.6 * (l - 1) : 0;
 export const HELPERS = [
   { id: 'boembes',   naam: 'Bomber',      kort: 'Land on him: BOOM, way up!',         start: 1, thuis: 0, prijzen: [0, 2500, 30000, 330000] },
   { id: 'bolkikker', naam: 'Bloated Frog', kort: 'Hit him anywhere: sky high!', start: 1, thuis: 0, prijzen: [0, 3000, 35000, 360000] },
@@ -90,9 +92,10 @@ export const HELPERS = [
 export const HELPER_IDS = HELPERS.map(h => h.id);
 const H = Object.fromEntries(HELPERS.map(h => [h.id, h]));
 /** prijs om hulpje van `level` naar level+1 te brengen; level 0 -> ontgrendelen (null = maximaal) */
-export function helperPrice(id, level) { const h = H[id]; return !h || level >= HELPER_MAX ? null : Math.round(h.prijzen[level] * REGEL.prijs); }
+// prijzen = [ontgrendelen, eerste verbetering, _, oud eindbedrag]; daartussen loopt het vloeiend op tot 40 keer dat eindbedrag
+export function helperPrice(id, level) { const h = H[id]; if (!h || level >= HELPER_MAX) return null; const p = h.prijzen; return net((level < 1 ? p[0] : p[1] * Math.pow(p[3] * 40 / p[1], (level - 1) / (HELPER_MAX - 2))) * REGEL.prijs); }
 export const unlockPrice = id => helperPrice(id, 0);
-export function gulleCoins(l) { return [0, 50, 90, 150, 250][l] || 0; }
+export function gulleCoins(l) { return l > 0 ? Math.round(50 * Math.pow(1.71, l - 1)) : 0; }
 
 // metertje op de raket: halve breedte van groen en van oranje, als deel van de cirkel (0 = bovenaan); omwentelingen per seconde per knal
 export const METER_GROEN = 0.075, METER_ORANJE = 0.175, METER_TEMPO = [0.80, 0.98, 1.18];
@@ -189,7 +192,7 @@ export const gebied = x => { let z = 0; for (const g of GATES) if (x >= g.x + g.
 export function derive(upgrades = {}, helpers = {}, poppetje = 'snuf') {
   // lange trappen (9): de eerste stappen doen het meest; korte trappen tellen gewoon per stap
   const n = id => Math.max(0, Math.min(U[id].max, upgrades[id] | 0)), l = id => U[id].max < 9 ? n(id) : kracht(n(id));
-  const hl = {}; for (const h of HELPERS) hl[h.id] = Math.max(h.start, Math.min(HELPER_MAX, helpers[h.id] | 0));
+  const hl = {}; for (const h of HELPERS) hl[h.id] = hulpKracht(Math.max(h.start, Math.min(HELPER_MAX, helpers[h.id] | 0)));
   return {
     poppetje,
     launchSpeed: launchSpeed(l('steel')) * REGEL.launch,

@@ -189,7 +189,7 @@ function kaartInh(u, beste) {
   const l = meta.level(u.id), max = maxVan(u), p = meta.price(u.id), vol = meta.fullPrice(u.id), kan = meta.canBuy(u.id), h = isH(u);
   const cls = `kaart hout${h ? ' fig' : ''}${p === null ? ' max' : kan ? ' kan' : ''}${h && !l ? ' dicht' : ''}`;
   const prijs = p === null ? '<div class="prijs"><span>Max!</span></div>' : `<div class="prijs" style="--p:${clamp(meta.state.munten / p)}">${ic('ster')}<span>${nl(p)}</span></div>`;
-  return [cls, `${upIc(u.id)}<div class="nm k">${u.naam}</div><div class="kt">${u.kort}</div><div class="vt"><div class="pips" aria-label="Level ${l} of ${max}">${Array.from({ length: max }, (_, i) => `<i class="${i < l ? 'aan' : ''}"></i>`).join('')}</div>${prijs}</div>${p !== null && p < vol ? `<div class="korting">${A.icoon('korting')}</div>` : ''}${beste && kan ? '<div class="beste t">Best buy</div>' : ''}`];
+  return [cls, `${upIc(u.id)}<div class="nm k">${u.naam}</div><div class="kt">${u.kort}</div><div class="vt"><div class="pips${max > 9 ? " veel" : ""}" aria-label="Level ${l} of ${max}">${Array.from({ length: max }, (_, i) => `<i class="${i < l ? 'aan' : ''}"></i>`).join('')}</div>${prijs}</div>${p !== null && p < vol ? `<div class="korting">${A.icoon('korting')}</div>` : ''}${beste && kan ? '<div class="beste t">Best buy</div>' : ''}`];
 }
 const stippen = (s) => $$('.tabs .knop', s).forEach((k) => { const n = k.dataset.doe.slice(4); k.classList.toggle('aan', n === tab); k.classList.toggle('kan', n !== tab && lijstVan(n).some((u) => meta.canBuy(u.id))); });
 function winkel(s, d = {}) {
