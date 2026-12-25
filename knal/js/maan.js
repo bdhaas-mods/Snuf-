@@ -50,18 +50,18 @@ export function maakMaan(scene) {
   return {
     /** x = midden van het beeld, b = beeldbreedte: eerst een klap van wolken, daarna blijft het twee seconden stuiven */
     raak(x, y, b = 62) { puf(26, x - b * 0.15, y + 1, { v: 62, r: 11, d: 1.2, s: 17, wacht: 0.14, hoek: [-3.5, 0.36] }); klaar.st = { x, b, T: 0, puf: 0, val: -1 }; },
-    /** in de stofwolk is Snuf een stuk opgeschoven: alles schuift ongezien mee */
-    schuif(dx) { if (!klaar) return; if (klaar.st) klaar.st.x += dx; for (const q of klaar.puf) if (q.userData.x !== undefined) q.userData.x += dx; },
     /** het brok zakt door de wolk heen naar beneden */
     door(x) { if (klaar && klaar.st) { klaar.st.val = 0; klaar.st.gx = x; klaar.st.uit = 0; } },
     slag(x) { puf(44, x, 0, { v: 34, r: 8, d: 1.15, s: 11, hoek: [0.05, 3.09], aarde: 1, wacht: 0.10 }); },
     warm(aan) { if (!klaar) bouw(); if (!dak) maakDak(); dak.visible = aan; g.visible = aan; for (const q of g.children) q.visible = aan; },
     /** s = de simulatie; x, y = Snuf; geeft terug of hij het brokstuk berijdt */
     sync(s, x, y, dt, t, xk, cam) {
-      if (s && cam && cam.y > MAAN - 45) { if (!dak) maakDak(); dak.visible = true; dak.position.set(Math.round(cam.x / TB) * TB, MAAN + 2.6 + TH / 2 - 2.6 + 0.72, -3); } else if (dak) dak.visible = false;
+      if (s && cam && cam.y > MAAN - 45 && !(s.mode === 'maan' && s.fase === 2)) {      // tijdens de val is de maan even helemaal weg
+        if (!dak) maakDak(); dak.visible = true; dak.position.set(Math.round(cam.x / TB) * TB, MAAN + 2.6 + TH / 2 - 2.6 + 0.72, -3); } else if (dak) dak.visible = false;
      
       const M = s && s.mode === 'maan'; if (!M && !g.visible) return; if (!klaar) bouw(); const K = klaar; let bezig = M;
       const S = K.st; if (S) {
+        const dx = S.hx === undefined ? 0 : x - S.hx; S.hx = x; S.x += dx; for (const q of K.puf) { const u = q.userData; if (u.x !== undefined && u.a < u.d) { const m = Math.abs(dx) > 12 ? dx : dx * 0.97; u.x += m; } }      // de wolk vliegt met je mee, de losse plukken blijven een tikje achter
         S.T += dt; if (S.val >= 0) S.val += dt; bezig = true; const op = Math.min(1, S.T / 0.42), pop = 1 - Math.pow(1 - op, 3), weg = S.val > 1.5 ? Math.max(0, 1 - (S.val - 1.5) / 0.8) : 1;
         K.bank.forEach((q, i) => { const w = S.b * (i ? 1.75 : 1.62) * pop * (0.35 + 0.65 * weg), h = BANK_H * (i ? 1.0 : 0.94) * pop * (0.35 + 0.65 * weg); q.visible = weg > 0; q.scale.set(w * (1 + 0.018 * Math.sin(S.T * (i ? 2.1 : 2.9) + i)), h * (1 + 0.025 * Math.sin(S.T * (i ? 3.1 : 2.3) + 2 * i)), 1); q.position.set(S.x + (i ? 1.6 : -1.6) * Math.sin(S.T * 1.3), MAAN - BANK_ONDER + BANK_H * 0.5 * pop + (i ? 1.0 : 0), 0); });
         S.puf -= dt; if (S.T > 0.15 && S.T < MAAN_STOF + 0.5 && S.puf <= 0) { S.puf = 0.075; const u = Math.random() - 0.5; puf(1, S.x + u * S.b * 0.95, MAAN - BANK_ONDER + 3 + Math.random() * 3, { v: 7, r: 2, d: 1.05, s: 8.5, hoek: [-2.6, -0.5] }); puf(1, S.x + (Math.random() - 0.5) * S.b * 0.9, MAAN + (Math.random() - 0.3) * 11, { v: 9, r: 3, d: 1.1, s: 12 }); }      // het blijft borrelen

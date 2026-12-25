@@ -35,7 +35,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
     kr.t += dt / kr.T; const q = kr.t % 2; kr.m = q < 1 ? q : 2 - q; const goud = krVak() === 'goud'; if (goud && !kr.in) play('tel', { p: 0.9 }); kr.in = goud; ui.kracht(kr.m, kr.c, kr.g, goud);
   }
   let volg = null, volgOk = false, recOk = false;      // het figuur dat je met afstand vrijspeelt
-  const maanKlap = maakMaan(scene); let slowT = 0, dakK = 0, valK = 0, spoorT = 0;
+  const maanKlap = maakMaan(scene); let slowT = 0, dakK = 0, valK = 0, spoorT = 0, maanT = 99;
   let nextSeed = 0, acc = 0, t = 0, hitT = 0, clock = 0, shake = 0, shakeX = 0, shakeY = 0, dragOn = false, dragX = 0, dragY = 0, pull = 0, pullV = 0, ang = 0.66, weakT = 9, endT = 0, ended = false, zone = -1, lastTap = 0, punch = 0, heroRot = 0, dreun = 0, hudT = 0, flyFrom = null, portN = 0, camOff = 0, plakActor = null;
   const view = new Map();      // entiteit-id -> beeldobject
   const pools = {};            // hulpje-soort -> vrije acteurs
@@ -279,8 +279,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
       case 'hoed': act('stuiter'); fx.trail('duik', false); play('sprong'); play('grond'); burst('stof', e.x, e.y, { power: e.dash ? 2 : 1.3 }); burst('ring', e.x, e.y + 0.4, { power: 1.3 }); bump(e.dash ? 0.6 : 0.35); tril(25); break;
       case 'overzwam': pop('OVER THE SHROOM!', 'super', 'groot'); play('gulle'); play('knal', { vol: 0.5 }); burst('vuurwerk', s.x + 4, s.y + 3, { power: 1.2 }); tril([30, 40, 30]); break;
       case 'maanraak': pop('MOON CRASH!', 'super', 'groot'); act('inslag'); play('boem'); play('grond'); maanKlap.raak(G.cam.x, s.y, G.cam.h * camera.aspect); burst('knal', s.x + 2, s.y + 1, { power: 2 }); ui.flits('#fff', 0.35); bump(1.4); tril([60, 40, 90]); break;
-      case 'maanschuif': maanKlap.schuif(e.dx); break;
-      case 'maanval': maanKlap.door(s.x, s.y); act('sleur'); play('slak', { vol: 0.8 }); play('duik'); klapZoom(0.6); fx.trail('duik', false); break;
+      case 'maanval': maanT = 0; maanKlap.door(s.x, s.y); act('sleur'); play('slak', { vol: 0.8 }); play('duik'); klapZoom(0.6); fx.trail('duik', false); break;
       case 'maanklap': slowT = 2.5; act('inslag'); maanKlap.slag(e.x); play('boem'); play('grond'); play('ko', { vol: 0.8 }); burst('knal', e.x, 1, { power: 2.4 }); burst('brok', e.x, 1, { n: 22, power: 1.8, kleuren: [0xe2cfcf, 0xa98ad0, 0xff5a26, 0xffc23a] }); ui.flits('#fff2c0', 0.35); klapZoom(1.25); bump(1.4); dreun = -1.2; tril([120, 60, 200]); break;
       case 'maanlos': act('vlieg'); play('knal'); play('gulle'); burst('vuurwerk', s.x, 2, { power: 1.4 }); klapZoom(1); bump(0.8); break;
       case 'ruimte': play('gulle', { vol: 0.7 }); klapZoom(0.5); break;
@@ -600,6 +599,7 @@ function slakLont(a, s, x, y, z, dt) {      // alleen de raket gloeit rood en kn
     if (platT >= 0) ui.wand(null); else if (s.mode === 'boor') { ui.wand(sim.voortgang(), sim.gates[s.gate].naam); smak(s, dt); }
     fx.trail('snelheid', G.phase === 'vlucht' && s.mode === 'vlieg' && (s.vx > 55 || s.dive > 0)); fx.screen('vaart', G.phase === 'vlucht' && (s.mode !== 'boor' || s.tel <= 0) ? Math.round(fast * 8) / 10 : 0);
     FH.x = hero2.x; FH.y = hero2.y + 1; FH.vx = s.vx * XK; FH.vy = s.vy; if (bliksem) bliksem.update(dt); fx.update(koT < KO_T ? Math.max(dt, real) : dt, FH);
+    maanT = G.phase === 'vlucht' ? maanT + real : 99; { const u = clamp((maanT - 15) / 10, 0, 1); world.maanZicht(u * u * (3 - 2 * u)); }      // na de klap is de maan 15 tellen weg, daarna komt hij in 10 tellen langzaam terug
     world.update(koT < KO_T ? Math.max(dt, real) : dt, G.cam.x, G.cam.y, G.phase === 'vlucht' ? s.vx : 0, FH);
     if (sfx) sfx.wind && sfx.wind(G.phase === 'vlucht' ? clamp((s.vx - 18) / 80, 0, 1) : 0);
     if (G.phase === 'vlucht') {

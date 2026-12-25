@@ -19,7 +19,7 @@ const G_UP = 58, G_DOWN = 62, V_TERM = -62, DASH_V = 78, HOLD = 0.11;     // zwa
 const GELDRIJ = [1, 2, 2, 3, 3];      // verderop hangt het geld in meer rijen boven elkaar (samen evenveel waard)
 const BANG = 7;      // onder deze vaart (ongeveer 40 km/u) rent iedereen weg
 // hoog in de lucht is de lucht dun: daar trekt de zwaartekracht minder hard aan je op weg omhoog, dus een goede klap brengt je echt ver
-export const MAAN_STOF = 2, MAAN = 600, RUIMTE = 150;      // vanaf deze hoogte (m) ben je in de ruimte
+export const MAAN_STOF = 2, MAAN_VAL = 2.7, MAAN = 600, RUIMTE = 150;      // vanaf deze hoogte (m) ben je in de ruimte
 // hoe hoger, hoe minder de grond aan je trekt; hoe ver (u, 0..1) hangt af van hoe ver je in het spel bent, zodat de ruimte en de maan pas later komen
 const trekkracht = (y, u) => G_UP * (1 - (0.44 + 0.14 * u) * Math.max(0, Math.min(1, (y - 14) / 14)) - 0.24 * u * Math.max(0, Math.min(1, (y - 55) / 95)) - 0.055 * u * Math.max(0, Math.min(1, (y - 260) / 190)));
 const valV = (y) => y > RUIMTE ? -36 : V_TERM;      // in de ruimte zak je rustiger
@@ -506,14 +506,20 @@ export function createSim(cfg) {
   function hop() { s.hopCd = 5; s.vy = 26; s.dive = 0; s.apex = s.y; s.vx += 1.5; ev('hop'); }
   // ---------- de maan: zo hoog dat je ertegenaan knalt. fase 1 = in de stofwolk, 2 = op een gloeiend brok naar beneden, 3 = de inslag veegt alles weg
   function maanRaak() {
-    const v = s.vx; let ruim = 1e9; for (const g of gates) if (g.x > s.x) ruim = Math.min(ruim, g.x - s.x); setMode('maan', 9); s.fase = 1; s.bewaar = v; s.vMaan = clamp((ruim - 120) / (2.0 * XK), 8, Math.min(v, 70)); s.verzet = false; if (ruim < 220) s.vMaan = 6;
-    s.y = MAAN; s.vx = 0.5; s.vy = 0; s.heet = 0; s.golf = 0; coins(400); ev('maanraak');
+    const v = s.vx; setMode('maan', 9); s.fase = 1; s.bewaar = v; s.vMaan = Math.max(8, v);
+    s.y = MAAN; s.vx = s.vMaan; s.vy = 0; s.heet = 0; s.golf = 0; coins(400); ev('maanraak');
   }
   function maanStap(dt) {
-    if (s.fase === 1) { s.y = MAAN; if (s.modeT > MAAN_STOF) { s.fase = 2; s.valT = 0; s.vy = -14; s.vx = 3; ev('maanval'); }
-      else if (!s.verzet && s.modeT > 0.9) { s.verzet = true; for (const g of gates) if (s.x > g.x - 150 && s.x < g.x + g.dik + 30) { const x = s.x > g.x - 12 ? g.x + g.dik + 34 : g.x - 190; if (x > s.x) g.seen = g.over = true; ev('maanschuif', { dx: x - s.x }); s.x = s.px = x; break; } } return; }      // vlak bij een Reuzenzwam: in de stofwolk schuif je ernaast, zodat het brok er niet doorheen valt
+    if (s.fase === 1) {      // je vaart loopt gewoon door, en de stofwolk gaat met je mee
+      s.y = MAAN; s.vx = s.vMaan; for (const g of gates) if (s.x > g.x - 6) g.seen = g.over = true;
+      if (s.modeT > MAAN_STOF) {
+        const L = s.vMaan * XK * MAAN_VAL, x0 = s.x;      // valt het brok straks door een Reuzenzwam? Dan schuif je in de stofwolk ongezien een stuk op
+        for (const g of gates) if (s.x < g.x + g.dik + 34 && s.x + L > g.x - 60) { const voor = gates.filter((q) => q.x < g.x).reduce((m, q) => Math.max(m, q.x + q.dik + 34), 20); if (s.x > g.x - 12) { s.x = g.x + g.dik + 34; g.seen = g.over = true; } else { s.x = Math.max(voor, g.x - 60 - L); s.vMaan = Math.min(s.vMaan, Math.max(4, (g.x - 60 - s.x) / (XK * MAAN_VAL))); } }
+        if (s.x !== x0) s.px = s.x; s.fase = 2; s.valT = 0; s.vy = -14; s.vx = s.vMaan; ev('maanval');
+      } return;
+    }
     if (s.fase === 2) {
-      s.valT += dt; if (s.valT < 1) s.vy -= 40 * dt; else { s.vy = Math.max(-430, s.vy - 560 * dt); s.vx = s.vMaan; } s.y += s.vy * dt;      // eerst een seconde door de onderkant van de wolk heen, dan pas volle vaart s.heet = clamp((MAAN - s.y) / (MAAN * 0.8), 0, 1);
+      s.valT += dt; if (s.valT < 1) s.vy -= 40 * dt; else { s.vy = Math.max(-430, s.vy - 560 * dt); } s.vx = s.vMaan; s.y += s.vy * dt; s.heet = clamp((MAAN - s.y) / (MAAN * 0.8), 0, 1);      // eerst een seconde door de onderkant van de wolk heen, dan pas volle vaart
       for (let i = 0; i < ents.length; i++) { const e = ents[i]; if (e.alive && e.type === 'blub' && e.y > 3 && Math.abs(e.x - s.x) < 4 && Math.abs(e.y - s.y) < 5) kill(e, 'slak'); }
       if (s.y <= 0) { s.y = 0; s.vy = 0; s.vx = 3; s.fase = 3; s.golf = 6; s.klapX = s.x; s.klapT = 0; ev('maanklap'); } return;
     }
