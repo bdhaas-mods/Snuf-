@@ -297,7 +297,7 @@ function hud(o) {
   // afstand, poort en sterrenstof
   if (nuT - (H.tT || 0) > 80 || nuT < H.tT) {
     H.tT = nuT; const a = Math.floor(o.afstand || 0), g = o.poortAfstand, m = Math.floor(o.munten || 0);
-    if (a !== H.a) { H.a = a; h.m.textContent = nl(a) + ' m'; } const sp = Math.round(v0 * 3.6); if (sp !== H.sv) { H.sv = sp; h.sp.textContent = sp; const f = clamp(sp / 620), b = $('.snel .sb i', s); if (b) { b.style.transform = `scaleX(${f})`; } const kl = sp > 430 ? 'vol' : sp > 250 ? 'vlot' : ''; if (kl !== H.kl) { H.kl = kl; $('.snel', s).className = 'snel ' + kl; } }
+    if (a !== H.a) { H.a = a; h.m.textContent = nl(a) + ' m'; } const sp = Math.round(v0 * 3.6); if (sp !== H.sv) { H.sv = sp; h.sp.textContent = sp; const f = clamp(sp / 860), b = $('.snel .sb i', s); if (b) { b.style.transform = `scaleX(${f})`; } const kl = sp > 430 ? 'vol' : sp > 250 ? 'vlot' : ''; if (kl !== H.kl) { H.kl = kl; $('.snel', s).className = 'snel ' + kl; } }
     if (g > 0) { const doel = a + g; if (Math.abs(doel - (H.doel || 0)) > 5) { H.doel = doel; H.van = B.GATES.reduce((v, q) => q.x < doel - 5 ? Math.max(v, q.x) : v, 0); H.ris = false; merk(s, H.van, doel); } const k = Math.round(clamp((a - H.van) / Math.max(1, doel - H.van)) * 200) / 200; if (k !== H.k) { H.k = k; sx(h.nb, k); h.pt.style.transform = `translateX(${k * 100}%)`; }
       const dicht = g < 120; if (dicht !== H.dicht) h.naar.classList.toggle('dicht', H.dicht = dicht); const over = g / Math.max(8, o.speed || 0); if (nu === 'hud' && !H.ris && over < 2 && o.speed > 12) { H.ris = true; sfx.riser(over); } }
     // vlak voor een Reuzenzwam: hoe hard je minstens moet gaan om erdoor te knallen

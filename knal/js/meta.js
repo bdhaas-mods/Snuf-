@@ -42,10 +42,10 @@ const oudNiveau = (l) => l < 1 ? 0 : l < 3 ? 1 : l < 5 ? 2 : l < 7 ? 3 : 4;
 // maakt van WAT dan ook (kapotte opslag, oude versie, null) een geldige stand
 export function clean(raw) {
   const r = obj(raw), now = Date.now(), s = {};
-  s.v = 7;       // v7: hulpjes hebben 12 niveaus in plaats van 4 (oude niveaus schuiven mee omhoog) · v6: alle afstanden twee keer zo groot · v2: alle bedragen twee keer zo groot, dus ook wat je al gespaard had · v3: Reuzenzwammen met een blijvende gang · v4: alle zwammen weer helemaal dicht (nieuwe regels) · v5: prijzen op grote schaal, zie oudNiveau
+  s.v = 8;       // v8: topsnelheid heeft 25 kleinere niveaus in plaats van 9 · v7: hulpjes hebben 12 niveaus in plaats van 4 (oude niveaus schuiven mee omhoog) · v6: alle afstanden twee keer zo groot · v2: alle bedragen twee keer zo groot, dus ook wat je al gespaard had · v3: Reuzenzwammen met een blijvende gang · v4: alle zwammen weer helemaal dicht (nieuwe regels) · v5: prijzen op grote schaal, zie oudNiveau
   const oud = !(r.v >= 5), groot = obj(r.zwam && r.zwam[2]).open ? 400 : obj(r.zwam && r.zwam[1]).open ? 60 : obj(r.zwam && r.zwam[0]).open ? 12 : 3;
   s.munten = int(r.munten, 0, 9e14) * (r.v === 1 ? 2 : 1); if (oud) s.munten = Math.round(s.munten * groot);
-  s.upgrades = {}; for (const u of B.UPGRADES) { const l = int(obj(r.upgrades)[u.id], 0, 10); s.upgrades[u.id] = Math.min(u.max, oud ? oudNiveau(l) : l); }
+  s.upgrades = {}; for (const u of B.UPGRADES) { const l = int(obj(r.upgrades)[u.id], 0, r.v >= 8 ? u.max : 10), w = oud ? oudNiveau(l) : l; s.upgrades[u.id] = Math.min(u.max, u.id === 'sjaal' && !(r.v >= 8) ? w * 2 : w); }
   { const l = int(obj(r.upgrades).veer, 0, 9); let terug = 0; if (!oud) for (let i = 0; i < l; i++) terug += 1500 * B.TRAP[i]; s.munten += terug; }      // Spring Power bestaat niet meer: geld terug
   const hulpNiveau = (l) => r.v >= 7 ? l : [0, 1, 3, 5, 8][l];      // nooit zwakker dan het was
   s.hulp = {}; for (const h of B.HELPERS) s.hulp[h.id] = hulpNiveau(int(obj(r.hulp)[h.id], h.start, r.v >= 7 ? B.HELPER_MAX : oud ? 3 : 4));

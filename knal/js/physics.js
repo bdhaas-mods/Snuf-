@@ -11,7 +11,7 @@ export const LAUNCH_X = 0, LAUNCH_Y = 2.4, PORTIER_X = 15;
 /** hoe lang Snuf onderweg is van de Knalpaddo tot de portier (s) */
 export const schotTijd = (v) => (PORTIER_X - 1.4) / v;
 // hulpjes-ritten: je ziet aan het figuur zelf wat een tik nu zou doen; elk moment werkt, het ene is beter
-const SLINGER = 2.5, ZWAAI = 1.02, DRAAD = 19, KORT = 1.5, HAP_T = 0.75, LOOP = 1.5, SLAK_VOL = 1.25, STEILST = Math.PI / 4;
+const SLINGER = 3.0, ZWAAI = 1.02, DRAAD = 31, KORT = 1.5, HAP_T = 0.75, LOOP = 1.5, SLAK_VOL = 1.25, STEILST = Math.PI / 4;
 /** de mijn van de Geldkar: sporen boven elkaar (hoog = het bovenste, elk volgende `stap` lager), lengte van de hellingen, tempo waarin de mijn voorbijschuift (loopt op), en hoeveel puin er per golf ligt */
 export const MIJN = { hoog: -6.6, stap: 5.6, sporen: 4, laag: -6.6 - 3 * 5.6, helling: 26, v: 34, vTop: 47, puin: [1, 2, 2, 3, 3, 3], tijd: [1.30, 1.22, 1.14, 1.06, 1.00, 0.95], ver: [1, 2, 3, 2, 3, 2] };
 const KAR_V = 21, KAR_V2 = 17, KAR_G = 56, KAR_DT = 0.095, KAR_BILJET = 2.0;      // Geldkar: afzet, tweede sprong, zwaartekracht, tijd tussen twee biljetten en wat er een extra waard is
@@ -48,7 +48,7 @@ export const HELPER_DEF = {
   ei:        { hw: 1.80, h: 1.6, run: 12, air: true },
   hemelpijl: { hw: 1.60, h: 3.4, run: 8 },
   bij:       { hw: 2.20, h: 2.8, run: 12, air: true },
-  spin:      { hw: 0.55, h: 18.5, run: 11, air: true },          // hangt hoog; wat je raakt is zijn draad, die tot vlak boven de weg hangt
+  spin:      { hw: 0.55, h: 30.5, run: 11, air: true },          // hangt hoog; wat je raakt is zijn draad, die tot vlak boven de weg hangt
   kanonkrab: { hw: 1.90, h: 2.0, run: 7 },
   geldkar:   { hw: 1.90, h: 2.0, run: 8 },
   onweer:    { hw: 2.40, h: 2.6, run: 12, air: true },
@@ -73,7 +73,7 @@ const LANG = [2.0, 1.85, 2.2, 1.8, 2.1];      // zo hoog zijn ze ook echt in bee
 const PAD = 0.95;      // vergevende extra trefbreedte rond Snuf
 // hulpjes volgen hun eigen vaste baan en komen NOOIT naar je toe: jij moet ze raken. Daarvoor zijn ze iets breder, en bij een dash nog wat meer.
 const WORM_A = 108, WORM_C = 5.2, WORM_D = -10.4, WORM_T = -0.6, WORM_G = 38, WORM_K = 1.16, KIK_G = 74, KIK_VOOR = 0.13, KIK_NA = 0.17;      // graafsnelheid, diepste en hoogste baan · zwaartekracht van de kikker, hoeveel s te vroeg / te laat nog goed is
-export const SPIN_OP = 22, SPIN_LAAG = 3.0;      // zo hoog hangt de spin boven het eind van zijn draad · en dat eind boven de weg
+export const SPIN_OP = 34, SPIN_LAAG = 3.0;      // zo hoog hangt de spin boven het eind van zijn draad · en dat eind boven de weg
 const WEB_Y = SPIN_OP + 10.5, WEB_R = 6.0;      // spinnenweb boven de spin: midden en straal waarbinnen je blijft hangen
 const HULP_PAD = 0.6, HULP_DASH = 0.45, VLIEG_LAAG = 3.4, VLIEG_HOOG = 6.6, GOLF = 0.5;      // extra breedte (m) · hoogtes van vliegers: binnen een gewone stuiter · uitslag van hun golf
 const BEELD = 34, MOE = 0.08;      // pas ruim buiten beeld (m vooruit) kiest een hulpje zijn tempo; daarna ligt het vast en wordt hij alleen heel rustig moe
@@ -340,7 +340,7 @@ export function createSim(cfg) {
     const q = s.rq; s.vrij = { x: s.x, y: s.y, vx: s.vx + 13, vy: Math.max(4, s.vy), t: 0 }; s.vx += 1 + 2 * q; fly(17 + 8 * q); s.spin = true; ev('raketlos', { q });
   }
   function vrijeRaket(dt) {
-    const r = s.vrij; r.t += dt; r.vy -= 74 * dt; r.x += r.vx * dt * XK; r.y += r.vy * dt; let muur = false; for (const g of gates) if (r.x > g.x - 2 && s.x < g.x && r.y < 40) muur = true;
+    const r = s.vrij; r.t += dt; r.vy -= 74 * dt; r.x += r.vx * dt * XK; r.y += r.vy * dt; let muur = false; for (const g of gates) if (r.x > g.x - 2 && s.x < g.x && r.y < 60) muur = true;
     if (r.y <= 0.4 || muur || r.t > 4) { r.y = Math.max(0.4, r.y); s.vrij = null; const n = killRadius(r.x, 9, 'knal', 6); ev('raketinslag', { x: r.x, y: r.y, n }); }
   }
   function slakJump(tapped) {

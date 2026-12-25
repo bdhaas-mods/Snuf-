@@ -4,6 +4,8 @@ export const MAX_LEVEL = 9;
 // Prijstrap: elk niveau is 4 tot 8 keer zo duur als het vorige (prijs = base × TRAP[niveau]).
 export const TAND_TRAP = [1, 2.5, 6, 14, 32];
 export const TRAP = [1, 8, 60, 400, 2200, 11000, 52000, 235000, 1e6];
+// topsnelheid: elke oude stap is in tweeën geknipt (samen even duur), en daarna gaat het nog zeven stappen door
+export const SNEL_TRAP = [...TRAP.flatMap((p) => [p * 0.35, p * 0.65]), 1.4e6, 2e6, 2.9e6, 4.2e6, 6e6, 9e6, 13e6];
 // Wat geld waard is per gebied: voorbij elke Reuzenzwam levert alles veel meer op.
 export const WAARDE = [1, 5, 28, 150, 800, 4000];
 
@@ -26,7 +28,7 @@ export const UPGRADES = [
   { id: 'wolk', naam: 'Cloud Steps', kort: 'Clouds bounce you higher.', max: 6, base: 2200, op: 5000, groep: 'stuiter' },
   { id: 'boei', naam: 'Life Buoy', kort: 'One extra jump when you stall.', max: 5, base: 6000, op: 8800, groep: 'stuiter' },
   // vaart: snelheid maken, dashen en snelheid houden (ook in de Reuzenzwam)
-  { id: 'sjaal', naam: 'Wind Scarf', kort: 'Raises your top speed.', max: 9, base: 1200, op: 0, groep: 'vaart' },
+  { id: 'sjaal', naam: 'Wind Scarf', kort: 'Raises your top speed.', max: 25, trap: SNEL_TRAP, base: 1200, op: 0, groep: 'vaart' },
   { id: 'neus', naam: 'Dash Power', kort: 'More dashes, wider impact.', max: 9, base: 1500, op: 1800, groep: 'vaart' },
   { id: 'muts', naam: 'Slick Cap', kort: 'You slide on when you hit the ground.', max: 9, base: 850, op: 800, groep: 'vaart' },
   { id: 'laad', naam: 'Fast Charger', kort: 'Your dash recharges faster.', max: 9, base: 1500, op: 2400, groep: 'vaart' },
@@ -111,6 +113,8 @@ export function maxDives(l) { return 3 + (l >= 1) + (l >= 3) + (l >= 5) + (l >= 
 export function diveRadius(l) { return 2.5 + 0.22 * l; }
 export function coinMult(l) { return Math.pow(1.5, l); }
 export function maxSpeed(l) { return 46 + 6.2 * l; }
+/** niveau 0..25 → topsnelheid: t/m 18 de oude weg in halve stapjes, daarna 6 m/s per stap erbij */
+export const topSnelheid = (n) => maxSpeed(10 * Math.pow(Math.min(18, n) / 18, 0.72)) + 6 * Math.max(0, n - 18);
 export function gatePower(l) { return 1 + 0.3 * l; }
 // stekelhelm: zo lang zit je vast (s) en zoveel van je vaart ben je kwijt, per niveau van Stalen Zolen
 export const prikTijd = l => 0.36 + 1.09 * (1 - l / 5), prikVerlies = l => 0.04 + 0.32 * (1 - l / 5);
@@ -203,7 +207,7 @@ export function derive(upgrades = {}, helpers = {}, poppetje = 'snuf') {
     diveRadius: diveRadius(l('neus')) * (poppetje === 'snuf' ? 1.2 : 1),
     extraHop: poppetje === 'pip',
     coinMult: coinMult(n('smulzak')),
-    maxSpeed: maxSpeed(l('sjaal')) * REGEL.top,
+    maxSpeed: topSnelheid(n('sjaal')) * REGEL.top,
     gatePower: gatePower(l('wortel')), tand: GATES.map((_, i) => n('tand' + (i + 1))),
     helperGap: helperGap(l('klaver')),
     goudBreed: 1 + 0.12 * l('bril'), pijlTraag: 1 + 0.08 * l('pijl'), ram: 1 + 0.2 * l('ram'), startHoog: 1.3 * l('start'), stoot: 0.2 + 0.08 * l('stoot'), critV: 1.2 + 0.02 * l('vuist'), koGeld: Math.pow(1.5, n('beloning')),
