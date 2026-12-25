@@ -12,8 +12,8 @@ export const LAUNCH_X = 0, LAUNCH_Y = 2.4, PORTIER_X = 15;
 export const schotTijd = (v) => (PORTIER_X - 1.4) / v;
 // hulpjes-ritten: je ziet aan het figuur zelf wat een tik nu zou doen; elk moment werkt, het ene is beter
 const SLINGER = 1.8, ZWAAI = 1.18, DRAAD = 8.4, KORT = 1.5, HAP_T = 0.75, LOOP = 1.5, SLAK_VOL = 1.25, STEILST = Math.PI / 4;
-/** de mijn van de Geldkar: hoogte van de twee sporen, lengte van de hellingen, tempo waarin de mijn voorbijschuift, tijd tussen twee keuzes en aantal keuzes */
-export const MIJN = { hoog: -7, laag: -13, helling: 26, v: 35, tussen: 1.4, keuzes: 3 };
+/** de mijn van de Geldkar: sporen boven elkaar (hoog = het bovenste, elk volgende `stap` lager), lengte van de hellingen, tempo waarin de mijn voorbijschuift (loopt op), en hoeveel puin er per golf ligt */
+export const MIJN = { hoog: -6.6, stap: 5.6, sporen: 4, laag: -6.6 - 3 * 5.6, helling: 26, v: 34, vTop: 47, puin: [1, 2, 2, 3, 3, 3], tijd: [1.30, 1.22, 1.14, 1.06, 1.00, 0.95], ver: [1, 2, 3, 2, 3, 2] };
 const KAR_V = 21, KAR_V2 = 17, KAR_G = 56, KAR_DT = 0.095, KAR_BILJET = 2.0;      // Geldkar: afzet, tweede sprong, zwaartekracht, tijd tussen twee biljetten en wat er een extra waard is
 const G_UP = 58, G_DOWN = 62, V_TERM = -62, DASH_V = 78, HOLD = 0.11;     // zwaar en direct; nergens zweeftijd
 const GELDRIJ = [1, 2, 2, 3, 3];      // verderop hangt het geld in meer rijen boven elkaar (samen evenveel waard)
@@ -299,7 +299,7 @@ export function createSim(cfg) {
     else if (e.kind === 'vuurvogel') {      // je springt meteen op zijn rug. 0: hij klimt · 2: vrije val; vasthouden = vleugels open en omhoog, loslaten = weer vallen en vaart maken · dan gooit hij je eraf
       setMode('vogel', 0.95); s.level = l; s.vf = 0; s.raak = 0; s.tref = 0; s.kracht = 0; s.open = false; s.y = Math.max(s.y, 3); s.vx = Math.max(s.vx, 30) + 2; s.vy = 14; s.vbx = 0; s.vby = s.y;
     }
-    else if (e.kind === 'geldkar') { setMode('kar', karTijd(l) * st.oog); s.level = l; s.raak = 0; s.karG = 0; s.karS = 0; s.karBuf = 0; s.bewaar = s.vx = s.pv = Math.max(s.vx, 20); s.maxVx = Math.max(s.maxVx, s.bewaar); s.vy = Math.min(s.vy, 0); s.mijn = mijnPlan(); if (s.mijn) s.modeMax = 1.85; s.karN = karBaan(); if (s.mijn) s.modeMax = 99; }
+    else if (e.kind === 'geldkar') { setMode('kar', karTijd(l) * st.oog); s.level = l; s.raak = 0; s.karG = 0; s.karS = 0; s.karBuf = 0; s.bewaar = s.vx = s.pv = Math.max(s.vx, 20); s.maxVx = Math.max(s.maxVx, s.bewaar); s.vy = Math.min(s.vy, 0); s.mijn = mijnPlan(); if (s.mijn) s.modeMax = 1.6; s.karN = karBaan(); if (s.mijn) s.modeMax = 99; }
     else if (e.kind === 'spin') {      // je grijpt de draad waar je hem raakt en zwaait meteen door; de spin blijft waar hij hing
       setMode('spin', 9); s.level = l; s.px0 = e.x; s.py0 = e.y + SPIN_OP; s.draad = clamp(s.py0 - s.y, DRAAD * 0.8, DRAAD); s.fase = Math.PI / 2; s.haal = DRAAD / (1.55 * (1 + 0.10 * (l - 1)) * st.oog); s.gx = s.x; s.gy = s.y; s.pv = s.vx = Math.max(s.vx, 26); s.vy = 0;
     }
@@ -388,30 +388,36 @@ export function createSim(cfg) {
   function ritVaart(dv) { const v = s.pv + dv, k = v / s.pv; s.pv = s.vx = v; s.bewaar = Math.max(s.bewaar, v); if (s.mode === 'kar') for (const e of ents) if (e.type === 'ster' && e.rit && e.x > s.x) e.x = e.px = s.x + (e.x - s.x) * k; }
   /** een bom onder je kar, egel of worm: hij gaat gewoon af en blaast je vooruit */
   function ritBom(e) { e.alive = false; res.hulpjes++; res.hulp.boembes = (res.hulp.boembes | 0) + 1; miss = 0; lastHelpT = s.t; s.raak += killRadius(e.x, 9.5, 'knal', 99); ritVaart(9 * kracht()); if (s.mode === 'kar' || s.mode === 'egel') { s.vy = Math.max(s.vy, 26); s.y = Math.max(s.y, 0.05); if (s.mode === 'kar') s.karS = 1; } coins(8); ev('ritbom', { id: e.id, x: e.x, y: 0 }); }
-  // ---------- de mijn: na een stukje weg duikt de kar de grond in. Twee sporen, drie keer kiezen: één spoor ligt vol puin, op het andere ligt een zak geld ----------
+  // ---------- de mijn: na een stukje weg duikt de kar de grond in. Vier sporen boven elkaar, veeg omhoog of omlaag om te wisselen. ----------
+  // Elke golf ligt er ergens een zak geld en op steeds meer andere sporen puin, en het gaat steeds sneller.
+  const SPOOR = (n) => MIJN.hoog - MIJN.stap * n, mijnUit = (m) => m.eind - m.vEind * 0.62;
   const mijnPad = (m, u) => { const f = (q) => { q = clamp(q, 0, 1); return q * q * (3 - 2 * q); }; return MIJN.hoog * f(u / MIJN.helling) * (1 - f((u - m.eind) / MIJN.helling)); };
-  function mijnPlan() {      // past hij niet meer vóór de volgende Reuzenzwam, dan blijft de kar gewoon op de weg
-    const x0 = s.x + s.pv * 1.85 * XK; for (const g of gates) if (g.x + g.dik > s.x && g.x - 40 < x0 + s.pv * XK * 1.3 * (1.7 + MIJN.tussen * MIJN.keuzes)) return null;
-    const st = []; let u = MIJN.helling + MIJN.v * (MIJN.tussen + 0.1); for (let i = 0; i < MIJN.keuzes; i++, u += MIJN.v * MIJN.tussen) st.push({ u, kant: R4() < 0.5 ? 1 : -1, pak: 0 });
-    if (st[0].kant === st[1].kant && st[1].kant === st[2].kant) st[1].kant *= -1; return { x0, u: -1e3, fase: 0, v: 0, kant: 1, y: 0, spoor: 1, st, eind: st[2].u + MIJN.v * 0.55, goed: 0, hoek: 0, hop: 9 };
+  function mijnPlan() {      // is er weinig ruimte tot de volgende Reuzenzwam, dan krijg je minder golven; past het echt niet, dan blijft de kar gewoon op de weg
+    const x0 = s.x + s.pv * 1.6 * XK; let ruim = 1e9; for (const g of gates) if (g.x + g.dik > s.x) ruim = Math.min(ruim, g.x - 40 - x0); let N = MIJN.tijd.length, tijd = () => 2.9 + MIJN.tijd.slice(0, N).reduce((a, b) => a + b, 0); while (N > 3 && ruim < s.pv * XK * 1.2 * tijd()) N--; if (ruim < s.pv * XK * 1.2 * tijd()) return null;
+    const st = [], V = (i) => MIJN.v + (MIJN.vTop - MIJN.v) * i / (MIJN.tijd.length - 1), sch = MIJN.tijd.length - N; let u = MIJN.helling + 10, lig = 0;
+    for (let i = 0; i < N; i++) { u += V(i) * MIJN.tijd[i]; const k = i + (i >= 2 ? sch : 0), ver = MIJN.ver[k]; let z; do z = lig + (R4() < 0.6 ? ver : 1) * (R4() < 0.5 ? 1 : -1); while (z < 0 || z >= MIJN.sporen); const rest = []; for (let n = 0; n < MIJN.sporen; n++) if (n !== z && n !== lig) rest.push(n); rest.sort(() => R4() - 0.5); st.push({ u, v: V(i), zak: z, puin: [lig, ...rest].slice(0, MIJN.puin[k]), pak: 0, klap: -1 }); lig = z; }
+    const vEind = V(N - 1); return { x0, u: -1e3, fase: 0, v: 0, wil: 0, spoor: 0, van: 0, st, vEind, eind: u + vEind * 0.95, goed: 0, raak: 0, hoek: 0, hop: 9 };
   }
+  /** één spoor omhoog (1) of omlaag (-1) */
+  function mijnVeeg(kant) { const m = s.mijn; if (!kant || !m || !m.fase || m.u > mijnUit(m)) return; const w = clamp(m.wil - kant, 0, MIJN.sporen - 1); if (w === m.wil) ev('mijnstop'); m.wil = w; }
   function mijnStap(dt) {
-    const m = s.mijn; s.vx = s.pv; const wil = m.u > m.eind + MIJN.helling * 0.15 ? s.pv * XK : MIJN.v; m.v += (wil - m.v) * Math.min(1, dt * 5); const u0 = m.u; m.u += m.v * dt; m.hop += dt;
-    if (m.u > m.eind - MIJN.v * 0.22 && m.spoor < 0) { m.kant = 1; m.spoor = 1; m.hop = 0; ev('mijnhop', { kant: 1 }); }      // de weg terug begint op het hoge spoor
-    else if (m.u > MIJN.helling * 0.8 && m.u < m.eind - MIJN.v * 0.22 && m.kant !== m.spoor) { m.spoor = m.kant; m.hop = 0; ev('mijnhop', { kant: m.kant }); }
-    const hoog = mijnPad(m, m.u), doel = m.spoor > 0 ? hoog : MIJN.laag, H = 0.24, q = clamp(m.hop / H, 0, 1), van = m.spoor > 0 ? MIJN.laag : hoog, y0 = s.y;
-    let y = m.hop < H ? van + (doel - van) * (m.spoor > 0 ? 1 - (1 - q) * (1 - q) : q * q) + 1.1 * Math.sin(q * Math.PI) : doel; if (m.hop >= H && m.hop - dt < H) ev('mijnland', {});
+    const m = s.mijn, H = 0.17; s.vx = s.pv; const q0 = m.st.find((q) => !q.pak), wil = m.u > m.eind + MIJN.helling * 0.15 ? s.pv * XK : q0 ? q0.v : m.vEind; m.v += (wil - m.v) * Math.min(1, dt * 5); m.u += m.v * dt; m.hop += dt;
+    if (m.u > mijnUit(m)) m.wil = 0;      // de weg terug begint op het bovenste spoor
+    if (m.hop >= H && m.u > MIJN.helling * 0.8 && m.wil !== m.spoor) { m.van = m.spoor; m.spoor += Math.sign(m.wil - m.spoor); m.hop = 0; ev('mijnhop', { op: m.spoor < m.van }); }
+    const Y = (n) => n ? SPOOR(n) : mijnPad(m, m.u), doel = Y(m.spoor), q = clamp(m.hop / H, 0, 1), op = m.spoor < m.van, y0 = s.y;
+    let y = m.hop < H ? Y(m.van) + (doel - Y(m.van)) * (op ? 1 - (1 - q) * (1 - q) : q * q) + 0.8 * Math.sin(q * Math.PI) : doel; if (m.hop >= H && m.hop - dt < H) ev('mijnland', {});
     if (m.lucht > 0) { m.lv -= KAR_G * dt; m.lucht += m.lv * dt; if (m.lucht < 0) m.lucht = 0; y += m.lucht; } s.y = y; s.vy = clamp((y - y0) / dt, -60, 60);
-    const h = Math.atan2(mijnPad(m, m.u + 0.4) - mijnPad(m, m.u - 0.4), 0.8); m.hoek = m.spoor > 0 && m.hop >= H ? h : 0.22 * Math.cos(q * Math.PI) * (m.spoor > 0 ? 1 : -1) * (m.hop < H ? 1 : 0);
-    for (const [i, t] of m.st.entries()) if (!t.pak && m.u >= t.u - 1.2) { const raak = (m.hop < H * 0.5 ? -m.spoor : m.spoor) === t.kant;
-      if (raak) { t.pak = 1; m.goed++; const c = coins(50 * karBuit(s.level)); s.karG += c; ritVaart(2.5 * kracht()); ev('mijnzak', { n: m.goed, i, coins: c, y: s.y }); }
-      else { t.pak = -1; s.pv = Math.max(16, s.pv * 0.87); s.vx = s.bewaar = s.pv; m.v *= 0.35; ev('mijnpuin', { i, y: s.y }); } }
+    const h = Math.atan2(mijnPad(m, m.u + 0.4) - mijnPad(m, m.u - 0.4), 0.8); m.hoek = m.hop < H ? 0.24 * Math.cos(q * Math.PI) * (op ? 1 : -1) : m.spoor ? 0 : h;
+    for (const [i, t] of m.st.entries()) if (!t.pak && m.u >= t.u - 1.0) { const n = m.hop < H * 0.5 ? m.van : m.spoor; t.pak = 1;
+      if (n === t.zak) { t.klap = n; m.goed++; const c = coins(55 * karBuit(s.level)); s.karG += c; ritVaart(1.6 * kracht()); ev('mijnzak', { n: m.goed, i, van: m.st.length, coins: c, y: s.y }); }
+      else if (t.puin.includes(n)) { t.klap = n; m.raak++; s.pv = Math.max(16, s.pv * 0.90); s.vx = s.bewaar = s.pv; m.v *= 0.45; ev('mijnpuin', { i, y: s.y }); }
+      else ev('mijnmis', { i }); }
     for (const g of gates) if (s.x < g.x && s.x > g.x - 12) s.x = Math.min(s.x, g.x - 11);
     if (m.u >= m.eind + MIJN.helling) mijnLos();
   }
-  function mijnLos() {      // boven de grond: hoe vaker goed, hoe harder je eruit schiet; alles goed = een gigantische knal omhoog
-    const m = s.mijn, n = m.goed, alles = n >= MIJN.keuzes, q = n / MIJN.keuzes, b = coins((10 + 20 * n + (alles ? 70 : 0)) * karBuit(s.level)); s.vx = Math.max(s.vx, s.bewaar); s.y = 1.2; killRadius(s.x, 7, 'knal', 99);
-    fly([24, 31, 40, 68][n] * hoogte()); s.vx += [2, 6, 11, 24][n] * kracht(); s.dives = Math.min(s.dives + (alles ? 3 : 1), s.maxDives); s.mijn = null; ev('mijnlos', { n, alles, q, coins: s.karG + b });
+  function mijnLos() {      // boven de grond: hoe meer zakken, hoe harder je eruit schiet; alles gepakt = een gigantische knal omhoog
+    const m = s.mijn, n = m.goed, N = m.st.length, alles = n >= N, q = n / N, b = coins((15 + 90 * q + (alles ? 170 : 0)) * karBuit(s.level)); s.vx = Math.max(s.vx, s.bewaar); s.y = 1.2; killRadius(s.x, 7, 'knal', 99);
+    fly((alles ? 72 : 24 + 24 * q) * hoogte()); s.vx += (alles ? 27 : 2 + 13 * q) * kracht(); s.dives = Math.min(s.dives + (alles ? 3 : 1), s.maxDives); s.mijn = null; ev('mijnlos', { n, van: N, alles, q, coins: s.karG + b });
   }
   function karSprong() { if (s.karS >= 2) { s.karBuf = 0.13; return; } s.vy = s.karS ? KAR_V2 : KAR_V; s.karS++; ev('karsprong', { n: s.karS }); }
   /** hoe vol de kar zit, 0..1 */
@@ -486,13 +492,13 @@ export function createSim(cfg) {
   /** vinger op het scherm of eraf: alleen de worm let daarop */
   function druk(aan) { s.druk = !!aan; }
   /** geeft true als de tik iets deed */
-  /** kant: 1 = hoog op het scherm getikt, -1 = laag; alleen de Geldkar in de mijn kijkt ernaar */
+  /** kant: 1 = omhoog geveegd, -1 = omlaag; alleen de Geldkar in de mijn kijkt ernaar */
   function tap(kant = 0) {
     if (s.ended || s.mode === 'klaar') return false;
     if (s.mode === 'pijl') { pijlTik(); return true; }
     if (s.mode === 'raket') return true;
     if (s.mode === 'vogel') return true;      // stuurt met druk()
-    if (s.mode === 'kar') { if (s.mijn && s.mijn.fase) { const m = s.mijn; if (m.u < m.eind - MIJN.v * 0.22) m.kant = kant || -m.kant; } else if (s.modeT > 0.12) karSprong(); return true; }
+    if (s.mode === 'kar') { if (s.mijn && s.mijn.fase) mijnVeeg(kant); else if (s.modeT > 0.12) karSprong(); return true; }
     if (s.mode === 'slak' || s.mode === 'spin' || s.mode === 'kanon' ) {
       if (s.modeT < 0.22) return true;      // natikken van je dash telt nog niet
       if (s.mode === 'slak') slakJump(true); else if (s.mode === 'spin') spinLos(true); else vuur(true); return true;

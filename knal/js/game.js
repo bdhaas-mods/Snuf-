@@ -128,12 +128,15 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
   function title() { start(); G.phase = 'titel'; }
 
   // ---------- invoer ----------
-  const input = {
+  let swY = 0, swK = 0; const input = {
     down(x, y) {
       if (G.paused) return;
       if (G.phase === 'start') { dragOn = true; document.body.classList.add('sleept'); dragX = x; dragY = y; }
-      else if (G.phase === 'vlucht') { lastTap = t; G.sim.druk(true); G.sim.tap(y > innerHeight * 0.5 ? -1 : 1); drain(); }
+      else if (G.phase === 'vlucht') { lastTap = t; G.sim.druk(true); swY = y; swK = 0; G.sim.tap(); drain(); }
     },
+    /** vegen in de mijn: één veeg = één spoor. In dezelfde beweging telt pas weer een tweede als je flink doorveegt of omkeert */
+    veeg(y) { if (G.paused || G.phase !== 'vlucht' || !G.sim.s.mijn || !G.sim.s.mijn.fase) return; const d = y - swY, k = d < 0 ? 1 : -1, u = Math.min(innerWidth, innerHeight); if (Math.abs(d) < u * (!swK ? 0.055 : swK === k ? 0.34 : 0.10)) return; swY = y; swK = k; G.sim.tap(k); drain(); },
+    kies(k) { if (G.phase === 'vlucht' && !G.paused) { G.sim.tap(k); drain(); } },
     move(x, y) {
       if (!dragOn || G.phase !== 'start') return;
       const u = Math.min(innerWidth, innerHeight) * 0.42, dx = dragX - x, dy = y - dragY, d = Math.hypot(dx, dy);
@@ -211,12 +214,14 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
       case 'karraak': bump(0.12); break;
       case 'ritbom': if (v) { view.delete(e.id); release(v); } klapZoom(1.0); bump(1.1); dreun = -0.3; play('boem', { vol: 0.8 }); burst('knal', e.x, 1, { power: 1.5 }); burst('vonken', e.x, 1, { n: 14, power: 1.2 }); if (G.ride) G.ride.setAction(G.rideKind === 'geldkar' ? 'tik' : 'spring'); tril([50, 20, 30]); pop('BOOM! Faster!', 'super'); break;
       case 'karland': act('slak'); play('tok', { vol: 0.5 }); burst('stof', s.x, 0.1, { power: 0.9 }); burst('vonken', s.x - 0.6, 0.2, { n: 5, power: 0.6 }); bump(0.22); dreun = -0.10; if (G.ride) G.ride.setAction('tik'); break;
-      case 'mijnin': ui.tik('Tap high or low: pick a track!'); play('plof'); play('graaf', { vol: 0.5 }); bump(0.4); tril(20); break;
+      case 'mijnin': ui.tik('Swipe up or down!'); play('plof'); play('graaf', { vol: 0.5 }); bump(0.4); tril(20); break;
       case 'mijnhop': act('klaar'); act('juich'); play('sprong'); tril(10); break;
+      case 'mijnstop': bump(0.12); play('tok', { vol: 0.4 }); break;
       case 'mijnland': act('slak'); play('tok', { vol: 0.6 }); burst('vonken', s.x - 0.8, s.y + 0.1, { n: 8, power: 0.8, diep: AARDE_Z + 1.6 }); bump(0.2); if (G.ride) G.ride.setAction('tik'); break;
-      case 'mijnzak': play('gulle'); play('meter'); ui.tik(null); if (G.ride) G.ride.setAction('tik'); burst('munten', s.x + 1.5, s.y + 2, { n: 16, power: 1.3, diep: AARDE_Z + 1.6 }); geef(s.x + 1, s.y + 2.5, e.coins, false, true); pop(['', 'Cash bag!', 'Two in a row!', 'JACKPOT!'][e.n], 'super'); tril([15, 15, 30]); bump(0.3); break;
-      case 'mijnpuin': ui.tik(null); play('boem', { vol: 0.7 }); play('poort', { p: 0.6 }); aardKlets(s.x + 2, s.y + 1.5, 20, 1.7, [0x8d8aa8, 0x625d80, 0xa7683d]); act('klaar'); act('slak'); bump(1.0); tril([50, 20, 40]); pop('Wrong track!', ''); break;
-      case 'mijnlos': klapZoom(e.alles ? 1.2 : 0.7); blijf('kiep'); act('stuiter'); play('boem', { vol: 0.8 }); if (e.alles) { play('vuurwerk'); play('voltreffer'); burst('ring', s.x, s.y + 1, { power: 2 }); } burst('brok', s.x, 0.6, { n: 20, power: 1.8, vx: s.vx * XK * 0.6, kleuren: [0x8d8aa8, 0x625d80, 0xa7683d] }); burst('munten', s.x + 0.6, s.y + 0.6, { n: 8 + 8 * e.n, power: 1.2 + 0.4 * e.n }); bump(0.6 + 0.2 * e.n); dreun = -0.3; tril(e.alles ? [40, 20, 80] : 40); ui.tik(null); pop((e.alles ? 'GIANT BOOST! +' : 'Out of the mine! +') + ui.geld(e.coins), 'super'); break;
+      case 'mijnzak': play('gulle'); play('meter'); if (e.i) ui.tik(null); if (G.ride) G.ride.setAction('tik'); burst('munten', s.x + 1.5, s.y + 2, { n: 14, power: 1.3, diep: AARDE_Z + 1.6 }); geef(s.x + 1, s.y + 2.5, e.coins, false, true); pop(e.n >= e.van ? 'JACKPOT!' : e.n + ' / ' + e.van, 'super'); tril([15, 15, 30]); bump(0.3); break;
+      case 'mijnpuin': if (e.i) ui.tik(null); play('boem', { vol: 0.7 }); play('poort', { p: 0.6 }); aardKlets(s.x + 2, s.y + 1.5, 20, 1.7, [0x8d8aa8, 0x625d80, 0xa7683d]); act('klaar'); act('slak'); bump(1.0); tril([50, 20, 40]); pop('Crash!', 'rood'); break;
+      case 'mijnmis': if (e.i) ui.tik(null); break;
+      case 'mijnlos': klapZoom(e.alles ? 1.2 : 0.7); blijf('kiep'); act('stuiter'); play('boem', { vol: 0.8 }); if (e.alles) { play('vuurwerk'); play('voltreffer'); burst('ring', s.x, s.y + 1, { power: 2 }); } burst('brok', s.x, 0.6, { n: 20, power: 1.8, vx: s.vx * XK * 0.6, kleuren: [0x8d8aa8, 0x625d80, 0xa7683d] }); burst('munten', s.x + 0.6, s.y + 0.6, { n: Math.round(8 + 24 * e.q), power: 1.2 + 1.2 * e.q }); bump(0.6 + 0.6 * e.q); dreun = -0.3; tril(e.alles ? [40, 20, 80] : 40); ui.tik(null); pop((e.alles ? 'GIANT BOOST! +' : 'Out of the mine! +') + ui.geld(e.coins), 'super'); break;
       case 'karkiep': { klapZoom(0.6 + 0.4 * e.q); blijf('kiep'); act('stuiter'); play('knal', { vol: 0.8 }); play('gulle'); burst('munten', s.x + 0.6, s.y + 0.6, { n: Math.round(8 + 24 * e.q), power: 1.1 + 0.5 * e.q }); burst('wolkje', s.x, 0.6, { power: 0.8 + e.q }); if (e.vol) { play('vuurwerk'); burst('ring', s.x, s.y + 1, { power: 1.6 }); } bump(0.4 + 0.5 * e.q); tril(e.vol ? [25, 20, 60] : 30); pop((e.vol ? 'Cart full! +' : 'Cart empty! +') + ui.geld(e.coins), 'super'); break; }
       case 'web': { if (v) v.a.webStuk && v.a.webStuk(true); if (!cocon) { cocon = actors.createHelper('cocon'); } G.hero.root.add(cocon.root); cocon.root.visible = true; cocon.action = ''; cocon.setAction('om'); fx.trail('duik', false); act('klaar'); play('plak'); play('spat', { vol: 0.5 }); burst('klets', s.x, s.y + 1, { color: 0xf6f2ff, power: 1, n: 10 }); bump(0.45); tril([20, 20, 40]); break; }
       case 'weblos': klapZoom(0.5); if (cocon) cocon.root.visible = false; act('stuiter'); play('stuiter', { combo: 2 }); play('spat', { vol: 0.6 }); burst('brok', s.x, s.y + 0.9, { n: 12, power: 0.9, vx: s.vx * XK, kleuren: [0xf6f2ff, 0xd9cdf6, 0xffffff] }); burst('klets', s.x, 0.3, { color: 0xf6f2ff, power: 1.2, n: 12 }); burst('stof', s.x, 0.1, { power: 0.9 }); bump(0.4); tril(30); break;
@@ -338,7 +343,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
     boembes: [['duik', 'Land on his bomb'], ['omhoog', 'BOOM, high into the air']],
     raketslak: [['duik', 'He loads up. Wait longer: further and faster!'], ['tik', 'Tap: the rocket fires with you on it']],
     kanonkrab: [['omhoog', 'The barrel swings up and down'], ['tik', 'Tap: you fly where it points']],
-    geldkar: [['duik', 'Down into the mine: two tracks!'], ['tik', 'Tap high or low on your screen to pick a track'], ['ster', 'Three bags of cash? Giant boost!']],
+    geldkar: [['duik', 'Down into the mine: four tracks!'], ['omhoog', 'Swipe up or down: one track per swipe'], ['ster', 'Dodge the rubble. Every bag? Giant boost!']],
     bij: [['tik', 'Tap as fast as you can: slap her!'], ['omhoog', 'Faster taps: higher and faster'], ['duik', 'Too slow? She throws you off']],
     hemelpijl: [['tik', 'Tap when the needle is on green'], ['omhoog', 'Three boosts, but red blows it up']],
     spin: [['omhoog', 'Grab his thread: he reels you in'], ['tik', 'Tap: let go before it eats you']],
@@ -524,7 +529,7 @@ function slakLont(a, s, x, y, z, dt) {      // alleen de raket gloeit rood en kn
       c.y = Math.max(c.h * 0.5 - BODEM, hero2.y + offY + 1.1 + rideUp - c.h * 0.26); if (G.phase === 'start') c.y = VH * 0.5 - BODEM;
       { const w = fly && G.sim.s.mode === 'worm'; onder = snap || !fly ? 0 : damp(onder, w ? 1 : 0, w ? 7 : 5, dt); if (onder > 0.002) { const u = onder; wormHoog = damp(wormHoog, w ? clamp((hero2.y + 2.4) * 0.98, 0, 9) : 0, 9, dt); c.h = lerp(c.h, 16.6, u); c.y = lerp(c.y, -3.9 + wormHoog, u); } else wormHoog = 0; aarde.sync(fly && (w || onder > 0.01), c.x, hero2.x + 0.5, hero2.y + 1, w, G.sim.s.rotsen); if (!w && onder <= 0.01 && aardeVuil) { aarde.wis(); aardeVuil = false; } if (w) aardeVuil = true; }
     }
-    if (G.phase !== 'titel') { const s0 = G.sim.s, m = fly && s0.mijn, diep = m && m.fase && m.u < m.eind + 5 && m.u > 4; if (m && m.fase) mijnNa = { ...m, na: 0 }; else if (mijnNa && ((mijnNa.na += dt) > 1.1 || !fly || snap)) mijnNa = null; else if (mijnNa) mijnNa.u += s0.vx * XK * dt; mijnK = snap || !fly ? 0 : damp(mijnK, diep ? 1 : 0, diep ? 8 : 6, dt); if (mijnK > 0.002) { c.h = lerp(c.h, 16.3, mijnK); c.y = lerp(c.y, -9.15, mijnK); c.x = lerp(c.x, hero2.x + 0.30 * c.h * asp, mijnK); } } mijn.sync(!fly ? null : G.sim.s.mijn ? (G.sim.s.mijn.u > -60 ? G.sim.s.mijn : null) : mijnNa, hero2.x, c.x, c.h * asp, t);
+    if (G.phase !== 'titel') { const s0 = G.sim.s, m = fly && s0.mijn, diep = m && m.fase && m.u < m.eind + 5 && m.u > 4; if (m && m.fase) mijnNa = { ...m, na: 0 }; else if (mijnNa && ((mijnNa.na += dt) > 1.1 || !fly || snap)) mijnNa = null; else if (mijnNa) mijnNa.u += s0.vx * XK * dt; mijnK = snap || !fly ? 0 : damp(mijnK, diep ? 1 : 0, diep ? 8 : 6, dt); if (mijnK > 0.002) { c.h = lerp(c.h, 26.2, mijnK); c.y = lerp(c.y, -14.05, mijnK); c.x = lerp(c.x, hero2.x + 0.32 * c.h * asp, mijnK); } } mijn.sync(!fly ? null : G.sim.s.mijn ? (G.sim.s.mijn.u > -60 ? G.sim.s.mijn : null) : mijnNa, hero2.x, c.x, c.h * asp, t);
     rideUp = damp(rideUp, G.ride ? { vuurvogel: 1.5, hemelpijl: 1.5 }[G.rideKind] || 0 : 0, 10, dt); dreun = damp(dreun, 0, 16, dt); shake = Math.max(0, shake - dt * 4.5);
     const a = Math.min(1, shake * shake) * 0.32, q = clock; shakeX = (Math.sin(q * 97) + Math.sin(q * 61.3 + 2)) * a * 0.4; shakeY = (Math.sin(q * 113 + 1.3) + Math.sin(q * 71.7)) * a * 0.6;
     camera.position.set(c.x + shakeX, c.y + shakeY + dreun, c.h * 0.5 / Math.tan(camera.fov * Math.PI / 360)); camera.rotation.set(0, 0, 0);

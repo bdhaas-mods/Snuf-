@@ -69,13 +69,13 @@ async function boot() {
   let pid = null; const I = game.input, vast = new Set();      // vast = vingers die tijdens de vlucht op het scherm staan (de worm stuur je door vast te houden)
   canvas.style.touchAction = 'none';
   canvas.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && e.button) return; e.preventDefault(); if (game.phase === 'vlucht') { vast.add(e.pointerId); I.down(e.clientX, e.clientY); return; } if (pid !== null) return; pid = e.pointerId; try { canvas.setPointerCapture(pid); } catch (x) {} I.down(e.clientX, e.clientY); });
-  canvas.addEventListener('pointermove', (e) => { if (e.pointerId === pid) I.move(e.clientX, e.clientY); });
+  canvas.addEventListener('pointermove', (e) => { if (e.pointerId === pid) I.move(e.clientX, e.clientY); else if (vast.has(e.pointerId)) I.veeg(e.clientY); });
   const los = (e) => { if (vast.delete(e.pointerId) && !vast.size) I.los(); };
   for (const n of ['pointerup', 'pointercancel']) addEventListener(n, los, true); addEventListener('blur', () => { vast.clear(); I.los(); });
   const up = (e) => { if (e.pointerId !== pid) return; pid = null; I.up(); };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', (e) => { if (e.pointerId === pid) { pid = null; I.cancel(); } });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-  addEventListener('keydown', (e) => { if (e.repeat) return; if (e.code === 'Space' && game.phase === 'vlucht') { e.preventDefault(); I.down(0, 0); } if ((e.code === 'ArrowUp' || e.code === 'ArrowDown') && game.phase === 'vlucht') { e.preventDefault(); I.down(0, e.code === 'ArrowUp' ? 0 : innerHeight); } if (e.code === 'Escape') (game.paused ? resume : pause)(); });
+  addEventListener('keydown', (e) => { if (e.repeat) return; if (e.code === 'Space' && game.phase === 'vlucht') { e.preventDefault(); I.down(0, 0); } if ((e.code === 'ArrowUp' || e.code === 'ArrowDown') && game.phase === 'vlucht') { e.preventDefault(); I.kies(e.code === 'ArrowUp' ? 1 : -1); } if (e.code === 'Escape') (game.paused ? resume : pause)(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   addEventListener('blur', () => { if (!TEST && !ui.netVol) pause(); });
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); pause(); });
