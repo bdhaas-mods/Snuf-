@@ -75,7 +75,7 @@ export const hulpKracht = l => l > 0 ? 1 + 0.6 * (l - 1) : 0;
 export const HELPERS = [
   { id: 'boembes',   naam: 'Bomber',      kort: 'Land on him: BOOM, way up!',         start: 1, thuis: 0, prijzen: [0, 2500, 30000, 330000] },
   { id: 'bolkikker', naam: 'Bloated Frog', kort: 'Hit him anywhere: sky high!', start: 1, thuis: 0, prijzen: [0, 3000, 35000, 360000] },
-  { id: 'walvis',    naam: 'Cloud Whale', kort: 'Swims way up high. Tap fast: he blows you to the stars!', start: 1, thuis: 0, prijzen: [0, 5000, 60000, 500000] },
+  { id: 'walvis',    naam: 'Cloud Whale', kort: 'Swims way up high. Tap fast: he blows you to the stars!', start: 0, thuis: 3, na: 3, prijzen: [900000, 1800000, 10000000, 55000000] },
   { id: 'gulle',     naam: 'Golden Shroom', kort: 'Stuffed with cash.',                      start: 1, thuis: 0, prijzen: [0, 2000, 25000, 300000] },
   // thuis = in dat gebied komt hij het vaakst langs. op = zo ver moet je ooit gekomen zijn; na = na die zwam in de winkel (gratis = dan krijg je hem cadeau)
   { id: 'raketslak', naam: 'Rocket Snail',   kort: 'Load him up, tap to fire, hold on!',       start: 0, thuis: 0, op: 0,    prijzen: [1250, 9000, 100000, 900000] },
@@ -105,18 +105,18 @@ export const METER_GROEN = 0.075, METER_ORANJE = 0.175, METER_TEMPO = [0.80, 0.9
 export const bijBuit = l => 0.7 + 0.3 * l, BIJ_TIJD = l => 4.4 / (1 + 0.05 * (l - 1)), BIJ_TIK = 0.17, bijLek = 0.60, karTijd = l => 3.3 + 0.2 * l, karBuit = l => 0.9 + 0.2 * l;
 
 // ---------- formules ----------
-export function launchSpeed(l) { return 41 + 6.2 * l; }
+export function launchSpeed(n) { return 40 + 3.2 * n + 0.42 * n * n; }      // net als de topsnelheid: elke stap doet meer dan de vorige
 export function blubLoss(l) { return Math.pow(0.885, l); }
-const GROND = 2.0;      // vaart verlies je alleen op de grond (en een tikje op een hoofd): de grond telt dus zwaar
+const GROND = 1.45;      // vaart verlies je alleen op de grond (en een tikje op een hoofd): de grond telt dus zwaar
 export function groundLoss(l) { return Math.pow(0.895, l); }
 export function maxDives(l) { return 3 + (l >= 1) + (l >= 3) + (l >= 5) + (l >= 7) + (l >= 9); }
 export function diveRadius(l) { return 2.5 + 0.22 * l; }
 export function coinMult(l) { return Math.pow(1.5, l); }
 export function maxSpeed(l) { return 46 + 6.2 * l; }
-/** niveau 0..25 → topsnelheid: t/m 18 de oude weg in halve stapjes, daarna 11,7 m/s per stap erbij */
-export const topSnelheid = (n) => maxSpeed(10 * Math.pow(Math.min(18, n) / 18, 0.72)) + 11.7 * Math.max(0, n - 18);
-/** vaart in m/s → de km/u op de teller; boven 600 loopt de teller sneller op (top: rond 2000) */
-export const kmh = (v) => { const x = v * 5.76; return x <= 600 ? x : 600 + (x - 600) * 2.83; };
+/** niveau 0..25 → topsnelheid (m/s): begint laag en elke stap doet meer dan de vorige */
+export const topSnelheid = (n) => 37 + 3.6 * n + 0.1008 * n * n;
+/** vaart in m/s → de km/u op de teller. Zonder upgrade 65 (zoals het origineel begint), dan per niveau eerst 10 erbij, halverwege zo'n 50, op het eind ruim 200 (top: 2000) */
+export const kmh = (v) => { if (v <= 37) return Math.max(0, v) * 65 / 37; const n = (-3.6 + Math.sqrt(12.96 + 0.4032 * (v - 37))) / 0.2016; return 65 + 10 * n + 0.1078 * n * n * n; };
 export function gatePower(l) { return 1 + 0.3 * l; }
 // stekelhelm: zo lang zit je vast (s) en zoveel van je vaart ben je kwijt, per niveau van Stalen Zolen
 export const prikTijd = l => 0.36 + 1.09 * (1 - l / 5), prikVerlies = l => 0.04 + 0.32 * (1 - l / 5);
@@ -142,20 +142,20 @@ export const ZONES = [
 export const KOL = 2, RIJ = 1, RIJEN = 24, HAP = 3;      // m per kolom, m per rij, aantal rijen, hoogte van je gang in rijen
 // nodig = zo hard (km/u) moet je minstens gaan om door de huid te knallen; een verse dash of turbo scheelt een kwart
 export const GATES = [
-  { x: 2600,  dik: 130, huid: 12, nodig: 175, taai: 0.36, naam: 'The First Giant Shroom' },
-  { x: 7600,  dik: 130, huid: 34, nodig: 260, taai: 1.25, naam: 'The Old Giant Shroom' },
-  { x: 13000, dik: 130, huid: 54, nodig: 330, taai: 3.0, naam: 'The Glowing Giant Shroom' },
-  { x: 18800, dik: 130, huid: 70, nodig: 390, taai: 6.0, naam: 'The Frozen Giant Shroom' },
-  { x: 25000, dik: 130, huid: 90, nodig: 440, taai: 10.5, naam: 'The Ember Giant Shroom' },
+  { x: 2600,  dik: 130, huid: 12, nodig: 175, taai: 0.26, naam: 'The First Giant Shroom' },
+  { x: 7600,  dik: 130, huid: 34, nodig: 260, taai: 1.0, naam: 'The Old Giant Shroom' },
+  { x: 13000, dik: 130, huid: 54, nodig: 330, taai: 2.4, naam: 'The Glowing Giant Shroom' },
+  { x: 18800, dik: 130, huid: 70, nodig: 390, taai: 5.0, naam: 'The Frozen Giant Shroom' },
+  { x: 25000, dik: 130, huid: 90, nodig: 440, taai: 9.0, naam: 'The Ember Giant Shroom' },
 ];
 // grote geldzakken in het vlees: vaste plek (kolom, rij), één keer te pakken
 export const ZAKKEN = [[[29, 5]], [[20, 9], [48, 4]], [[25, 5], [52, 10]], [[17, 8], [44, 4]], [[22, 4], [51, 9]]], ZAK_GELD = [500, 6000, 80000, 450000, 2500000];
-export const ZWAM_HX = 172;      // zoveel hoger is de steel dan het deel waar je doorheen kunt: samen met de hoed is een Reuzenzwam 250 m hoog
+export const ZWAM_HX = 484, VERDIEP = 21, VERDIEPEN = 24;      // zoveel hoger is de steel dan één verdieping: samen met de hoed is een Reuzenzwam ruim 560 m hoog, net onder de maan (600). Hij heeft 24 verdiepingen van 21 m
 /** diamanten in het vlees: per verdieping k (21 m) een paar, hoe hoger hoe groter en hoe meer waard. x = meters in de zwam, r = midden in rijen, R = halve breedte */
 const DIA = {};
 export function diamanten(i, k) {
-  return DIA[i * 9 + k] ||= (k ? [0.27, 0.72] : [0.62]).map((f, n) => {
-    const h = (q) => { const v = Math.sin((i * 31 + k * 7 + n * 3 + q) * 12.9898) * 43758.5453; return v - Math.floor(v); }, hoog = k + (k ? 0.45 * n : 0), R = 1.15 + 0.36 * hoog, r = k ? R + 2.5 + h(1) * (19 - 2 * R) : 17;
+  return DIA[i * 100 + k] ||= (k ? [0.27, 0.72] : [0.62]).map((f, n) => {
+    const h = (q) => { const v = Math.sin((i * 31 + k * 7 + n * 3 + q) * 12.9898) * 43758.5453; return v - Math.floor(v); }, hoog = (k + (k ? 0.45 * n : 0)) * 10 / VERDIEPEN, R = 1.15 + 0.42 * hoog, r = k ? R + 2.5 + h(1) * (19 - 2 * R) : 17;
     return { x: Math.max(25.5 + R, Math.min(GATES[i].dik - 25.5 - R, (f + (h(2) - 0.5) * 0.24) * GATES[i].dik)), r, R, soort: (k + n + i) % 3, geld: Math.round(ZAK_GELD[i] * 0.8 * (1 + 0.55 * hoog + 0.11 * hoog * hoog)) };
   });
 }
@@ -214,7 +214,7 @@ export function derive(upgrades = {}, helpers = {}, poppetje = 'snuf') {
   const hl = {}; for (const h of HELPERS) hl[h.id] = hulpKracht(Math.max(h.start, Math.min(HELPER_MAX, helpers[h.id] | 0)));
   return {
     poppetje,
-    launchSpeed: launchSpeed(l('steel')) * REGEL.launch,
+    launchSpeed: launchSpeed(n('steel')) * REGEL.launch,
     bounceVy: (22.5 + 0.45 * l('laarzen')) * REGEL.stuiter,
     blubLoss: blubLoss(l('laarzen')) * REGEL.verlies,
     groundLoss: groundLoss(l('muts')) * GROND * REGEL.verlies,
@@ -229,6 +229,7 @@ export function derive(upgrades = {}, helpers = {}, poppetje = 'snuf') {
     superstuit: 0.5 + 0.045 * l('stuit'), laad: 1 + 0.12 * l('laad'), dreun: 1 + 0.09 * l('dreun'), wolk: 2 * l('wolk'), meewind: 0.16 * l('meewind'),
     magneet: 0.5 * l('magneet'), sterWaarde: Math.pow(1.35, n('ster')), reis: Math.pow(1.35, n('reis')), kas: 1 + 0.15 * l('kas'), goudKans: 0.003 * l('goud'), bonusDeel: 0.25 + 0.04 * l('bonus'), schat: Math.pow(1.5, n('schat')),
     oog: 1 + 0.06 * l('oog'), kussen: l('kussen'), band: 0.07 * l('band'), helm: 1 - 0.18 * l('zolen'), prikT: prikTijd(l('zolen')), prikV: prikVerlies(l('zolen')), veer: 0, veerV: 0, eiKans: 0.08 * l('mand'), boei: l('boei'),
+    klim: (n('sjaal') / U.sjaal.max + n('stuit') / U.stuit.max + n('laarzen') / U.laarzen.max) / 3,      // hoe ver je klimkracht is (0..1)
     helpers: hl,
   };
 }

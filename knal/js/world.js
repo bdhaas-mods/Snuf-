@@ -18,7 +18,7 @@ import * as THREE from 'three';
 import { TEK, vel, platMat, teken, donker, lichter } from './p2.js';
 import { ST, SU, V2D, F2D, HULL_FS, LAND, INK, reg, hullMat, regHull, onStyle, setZone, setStyle, tikStijl, platteCamera, rawCol, schilGeo } from './stijl.js';
 import { TAU, PI, clamp, lerp, damp, sst, fr, hash, U, builder, blobGeo, lathe, tubeGeo, eye, detail, KO } from './artkit.js';
-import { ZAKKEN, ZWAM_HX, diamanten, diaWeg } from './balance.js';
+import { VERDIEP, ZAKKEN, ZWAM_HX, diamanten, diaWeg } from './balance.js';
 import { maakVleesEdel } from './mijn.js';
 
 export const VIEW = { fov: 36, z: 17.8, minY: 4.3 };   // vaste zoom: ± 25 × 11,6 m
@@ -739,7 +739,7 @@ function makeZwam(W, root) {
         const dx = hero.x - (huid.mesh.position.x + s * 8.6), dy = hero.y - 7.2, D = Math.hypot(dx, dy) + 3; u.uLook.value.set(clamp(dx / D, -0.9, 0.9), clamp(dy / D, -0.5, 0.5) * 0.6); u.uLid.value = damp(u.uLid.value, g.shake > 0.25 ? 0.1 : (fr(t / 4.3) > 0.965 ? 0.1 : 0.85), 26, dt); }
       if (h) { flap.u.uO.value.set((kant ? g.x + g.dik - 0.9 : g.x + 0.9), h.y, back(h.t), h.t); flap.u.uMir.value = kant ? -1 : 1; }
       // vondsten: alleen wat in beeld is
-      const D = diamanten(b, Math.round(BA / 21)); edel.sync(vis && !(!h && !bin && huid.mesh.visible && na < HB - 15) ? D.filter((d) => Math.abs(g.x + d.x - camX) < 34 && !diaWeg(d, g.gang)).map((d) => ({ x: g.x + d.x, y: BA + d.r, R: d.R, soort: d.soort })) : [], t);
+      const D = diamanten(b, Math.round(BA / VERDIEP)); edel.sync(vis && !(!h && !bin && huid.mesh.visible && na < HB - 15) ? D.filter((d) => Math.abs(g.x + d.x - camX) < 34 && !diaWeg(d, g.gang)).map((d) => ({ x: g.x + d.x, y: BA + d.r, R: d.R, soort: d.soort })) : [], t);
       const k = Math.floor(camX / 5); const dicht = !h && !bin && huid.mesh.visible && na < HB - 15; for (const m of vond) m.visible = vis && m.count > 0 && !dicht; if (vis && (k !== vk || g.vuil)) { vk = k; g.vuil = false; const n = [0, 0, 0]; for (const q of g.schat) { const x = g.x + q.x; if (Math.abs(x - camX) > 23 || n[q.soort] >= 40 || D.some((d) => Math.abs(d.x - q.x) < d.R + q.s && Math.abs(d.r - q.y) < d.R + q.s) || diep(g, q.x, q.y) < (q.s > 2 ? 0.8 : 0.62 * q.s + 0.15)) continue; const m = vond[q.soort], j = n[q.soort]++, c = VTINT[b][q.soort][q.t]; m.setMatrixAt(j, _m.compose(_p.set(x, q.y + BA - 0.24 * 2.25, -2.25), _q.setFromEuler(_e.set(0, 0, q.r)), _s.set(q.s, q.s, q.s))); const T = m.geometry.attributes.iT; T.setXYZW(j, c.r, c.g, c.b, 0); T.needsUpdate = true; }
         vond.forEach((m, i) => { m.count = n[i]; m.hull.count = n[i]; m.instanceMatrix.needsUpdate = true; m.visible = n[i] > 0 && !dicht; }); }
       // klein aan de horizon, groeit bij het naderen

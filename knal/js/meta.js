@@ -21,7 +21,10 @@
 //   meta.reset()        alles wissen
 import * as B from './balance.js';
 
-const KEY = 'knal_save1', EI_MS = 3 * 3600e3;
+const KEY = 'knal_save1', EI_MS = 3 * 3600e3, RANG_KANS = [0.60, 0.25, 0.10, 0.04, 0.01];
+/** elk zoveelste ei heeft zeker een Supreme-kaart */
+export const EI_REEKS = 10;
+export const RANGEN = ['Common', 'Rare', 'Super Rare', 'Ultimate Rare', 'Supreme'];
 const int = (v, a, b, d = a) => (typeof v === 'number' && isFinite(v)) ? Math.max(a, Math.min(b, Math.floor(v))) : d;
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
 const KAARTEN = ['reservevuur', 'neusraket', 'voltreffer'];
@@ -42,7 +45,7 @@ const oudNiveau = (l) => l < 1 ? 0 : l < 3 ? 1 : l < 5 ? 2 : l < 7 ? 3 : 4;
 // maakt van WAT dan ook (kapotte opslag, oude versie, null) een geldige stand
 export function clean(raw) {
   const r = obj(raw), now = Date.now(), s = {};
-  s.v = 8;       // v8: topsnelheid heeft 25 kleinere niveaus in plaats van 9 · v7: hulpjes hebben 12 niveaus in plaats van 4 (oude niveaus schuiven mee omhoog) · v6: alle afstanden twee keer zo groot · v2: alle bedragen twee keer zo groot, dus ook wat je al gespaard had · v3: Reuzenzwammen met een blijvende gang · v4: alle zwammen weer helemaal dicht (nieuwe regels) · v5: prijzen op grote schaal, zie oudNiveau
+  s.v = 9;       // v8: topsnelheid heeft 25 kleinere niveaus in plaats van 9 · v7: hulpjes hebben 12 niveaus in plaats van 4 (oude niveaus schuiven mee omhoog) · v6: alle afstanden twee keer zo groot · v2: alle bedragen twee keer zo groot, dus ook wat je al gespaard had · v3: Reuzenzwammen met een blijvende gang · v4: alle zwammen weer helemaal dicht (nieuwe regels) · v5: prijzen op grote schaal, zie oudNiveau
   const oud = !(r.v >= 5), groot = obj(r.zwam && r.zwam[2]).open ? 400 : obj(r.zwam && r.zwam[1]).open ? 60 : obj(r.zwam && r.zwam[0]).open ? 12 : 3;
   s.munten = int(r.munten, 0, 9e14) * (r.v === 1 ? 2 : 1); if (oud) s.munten = Math.round(s.munten * groot);
   s.upgrades = {}; for (const u of B.UPGRADES) { const l = int(obj(r.upgrades)[u.id], 0, r.v >= 8 ? u.max : 10), w = oud ? oudNiveau(l) : l; s.upgrades[u.id] = Math.min(u.max, u.id === 'sjaal' && !(r.v >= 8) ? w * 2 : w); }
@@ -54,7 +57,7 @@ export function clean(raw) {
   if (obj(r.hulp).bubbel > 0) s.hulp.worm = Math.max(s.hulp.worm, hulpNiveau(int(r.hulp.bubbel, 0, 4)));      // de Tunnelworm heeft de plek van de bubbel
   s.figuren = { snuf: true, pip: obj(r.figuren).pip === true };
   s.figuur = s.figuren[r.figuur] === true ? r.figuur : 'snuf';
-  s.eieren = int(r.eieren, 0, 99, 0);
+  s.eieren = int(r.eieren, 0, 99, 0); s.eiTel = int(r.eiTel, 0, EI_REEKS - 1, 0);
   s.gratisEiOp = int(r.gratisEiOp, 0, now + EI_MS, 0);       // klok teruggezet? nooit langer dan 3 uur wachten
   s.kaarten = {}; s.gekozen = {};
   for (const k of KAARTEN) { s.kaarten[k] = int(obj(r.kaarten)[k], 0, 99); s.gekozen[k] = s.kaarten[k] > 0 && obj(r.gekozen)[k] === true; }
@@ -63,11 +66,12 @@ export function clean(raw) {
   s.totaal = {}; for (const t of TELLERS) s.totaal[t] = int(obj(r.totaal)[t], 0, 9e9);
   const p = Array.isArray(r.poorten) ? r.poorten : [], z = Array.isArray(r.zwam) ? r.zwam : null;
   s.zwam = B.GATES.map((g, i) => {
-    if (z) { const hoog = {}, h = obj(obj(z[i]).hoog); for (let k = 1; k < 9; k++) if (h[k]) { const t = naarHex(vanHex(h[k], i)); if (t) hoog[k] = t; } return { open: obj(z[i]).open === true, gang: naarHex(vanHex(obj(z[i]).gang, i)), hoog }; }
+    if (z) { const hoog = {}, h = obj(obj(z[i]).hoog); for (let k = 1; k < B.VERDIEPEN; k++) if (h[k]) { const t = naarHex(vanHex(h[k], i)); if (t) hoog[k] = t; } return { open: obj(z[i]).open === true, gang: naarHex(vanHex(obj(z[i]).gang, i)), hoog }; }
     // oude Knoestwal (hp over van OUD_HP): open blijft 'ooit doorbroken' met 60% gang, halve schade een evenredig deel
     const f = typeof p[i] === 'number' && isFinite(p[i]) ? Math.max(0, Math.min(1, 1 - p[i] / OUD_HP[i])) : 0;
     return { open: f >= 1, gang: naarHex(B.gangVan(i, 0.6 * f)), hoog: {} };
   });
+  if (!(r.v >= 9) && !s.zwam[2].open && s.hulp.walvis > 0) { s.munten += 5000 * (s.hulp.walvis - 1); s.hulp.walvis = 0; }      // v9: de wolkenwalvis komt pas na de derde zwam vrij
   vrij(s); if (!(r.v >= 4)) for (const q of s.zwam) { q.open = false; q.gang = ''; }      // oude gangen kwamen uit versies waarin je er zo doorheen gleed: alleen wat je nu zelf vreet telt
   const po = obj(r.portier); s.portier = { n: int(po.n, 0, 999), hp: null };
   if (typeof po.hp === 'number' && po.hp > 0) s.portier.hp = Math.min(po.hp, B.portierHp(s.portier.n));
@@ -126,7 +130,7 @@ export const meta = {
   /** het eerstvolgende figuur dat je met afstand vrijspeelt */
   volgende() { return B.HELPERS.filter((h) => h.op > meta.state.record && !(meta.state.hulp[h.id] > 0)).sort((a, b) => a.op - b.op)[0] || null; },
   /** net gekocht en nog nooit ontmoet: die komt als eerste langs */
-  onbekend() { const h = B.HELPERS.find((x) => x.id !== 'gulle' && x.id !== 'boembes' && x.id !== 'bolkikker' && x.id !== 'walvis' && meta.state.hulp[x.id] > 0 && !meta.state.gezien['k_' + x.id]); return h ? h.id : ''; },
+  onbekend() { const h = B.HELPERS.find((x) => x.id !== 'gulle' && x.id !== 'boembes' && x.id !== 'bolkikker' && meta.state.hulp[x.id] > 0 && !meta.state.gezien['k_' + x.id]); return h ? h.id : ''; },
   canBuy(id) { if (meta.dicht(id)) return false; const p = meta.price(id); return p !== null && p <= meta.state.munten; },
   affordable() { return [...B.UPGRADE_IDS, ...B.HELPER_IDS].filter(meta.canBuy); },
   buy(id) {
@@ -162,19 +166,31 @@ export const meta = {
   // ---------- eieren ----------
   eggWait() { return Math.max(0, meta.state.gratisEiOp - Date.now()); },
   eggs() { return meta.state.eieren + (meta.eggWait() === 0 ? 1 : 0); },
+  /** nog zoveel eieren tot een gegarandeerde Supreme (1 = het volgende ei) */
+  supremeOver() { return EI_REEKS - meta.state.eiTel; },
+  /** gratis niveau: goed = het duurste dat bij je vluchten past, anders het goedkoopste */
+  gratisNiveau(goed) {
+    const s = meta.state, l = [...B.UPGRADE_IDS, ...B.HELPER_IDS].filter((id) => !meta.dicht(id) && meta.fullPrice(id) !== null).sort((a, b) => meta.fullPrice(a) - meta.fullPrice(b)); if (!l.length) return null;
+    const pas = l.filter((id) => meta.fullPrice(id) <= Math.max(2500, s.beste * 4)), id = goed && pas.length ? pas[pas.length - 1] : l[0]; if (meta.isHelper(id)) s.hulp[id]++; else s.upgrades[id]++; return id;
+  },
+  /** drie kaarten, elk met een rang 0..4 (Common … Supreme). Alles is meteen bijgeschreven en opgeslagen, ook als je de app sluit voor je ze omdraait. */
   openEgg(rnd = Math.random) {
     const s = meta.state;
     if (s.eieren > 0) s.eieren--; else if (meta.eggWait() === 0) s.gratisEiOp = Date.now() + EI_MS; else return null;
-    const basis = Math.max(400, s.beste * 0.2), stof = () => { const v = basis * (0.8 + rnd() * 0.8), m = Math.pow(10, Math.max(1, Math.floor(Math.log10(v)) - 1)); return Math.round(v / m) * m; };      // een ei is een flink deel van je beste vlucht waard
-    const uit = [{ soort: 'sterrenstof', naam: 'Cash', aantal: stof(), tekst: 'For the shop.' }];
-    const bak = [...KAARTEN, 'korting', 'sterrenstof'];
-    while (uit.length < 3) {
-      const k = bak.splice(Math.floor(rnd() * bak.length), 1)[0];
-      if (k === 'sterrenstof') uit.push({ soort: k, naam: 'Cash', aantal: stof(), tekst: 'A little extra.' });
-      else if (k === 'korting') { if (s.kortingen < 9) uit.push({ soort: k, naam: 'Discount', aantal: 1, tekst: 'Discount on your next purchase.' }); }
-      else uit.push({ soort: k, aantal: 1, ...KAART_INFO[k] });
-    }
-    for (const u of uit) { if (u.soort === 'sterrenstof') s.munten += u.aantal; else if (u.soort === 'korting') s.kortingen++; else s.kaarten[u.soort]++; }
+    s.eiTel++; const top = s.eiTel >= EI_REEKS; if (top) s.eiTel = 0;
+    const basis = Math.max(400, s.beste * 0.2), geld = (k) => { const v = basis * k * (0.85 + rnd() * 0.3), m = Math.pow(10, Math.max(1, Math.floor(Math.log10(v)) - 1)); return Math.round(v / m) * m; };      // een ei is een flink deel van je beste vlucht waard
+    const trek = () => { let q = rnd(), i = 0; while (i < 4 && q >= RANG_KANS[i]) q -= RANG_KANS[i++]; return i; };
+    const rang = [trek(), trek(), Math.max(1, trek())]; if (top) rang[2] = 4; if (!top) rang.sort((a, b) => a - b);      // de mooiste ligt rechts
+    const had = new Set(), cash = (r) => { const n = geld([0.8, 2, 5, 12, 25][r]); s.munten += n; return { soort: 'sterrenstof', naam: ['Cash', 'Cash Stack', 'Cash Pile', 'Cash Mountain', 'Treasure'][r], aantal: n, tekst: 'For the shop.' }; };
+    const kaart = (k, n) => { s.kaarten[k] = Math.min(99, s.kaarten[k] + n); return { soort: k, aantal: n, ...KAART_INFO[k] }; }, korting = (n) => { s.kortingen = Math.min(9, s.kortingen + n); return { soort: 'korting', naam: 'Discount', aantal: n, tekst: n > 1 ? `Cheaper: your next ${n} buys.` : 'Cheaper: your next buy.' }; };
+    const ei = (n) => { s.eieren = Math.min(99, s.eieren + n); return { soort: 'ei', naam: n > 1 ? 'Extra eggs' : 'Extra egg', aantal: n, tekst: 'Crack on!' }; }, op = (goed) => { const id = meta.gratisNiveau(goed); if (!id) return null; const d = B.HELPERS.find((x) => x.id === id) || B.UPGRADES.find((x) => x.id === id); return { soort: id, naam: d.naam, aantal: 1, tekst: 'Free upgrade!', gratis: true }; };
+    const los = () => KAARTEN[Math.floor(rnd() * KAARTEN.length)], BAK = [
+      [cash, () => kaart(los(), 1), () => korting(1)],
+      [cash, () => kaart(los(), 2), () => korting(2)],
+      [cash, () => { for (const k of KAARTEN) s.kaarten[k] = Math.min(99, s.kaarten[k] + 1); return { soort: 'voltreffer', naam: 'Full set', aantal: 1, tekst: 'One of every launch card.' }; }, () => ei(1)],
+      [cash, () => op(false), () => ei(2)],
+      [cash, () => op(true), () => ei(3)]];
+    const uit = rang.map((r) => { let k = Math.floor(rnd() * 3); for (let i = 0; i < 3 && had.has(k); i++) k = (k + 1) % 3; had.add(k); return { rang: r, ...(BAK[r][k](r) || cash(r)) }; });      // drie keer iets anders
     meta.save(); return uit;
   },
 

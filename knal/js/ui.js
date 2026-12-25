@@ -25,7 +25,7 @@
 //   Invoer: knoppen houden hun eigen pointerdown tegen (stopPropagation); luister dus op window/document of de canvas.
 //   Laagtijd: ui.show('winkel'|'poppetjes'|'opdrachten'|'ei') regelt de UI zelf, ook het teruggaan.
 import { keuze, STIJLNAAM, LIEDNAAM } from './keuze.js';
-import { meta, KAART_INFO } from './meta.js';
+import { meta, KAART_INFO, RANGEN, EI_REEKS } from './meta.js';
 import { sfx } from './sfx.js';
 import { offer } from './reward.js';
 import * as B from './balance.js';
@@ -38,7 +38,7 @@ const heel = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ',');
 // geld: voluit tot een miljoen, daarna 1.25M / 3.4B
 const nl = (n) => { n = Math.round(n); if (n < 1e6) return heel(n); const [d, l] = n < 1e9 ? [1e6, 'M'] : [1e9, 'B'], v = n / d; return (Math.floor(v * (v < 10 ? 100 : v < 100 ? 10 : 1)) / (v < 10 ? 100 : v < 100 ? 10 : 1)) + l; };
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
-const balk = (kmh) => kmh <= 600 ? Math.max(0, kmh) / 600 * 0.7 : Math.min(1, 0.7 + (kmh - 600) / 1400 * 0.3);      // snelheidsbalk: vol bij 2000 km/u
+const balk = (kmh) => Math.min(1, Math.sqrt(Math.max(0, kmh) / 2000));      // snelheidsbalk: vol bij 2000 km/u
 const ICO = { neus: 'neus-upgrade', gulle: 'gulle' };
 const upIc = (id) => ic(ICO[id] || id);
 const OPIC = { blubs: 'blub', voltreffer: 'voltreffer', afstand: 'speel_', combo: 'laarzen', hulpjes: 'boembes', duiken: 'bliksem' };
@@ -106,7 +106,7 @@ const bouw = {
   winkel: () => `<div class="kop">${knop('terug', ic('terug'), 'rond', 'aria-label="Back"')}<div class="tabs">${B.GROEPEN.map(([g, n]) => knop('tab:' + g, n, 'turq')).join('')}</div>${stof()}${knop('play', 'Fly!', 'goud')}</div><div class="rek"></div><div class="straks"></div>`,
   poppetjes: () => `${blad}<div class="kop">${knop('terug', ic('terug'), 'rond', 'aria-label="Back"')}<h2>Who's flying?</h2>${knop('play', 'Fly!', 'goud')}</div><div class="rij3"></div>`,
   opdrachten: () => `${blad}<div class="kop">${knop('terug', ic('terug'), 'rond', 'aria-label="Back"')}<h2>Goals</h2>${stof()}${knop('play', 'Fly!', 'goud')}</div><div class="rij3"></div>`,
-  ei: () => `${blad}<div class="kop">${knop('terug', ic('terug'), 'rond', 'aria-label="Back"')}<h2>Surprise Egg</h2>${stof()}</div><div class="eiplek" data-doe="ei" role="button" aria-label="Tap the egg"></div><div class="eitip k"></div>`,
+  ei: () => `${blad}<div class="kop">${knop('terug', ic('terug'), 'rond', 'aria-label="Back"')}<h2>Surprise Egg</h2>${stof()}</div><div class="eiplek" data-doe="ei" role="button" aria-label="Tap the egg"></div><div class="eitip k"></div><div class="eireeks"></div>`,
   pauze: () => '<div class="pp hout"></div>',
 };
 const VOL = ['uitslag', 'winkel', 'ei', 'pauze', 'poppetjes', 'opdrachten'];
@@ -234,9 +234,11 @@ function opdrachten(s) {
 // ---------- ei ----------
 const wachtT = (ms) => { const m = Math.ceil(ms / 60000), u = Math.floor(m / 60); return u ? `${u} h ${m % 60} min` : `${m} min`; };
 let barsten = 0, eiKlok = 0;
+/** stippenrij: na elke tien eieren zeker een Supreme */
+function eiReeks(s) { const e = $('.eireeks', s), o = meta.supremeOver(), n = EI_REEKS - o; e.innerHTML = `<span class="k">${o === 1 ? 'Supreme next!' : `Supreme in ${o}`}</span><div>${Array.from({ length: EI_REEKS }, (_, i) => `<i class="${i < n ? 'aan' : ''}${i === EI_REEKS - 1 ? ' laatst' : ''}"></i>`).join('')}</div>`; }
 function eiScherm(s) {
-  $('.buit', s)?.remove(); barsten = 0; clearInterval(eiKlok); const n = meta.eggs(), p = $('.eiplek', s); p.hidden = false; p.className = 'eiplek ' + (n ? 'wieg' : 'leeg'); p.innerHTML = `${n ? '<div class="stralen"></div>' : ''}<div class="e">${A.ei(0)}</div>`;
-  const zet = () => { if (nu !== 'ei') return clearInterval(eiKlok); if (!n && meta.eggWait() === 0) return eiScherm(s); $('.eitip', s).textContent = n ? 'Tap, tap, tap!' : `New free egg in ${wachtT(meta.eggWait())}`; }; later(zet, 0); if (!n) eiKlok = setInterval(zet, 5000);
+  $('.buit', s)?.remove(); $('.eidoek', s)?.remove(); s.classList.remove('supreme'); eiReeks(s); barsten = 0; clearInterval(eiKlok); const n = meta.eggs(), p = $('.eiplek', s); p.hidden = false; p.className = 'eiplek ' + (n ? 'wieg' : 'leeg') + (n && meta.supremeOver() === 1 ? ' top' : ''); p.innerHTML = `${n ? '<div class="stralen"></div>' : ''}<div class="e">${A.ei(0)}</div>`;
+  const zet = () => { if (nu !== 'ei') return clearInterval(eiKlok); if (!n && meta.eggWait() === 0) return eiScherm(s); $('.eitip', s).textContent = n ? (meta.supremeOver() === 1 ? 'Supreme egg! Crack it!' : 'Tap, tap, tap!') : `New free egg in ${wachtT(meta.eggWait())}`; }; later(zet, 0); if (!n) eiKlok = setInterval(zet, 5000);
 }
 async function eiTik(s) {
   const p = $('.eiplek', s); if (barsten < 0) return; if (!meta.eggs()) { sfx.play('niet'); return; }
@@ -245,9 +247,27 @@ async function eiTik(s) {
   const buit = meta.openEgg(); if (!buit) { eiScherm(s); return; }
   sfx.play('ei_open'); p.className = 'eiplek'; p.innerHTML = `<div class="e hb">${A.eiHelft(true)}</div><div class="e ho">${A.eiHelft(false)}</div>`; const m = mid(p); barst(m.x, m.y, 46, { v: 1.3 }); $('.eitip', s).textContent = '';
   later(() => {
-    p.hidden = true; const d = document.createElement('div'); d.className = 'buit'; d.innerHTML = buit.map((b, i) => `<div class="bk" style="--i:${i}"><div class="rug">${A.ei(0)}</div><div class="voor">${A.icoon(b.soort)}${b.soort === 'sterrenstof' ? `<div class="gr k">+${nl(b.aantal)}</div>` : ''}<div class="nm">${b.naam}</div><div class="kt">${b.tekst}</div></div></div>`).join(''); s.insertBefore(d, $('.eitip', s));
-    $$('.bk', d).forEach((k, i) => later(() => { k.classList.add('om'); sfx.play('kaart', { p: i / 2 }); const q = mid(k); barst(q.x, q.y, 12); if (buit[i].soort === 'sterrenstof') vliegSter(k, $('.stof .ic', s), 6, () => {}); if (i === 2) later(() => { munten(true); $('.eitip', s).innerHTML = knop(meta.eggs() ? 'eiweer' : 'terug', meta.eggs() ? `Another egg (${meta.eggs()})` : 'Nice!', 'goud'); }, 450); }, 550 + i * 420));
+    p.hidden = true; const d = document.createElement('div'); d.className = 'buit'; d.innerHTML = buit.map((b, i) => `<button type="button" class="bk r${b.rang}" style="--i:${i}" data-doe="eikaart:${i}" aria-label="Flip this card"><div class="gloed"></div><div class="rug">${A.ei(0)}</div><div class="voor"><div class="rang k">${RANGEN[b.rang]}</div>${b.gratis ? upIc(b.soort) : A.icoon(b.soort)}<div class="gr k">${b.soort === 'sterrenstof' ? '+' + nl(b.aantal) : b.gratis ? 'Free!' : b.aantal > 1 ? '×' + b.aantal : ''}</div><div class="nm">${b.naam}</div><div class="kt">${b.tekst}</div></div></button>`).join(''); s.insertBefore(d, $('.eitip', s));
+    const doek = document.createElement('div'); doek.className = 'eidoek'; s.insertBefore(doek, d); eiBuit = { b: buit, om: new Set() }; $('.eitip', s).textContent = 'Tap a card to flip it!'; eiReeks(s);
   }, 520); emit('openEgg', { buit });
+}
+
+let eiBuit = null;
+/** een kaart omdraaien: hoe zeldzamer, hoe groter het feest */
+function eiKaart(s, i) {
+  const B_ = eiBuit, k = $$('.bk', s)[i]; if (!B_ || !k || B_.om.has(i) || B_.bezig) return; B_.om.add(i); const b = B_.b[i], r = b.rang, wacht_ = [0, 0, 350, 650, 1100][r];
+  if (r > 1) { B_.bezig = true; k.classList.add('span'); if (r > 2) s.classList.add('donker'); sfx.play('ei_tik', { p: 1 }); if (r > 2) sfx.riser(wacht_ / 1000); }      // even spanning voor hij omgaat
+  later(() => {
+    k.classList.remove('span'); k.classList.add('om'); const q = mid(k), S = (n, t, o) => later(() => { const m = mid(k); barst(m.x + (Math.random() - 0.5) * 9 * rem(), m.y + (Math.random() - 0.5) * 9 * rem(), n, o); }, t);
+    sfx.play('kaart', { p: r / 4 }); barst(q.x, q.y, [8, 16, 26, 38, 54][r], { v: 0.8 + r * 0.18 });
+    if (r > 0) her(k, 'plof'); if (r === 2) { sfx.play('gulle', { vol: 0.8 }); S(14, 200, {}); }
+    if (r === 3) { sfx.play('voltreffer', { vol: 0.8 }); her(s, 'schok'); S(20, 180, {}); S(20, 380, {}); }
+    if (r === 4) { sfx.play('record'); her(s, 'schok'); s.classList.add('supreme'); for (let n = 0; n < 6; n++) S(20, 160 + n * 210, { v: 1.2 }); }
+    if (r > 1) { const w = document.createElement('div'); w.className = `rangroep k r${r}`; w.textContent = RANGEN[r] + '!'; s.append(w); later(() => w.remove(), r === 4 ? 2100 : 1300); }
+    if (b.soort === 'sterrenstof') vliegSter(k, $('.stof .ic', s), 6 + r * 4, () => {});
+    later(() => { B_.bezig = false; s.classList.remove('donker'); if (B_.om.size < 3) { $('.eitip', s).textContent = B_.om.size === 2 ? 'One more!' : 'Tap the next one!'; return; }
+      munten(true); $('.eitip', s).innerHTML = knop(meta.eggs() ? 'eiweer' : 'terug', meta.eggs() ? `Another egg (${meta.eggs()})` : 'Nice!', 'goud'); }, [450, 450, 700, 1100, 1900][r]);
+  }, wacht_);
 }
 
 // ---------- pauze / instellingen ----------
@@ -298,9 +318,9 @@ function hud(o) {
   // afstand, poort en sterrenstof
   if (nuT - (H.tT || 0) > 80 || nuT < H.tT) {
     H.tT = nuT; const a = Math.floor(o.afstand || 0), g = o.poortAfstand, m = Math.floor(o.munten || 0);
-    if (a !== H.a) { H.a = a; h.m.textContent = nl(a) + ' m'; } const sp = Math.round(v0 * 3.6); if (sp !== H.sv) { H.sv = sp; h.sp.textContent = sp; const f = balk(sp), b = $('.snel .sb i', s); if (b) { b.style.transform = `scaleX(${f})`; } const kl = sp > 430 ? 'vol' : sp > 250 ? 'vlot' : ''; if (kl !== H.kl) { H.kl = kl; $('.snel', s).className = 'snel ' + kl; } }
+    if (a !== H.a) { H.a = a; h.m.textContent = nl(a) + ' m'; } const sp = Math.round(v0 * 3.6); if (sp !== H.sv) { H.sv = sp; h.sp.textContent = sp; const f = balk(sp), b = $('.snel .sb i', s); if (b) { b.style.transform = `scaleX(${f})`; } const kl = sp > 400 ? 'vol' : sp > 150 ? 'vlot' : ''; if (kl !== H.kl) { H.kl = kl; $('.snel', s).className = 'snel ' + kl; } }
     if (g > 0) { const doel = a + g; if (Math.abs(doel - (H.doel || 0)) > 5) { H.doel = doel; H.van = B.GATES.reduce((v, q) => q.x < doel - 5 ? Math.max(v, q.x) : v, 0); H.ris = false; merk(s, H.van, doel); } const k = Math.round(clamp((a - H.van) / Math.max(1, doel - H.van)) * 200) / 200; if (k !== H.k) { H.k = k; sx(h.nb, k); h.pt.style.transform = `translateX(${k * 100}%)`; }
-      const dicht = g < 120; if (dicht !== H.dicht) h.naar.classList.toggle('dicht', H.dicht = dicht); const over = g / Math.max(8, o.speed || 0); if (nu === 'hud' && !H.ris && over < 2 && o.speed > 12) { H.ris = true; sfx.riser(over); } }
+      const dicht = g < 120; if (dicht !== H.dicht) h.naar.classList.toggle('dicht', H.dicht = dicht); const over = g / Math.max(8, o.vaart || 0); if (nu === 'hud' && !H.ris && over < 2 && o.vaart > 12) { H.ris = true; sfx.riser(over); } }
     // vlak voor een Reuzenzwam: hoe hard je minstens moet gaan om erdoor te knallen
     const nd = g > 0 && g < 520 && o.nodig ? o.nodig : 0, ok = v0 * 3.6 >= nd; if (nd !== H.nd || (nd && ok !== H.ndOk)) { H.nd = nd; H.ndOk = ok; const e = $('.snel .nodig', s), u = $('.snel .sb u', s); e.hidden = u.hidden = !nd; if (nd) { e.textContent = 'Shroom: ' + nd + '+'; e.classList.toggle('goed', ok); u.style.left = balk(nd) * 100 + '%'; } }
     const nv = !(g > 0); if (nv !== H.nv) h.naar.classList.toggle('open', H.nv = nv);
@@ -334,7 +354,7 @@ const DOE = {
   restart() { sfx.play('klik'); emit('restart'); },
   instellingen() { sfx.play('klik'); terugNaar = 'titel'; toon('pauze', { instellingen: true }); }, naar(x) { sfx.play('klik'); terugNaar = nu === 'uitslag' || nu === 'titel' ? nu : terugNaar; toon(x); },
   terug() { proefStop(); sfx.play('terug'); toon(terugNaar, terugNaar === 'uitslag' ? { hou: true } : {}); }, tab(x) { sfx.play('klik'); winkel(el.winkel, { tab: x }); }, koop, kies(x, k) { const oud = meta.state.figuur; if (!meta.choose(x)) { sfx.play('niet'); her(k, 'nee'); return; } sfx.play('sprong'); poppetjes(el.poppetjes); const n = $(`[data-doe="kies:${x}"]`, el.poppetjes); her(n, 'hup'); if (oud !== x) { const m = mid($('.pl', n)); barst(m.x, m.y, 20); emit('character', { id: x }); } },
-  kaart(x) { sfx.play(meta.kiesKaart(x) ? 'meter' : 'terug'); kaarten(el.start); }, ei() { eiTik(el.ei); }, eiweer() { sfx.play('klik'); eiScherm(el.ei); munten(); },
+  kaart(x) { sfx.play(meta.kiesKaart(x) ? 'meter' : 'terug'); kaarten(el.start); }, ei() { eiTik(el.ei); }, eikaart(i) { eiKaart(el.ei, +i); }, eiweer() { sfx.play('klik'); eiScherm(el.ei); munten(); },
   stijl() { sfx.play('klik'); if (window.__stijl) window.__stijl(keuze.volgendeStijl()); pauze(el.pauze, { zelfde: true }); }, lied() { sfx.lied(keuze.volgendLied()); sfx.play('klik'); proef(); pauze(el.pauze, { zelfde: true }); },
   zet(x) { const g = meta.state.geluid; g[x] = !g[x]; meta.save(); sfx.setMute(g); sfx.play('klik'); pauze(el.pauze, { zelfde: true }); emit('mute', { ...g }); }, wis() { sfx.play('klik'); pauze(el.pauze, { zelfde: true, wis: true }); }, wisnee() { sfx.play('terug'); pauze(el.pauze, { zelfde: true }); },
   admin() { sfx.play('klik'); emit('admin'); },
