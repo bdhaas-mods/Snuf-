@@ -116,6 +116,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
 
   /** nieuwe ronde klaarzetten (Snuf in de Knalpaddo) */
   function start() {
+    filmsKlaar();
     vrijWeg(); vrijZ = 0; ritSchoon(); clearView(); const seed = nextSeed || (Math.random() * 2 ** 31 | 0); if (nextSeed) nextSeed++;
     const p = meta.portier(); G.seed = seed; G.runs++;
     G.sim = createSim({ stats: meta.stats(), seed, gates: meta.zwammen(), portier: { n: p.n, hp: p.hp }, eggChance: meta.state.rondes === 3 ? 1 : meta.state.rondes < 3 ? 0 : 0.3, ronde: meta.state.rondes, eerst: meta.onbekend() }); G.kaart = false; ui.kennis(null); volg = meta.volgende(); volgOk = false; recOk = meta.state.rondes < 3; krNieuw(); ui.kracht(null);
@@ -266,7 +267,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
       case 'hop': act('stuiter'); play('sprong'); burst('stof', s.x, s.y, { power: 0.5 }); break;
       case 'hulp': if (ui.renTik) { ui.renTik = 0; ui.tik(null); } {
         if (v) { view.delete(e.id); release(v); } G.eind = 0;
-        { const g = 'k_' + e.kind; if (KENNIS[e.kind] && !meta.state.gezien[g] && !G.stil) { meta.state.gezien[g] = true; G.kaart = true; ui.kennis({ id: e.kind, stappen: KENNIS[e.kind] }, () => { G.kaart = false; }); } }
+        { const film = FILM.has(e.kind), g = (film ? 'f_' : 'k_') + e.kind; if (KENNIS[e.kind] && !meta.state.gezien[g] && !G.stil) { meta.state.gezien[g] = meta.state.gezien['k_' + e.kind] = true; G.kaart = true; ui.kennis({ id: e.kind, stappen: KENNIS[e.kind], film: film ? filmPad(e.kind) : '' }, () => { G.kaart = false; }); } }
         play('hulp'); fx.trail('duik', false); tril(18); if (kevertip === e.kind) { kevertip = ''; ui.toast('New: ' + HELPERS.find((h) => h.id === e.kind).naam + ' unlocked!', e.kind); }
         if (e.kind === 'boembes') { klapZoom(1.15); bump(1.2); dreun = -0.4; play('boem'); burst('knal', e.x, 1, { power: 1.6 }); burst('vonken', e.x, 1, { n: 16, power: 1.3 }); act('stuiter'); }
         else if (e.kind === 'pluis') { ui.tip('Hit a dash: longer turbo!'); play('pluis'); fx.trail('regenboog', true); fx.screen('regenboog', 0.45); burst('confetti', e.x, e.y, { n: 16, power: 1.3 }); act('vlieg'); }
@@ -363,6 +364,9 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
   function endRide(fly) { if (!G.ride) return; const a = G.ride; G.ride = null; if (fly) { legLeeg(); G.leave = { a, k: G.rideKind, t: 0 }; } else { a.root.visible = false; pools[G.rideKind].push(a); } }
 
   // de eerste keer dat je een figuur raakt, staat het spel stil met één kaart: wat doe jij, en wat gebeurt er
+  // van deze figuren is er een filmpje, opgenomen in het spel zelf (tests/film_maken.py): je ziet wanneer je tikt, vasthoudt of loslaat
+  const FILM = new Set(['raketslak', 'kanonkrab', 'geldkar', 'bij', 'hemelpijl', 'spin', 'onweer', 'egel', 'worm', 'kikker', 'vuurvogel', 'walvis', 'helm']), filmPad = (k) => `./film/${k}_${ST.n === 5 ? 5 : 1}.mp4`, klaarzet = new Set();
+  const filmsKlaar = () => { if (G.stil || location.protocol === 'file:') return; for (const k of FILM) if (!klaarzet.has(k) && !meta.state.gezien['f_' + k] && (k === 'helm' || meta.state.hulp[k] > 0)) { klaarzet.add(k); fetch(filmPad(k)).catch(() => {}); } };      // alvast ophalen, dan start hij meteen
   const KENNIS = {
     helm: [['duik', 'Dash: it breaks'], ['tik', 'Without a dash you get stuck: tap to break free']],
     veer: [['duik', 'Land on the cap'], ['omhoog', 'You fly right through the stem']],
@@ -382,7 +386,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
     pluis: [['omhoog', 'You have turbo'], ['duik', 'Hit a dash: longer turbo']],
     vuurvogel: [['omhoog', 'He climbs with you, then he drops'], ['duik', 'Let go: he dives and gains speed'], ['tik', 'Hold: wings out, up you go! Pull up in time']],
   };
-  const kennis = (k, d) => { const g = 'k_' + k; if (meta.state.gezien[g] || G.stil || G.kaart) return; meta.state.gezien[g] = true; G.kaart = true; ui.kennis({ ...d, stappen: KENNIS[k] }, () => { G.kaart = false; }); };
+  const kennis = (k, d) => { if (FILM.has(k)) d = { ...d, film: filmPad(k) }; const g = (FILM.has(k) ? 'f_' : 'k_') + k; if (meta.state.gezien[g] || G.stil || G.kaart) return; meta.state.gezien[g] = true; G.kaart = true; ui.kennis({ ...d, stappen: KENNIS[k] }, () => { G.kaart = false; }); };
   const UITLEG = { walvis: 'Tap fast: pump him up!', hemelpijl: 'Tap on green!', raketslak: 'Load up… tap to fire!', geldkar: 'Tap: jump!', vuurvogel: '', spin: 'Let go before it eats you!', kanonkrab: 'Tap: shoot where it points!', onweer: 'Tap: lightning!', egel: 'Tap: jump!', worm: 'Hold = dive, let go = leap!', kikker: 'Tap when he lands!' };
   const OPVAL = 1.25;      // hulpjes staan vóór de renners en zijn een slag groter: geen pijltje nodig
   const GROOT = { boembes: 1.2, geldkar: 1.08, pluis: 1.5, spin: 1.2, wolk: 1, kwal: 1.25, ballon: 1.05, astro: 1.7, ufo: 1.65, bolkikker: 1.05, walvis: 0.95, bij: 1.1, onweer: 1.1, egel: 1, vuurvogel: 1, hemelpijl: 1.15 };
