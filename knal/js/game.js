@@ -43,7 +43,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
   const pools = {};            // hulpje-soort -> vrije acteurs
   const hud = { speed: 0, max: 1, duiken: 0, maxDuiken: 0, meter: 0, afstand: 0, munten: 0, combo: 0, poortAfstand: 0, hop: 0 };
   const field = actors.createBlubField(scene, { cap: 48 });
-  const paddo = actors.createKatapult(); scene.add(paddo.root); const tuin = actors.createTuin(); tuin.root.position.y = 0.45; scene.add(tuin.root); const muur = maakMuur(scene); let slaapT = 0;
+  const paddo = actors.createKatapult(); scene.add(paddo.root); const tuin = actors.createTuin(); tuin.root.position.y = 0.45; scene.add(tuin.root); const muur = maakMuur(scene); let slaapT = 0, kolK = 0;
   const portiers = []; let portier = null, schild = null, dek = 1;
   const HOPT = { vx: 0, vy: 0, speed: 0 }, POPT = {}, hero2 = { x: 0, y: 0 }, spil = { x: 0, y: 0 }, HAND = 2.55, FH = { x: 0, y: 0, vx: 0, vy: 0 };
 
@@ -111,7 +111,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
     if (plakActor) plakActor.root.visible = false;
   }
   /** wie midden in een rit opnieuw begint, laat niets achter: geen rijdier, spinrag, waterstraal of scheve Snuf */
-  function ritSchoon() { endRide(false); legLeeg(); spoor.length = 0; hogG = 0; straalVan = null; straal.visible = false; if (cocon) cocon.root.visible = false; if (G.hero) prikUit(); KO.t = 0; deukplek.visible = false; platT = platF = -1; deuk = 0; rolt = false; vogelTip = 0; kevertip = ''; HOPT.nood = 0; slaapT = 0; muur.mesh.visible = false; if (sfx.kolder) sfx.kolder(0); }
+  function ritSchoon() { endRide(false); legLeeg(); spoor.length = 0; hogG = 0; straalVan = null; straal.visible = false; if (cocon) cocon.root.visible = false; if (G.hero) prikUit(); KO.t = 0; deukplek.visible = false; platT = platF = -1; deuk = 0; rolt = false; vogelTip = 0; kevertip = ''; HOPT.nood = 0; slaapT = 0; muur.mesh.visible = false; if (sfx.kolder) sfx.kolder(0); if (G.kolder) G.kolder.wis(); }
   function release(v) { if (v.pool) { v.a.root.visible = false; pools[v.pool].push(v.a); } }
 
   /** nieuwe ronde klaarzetten (Snuf in de Knalpaddo) */
@@ -627,7 +627,7 @@ function slakLont(a, s, x, y, z, dt) {      // alleen de raket gloeit rood en kn
   /** de sporenmuur tekenen en het kolder-effect (beeld en geluid) bijsturen */
   function sporenStap(dt) {
     const s = G.sim.s, vl = G.phase === 'vlucht' || G.phase === 'einde', slaapt = s.reason === 'slaap' && G.phase !== 'start' && G.phase !== 'titel', l = !vl ? 0 : slaapt ? 4 : s.ended ? 0 : s.laag || 0;
-    muur.sync(vl && s.af !== undefined && s.mode !== 'boor' ? hero2.x + s.af : null, camera, hero2, t); if (G.kolder) G.kolder.stap(dt, G.phase === 'uitslag' ? 0 : l, slaapt && G.phase === 'einde', s.wolkT || 0, 0.5 + (hero2.x - camera.position.x) / (G.cam.h * camera.aspect), 0.5 + (hero2.y + 1 - camera.position.y) / G.cam.h); if (sfx.kolder) sfx.kolder(slaapt && vl ? 1.3 : !l ? 0 : Math.round(Math.min(1.4, [0, 0.35, 0.7, 0.95, 1][l] + Math.min(0.65, (s.wolkT || 0) * 0.055)) * 20) / 20);
+    muur.sync(vl && s.af !== undefined && s.mode !== 'boor' ? hero2.x + s.af : null, camera, hero2, t); if (G.kolder) G.kolder.stap(dt, G.phase === 'uitslag' ? 0 : l, slaapt && G.phase === 'einde', s.wolkT || 0, 0.5 + (hero2.x - camera.position.x) / (G.cam.h * camera.aspect), 0.5 + (hero2.y + 1 - camera.position.y) / G.cam.h); if (sfx.kolder) sfx.kolder(slaapt && vl ? (kolK = 1.3) : !l ? (vl && G.kolder ? Math.round(kolK * G.kolder.na * 20) / 20 : 0) : kolK = Math.round(Math.min(1.4, [0, 0.35, 0.7, 0.95, 1][l] + Math.min(0.65, (s.wolkT || 0) * 0.055)) * 20) / 20);
     if (slaapt && G.phase === 'einde' && (slaapT -= dt) <= 0) { slaapT = 0.42; burst('wolkje', hero2.x + 0.5, hero2.y + 1.8, { power: 0.5 }); }
   }
   function pushHud() {

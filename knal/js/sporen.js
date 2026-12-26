@@ -41,8 +41,9 @@ void main(){
       m.visible = true; u.uC.value.set(cam.position.x, cam.position.y); u.uS.value.set(hx, hy); u.uW.value = front; u.uT.value = t % 600; u.uH.value.set(held.x, held.y); u.uX.value = clamp((front + VOOR - cam.position.x) / hx, -1, 1);
     } };
 }
+export const NA = 2;      // zoveel tellen duurt het na de wolk voor je weer helemaal bij bent
 export function maakKolder(renderer, scene) {
-  const u = { b: { value: null }, uK: { value: new THREE.Vector3() }, uT: { value: 0 }, uA: { value: 0 }, uN: { value: 0 }, uP: { value: new THREE.Vector2(0.4, 0.47) } }, S = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), V = new THREE.Vector2(), NUL = new THREE.Vector2(); let beeld = null, t = 0, fase = 0;
+  const u = { b: { value: null }, uK: { value: new THREE.Vector3() }, uT: { value: 0 }, uA: { value: 0 }, uN: { value: 0 }, uP: { value: new THREE.Vector2(0.4, 0.47) } }, S = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), V = new THREE.Vector2(), NUL = new THREE.Vector2(); let beeld = null, t = 0, fase = 0, weg = 0; const van = new THREE.Vector3();
   const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: u, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: `precision highp float; varying vec2 v; uniform sampler2D b; uniform vec3 uK; uniform float uT, uA, uN; uniform vec2 uP;
 vec3 draai(vec3 c, float a){ const vec3 k = vec3(0.57735); float s = sin(a), o = cos(a); return c * o + cross(k, c) * s + k * dot(k, c) * (1.0 - o); }
 void main(){
@@ -63,8 +64,15 @@ void main(){
   };
   return { u,
     /** l = laag 0..4, slaap = K.O. door de sporen */
-    stap(dt, l, slaap, lang = 0, px = 0.2, py = 0.45) { u.uP.value.set(clamp(px + 0.17, 0.2, 0.6), clamp(py + 0.06, 0.3, 0.7)); const K = u.uK.value, h = clamp(lang / 11); t += dt; u.uN.value = damp(u.uN.value, l > 0 ? clamp((lang - 2.5) / 11) * 0.95 : 0, l > 0 ? 2 : 4, dt); K.x = damp(K.x, l > 0 ? 1 : 0, l > 0 ? 2.6 : 3.4, dt); K.y = damp(K.y, l >= 3 ? 1 + 0.25 * h : l > 0 ? Math.max(l === 2 ? 0.45 : 0, h * 0.95) : 0, l >= 2 ? 2.4 : 3.4, dt); K.z = damp(K.z, slaap ? 1 : l === 4 ? 0.4 : 0, slaap ? 3.2 : 5, dt); fase += dt * (0.9 + 0.5 * K.y) * (K.x > 0.02 ? 1 : 0); if (K.x < 0.01 && l === 0) fase = 0; u.uT.value = t % 600; u.uA.value = K.x * 2.1 * Math.sin(fase); },
-    wis() { u.uN.value = 0; u.uK.value.set(0, 0, 0); fase = 0; },
+    stap(dt, l, slaap, lang = 0, px = 0.2, py = 0.45) {
+      u.uP.value.set(clamp(px + 0.17, 0.2, 0.6), clamp(py + 0.06, 0.3, 0.7)); const K = u.uK.value, h = clamp(lang / 11); t += dt;
+      if (l > 0) { u.uN.value = damp(u.uN.value, clamp((lang - 2.5) / 11) * 0.95, 2, dt); K.x = damp(K.x, 1, 2.6, dt); K.y = damp(K.y, l >= 3 ? 1 + 0.25 * h : Math.max(l === 2 ? 0.45 : 0, h * 0.95), 2.4, dt); weg = NA; van.set(K.x, K.y, u.uN.value); }
+      else if (weg > 0) { weg = Math.max(0, weg - dt); const q = weg / NA, f = q * q * (3 - 2 * q); K.x = van.x * f; K.y = van.y * f; u.uN.value = van.z * f; }      // uit de wolk: in twee tellen kom je weer helemaal bij
+      K.z = damp(K.z, slaap ? 1 : l === 4 ? 0.4 : 0, slaap ? 3.2 : 5, dt); fase += dt * (0.9 + 0.5 * K.y) * (K.x > 0.02 ? 1 : 0); if (K.x < 0.01 && l === 0) fase = 0; u.uT.value = t % 600; u.uA.value = K.x * 2.1 * Math.sin(fase);
+    },
+    /** 1 = nog midden in het effect, 0 = weer helemaal bij */
+    get na() { return weg / NA; },
+    wis() { weg = 0; u.uN.value = 0; u.uK.value.set(0, 0, 0); fase = 0; },
     warm() { const K = u.uK.value; K.set(1, 1, 0.01); renderer.render(scene, warmCam); K.set(0, 0, 0); } };
 }
 const warmCam = new THREE.PerspectiveCamera(36, 2, 1, 2);
