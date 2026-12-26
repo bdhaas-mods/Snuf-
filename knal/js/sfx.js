@@ -135,6 +135,27 @@ const FX = {
     s.type = 'sawtooth'; s.frequency.setValueAtTime(f, t); s.frequency.exponentialRampToValueAtTime(f * rr(0.85, 1.2), t + d); s.connect(a); s.connect(b); a.connect(g); b.connect(g); g.connect(out);
     g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + 0.012); g.gain.setValueAtTime(v * 0.875, t + d * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + d); klaar(s, a, b, g); s.start(t); s.stop(t + d + 0.03);
   },
+  // ---- beginverhaal: elk moment één duidelijk geluid ----
+  i_puf(t, o) { const p = o.p || 1; N('bandpass', t, 1100 * p, 380 * p, 0.20, 0.55, { a: 0.018, q: 0.9 }); T('sine', t, 250 * p, 120 * p, 0.13, 0.42, { a: 0.008 }); },
+  i_stem(t, o) {      // één klank met een duidelijke richting: o.a → o.b (Hz), o.d lang, o.m = [klinker begin, klinker eind]
+    const V = { o: [450, 850], a: [850, 1250], i: [320, 2300], e: [550, 1800], m: [280, 900] }, [m0, m1] = o.m || ['o', 'o'], s = ctx.createOscillator(), a = F('bandpass', V[m0][0], 3.2), b = F('bandpass', V[m0][1], 4.2), g = G(0), d = o.d || 0.3, tr = ctx.createOscillator(), tg = G((o.a || 220) * 0.025);
+    s.type = 'sawtooth'; s.frequency.setValueAtTime(o.a || 220, t); s.frequency.exponentialRampToValueAtTime(o.b || o.a || 220, t + d * 0.85); tr.frequency.value = 6.2; tr.connect(tg); tg.connect(s.frequency); a.frequency.linearRampToValueAtTime(V[m1][0], t + d * 0.7); b.frequency.linearRampToValueAtTime(V[m1][1], t + d * 0.7); s.connect(a); s.connect(b); a.connect(g); b.connect(g); g.connect(out); env(g, t, 0.03, d, 0.85, 0.7); klaar(s, a, b, g); s.start(t); tr.start(t); s.stop(t + d + 0.08); tr.stop(t + d + 0.08);
+  },
+  i_maan(t) { [96, 91, 88, 84, 79, 76, 72].forEach((m, i) => T('sine', t + i * 0.15, hz(m), hz(m), 0.42, 0.26 - i * 0.008, { a: 0.006, rev: 0.45 })); },
+  i_ding(t, o) { const f = hz(o.m || 84); T('sine', t, f, f, 0.65, 0.34, { rev: 0.5 }); T('sine', t, f * 2.76, f * 2.76, 0.18, 0.10, { rev: 0.4 }); T('sine', t + 0.08, f * 1.5, f * 1.5, 0.6, 0.20, { rev: 0.5 }); },
+  i_stap(t, o) { const p = o.p || 1; T('sine', t, 420 * p, 230 * p, 0.055, 0.5); N('bandpass', t, 1500, 900, 0.03, 0.25); },
+  i_piep(t, o) { const p = clamp(o.p ?? 0.4), n = 7; for (let i = 0; i < n; i++) { const f = (430 + 420 * p) * (1 + i * 0.055); T('triangle', t + i * 0.052, f, f * 1.22, 0.042, 0.30 + 0.12 * p, { a: 0.006 }); } },      // kurk die langs de rand schuurt
+  i_kurk(t) { T('triangle', t, 760, 300, 0.10, 0.45, { a: 0.004 }); B('klap', t + 0.10, 0.85, { r: 0.95 }); T('sine', t + 0.10, 330, 140, 0.20, 0.7); T('sine', t + 0.30, hz(72), hz(72), 0.5, 0.16, { a: 0.02, rev: 0.5 }); T('sine', t + 0.42, hz(79), hz(79), 0.7, 0.16, { a: 0.02, rev: 0.5 }); },
+  i_tiktok(t, o) { const f = o.n % 2 ? 900 : 1250; T('sine', t, f, f * 0.8, 0.045, 0.42, { rev: 0.25 }); T('triangle', t, f * 2.4, f * 2, 0.015, 0.16); },
+  i_groei(t, o) { const f = hz(64 + [0, 3, 5, 7, 10, 12, 15, 17, 19, 22][(o.n || 0) % 10]); T('sine', t, f * 0.7, f, 0.24, 0.42, { glide: 0.04, rev: 0.2 }); T('sine', t, f * 4, f * 4, 0.05, 0.12); },
+  i_borrel(t, o) { const p = clamp(o.p ?? 0.4); for (let i = 0; i < 5; i++) { const f = 190 + 150 * p + 60 * ((i * 7) % 3); T('sine', t + i * 0.075, f, f * 1.7, 0.06, 0.38, { a: 0.008 }); } },
+  i_plop(t) { bukMuziek(0.3, 0.3); T('sine', t, 210, 1150, 0.075, 0.95, { glide: 0.07 }); N('bandpass', t + 0.06, 1700, 700, 0.09, 0.8, { q: 0.8, rev: 0.4 }); T('sine', t + 0.075, 620, 150, 0.28, 0.6, { rev: 0.3 }); B('klap', t + 0.07, 0.7); },
+  i_spuit(t, o) { const n = o.n || 14; for (let i = 0; i < n; i++) { const p = 0.75 + 0.7 * ((i * 5) % 7) / 7; N('bandpass', t + i * 0.085, 1250 * p, 500 * p, 0.11, 0.42 * (1 - 0.5 * i / n), { a: 0.012, q: 1.1 }); if (i % 2) T('sine', t + i * 0.085, 260 * p, 420 * p, 0.07, 0.22 * (1 - 0.5 * i / n), { a: 0.01 }); } },
+  i_fluit(t, o) { const d = o.d || 1.2, op = o.af ? [2100, 480] : [520, 2300]; T('sine', t, op[0], op[1], d, 0.30, { glide: d, a: 0.03, h: 0.8 }); T('triangle', t, op[0] * 1.005, op[1] * 1.005, d, 0.09, { glide: d, a: 0.03, h: 0.8 }); },
+  i_ting(t) { for (const [m, v, d] of [[88, 0.42, 1.5], [95, 0.26, 1.2], [100, 0.20, 0.9], [107, 0.10, 0.5]]) T('sine', t, hz(m), hz(m), d, v, { rev: 0.6 }); N('highpass', t, 5000, 5000, 0.02, 0.25); for (let i = 0; i < 5; i++) T('sine', t + 0.25 + i * 0.09, hz(91 + [0, 4, 7, 12, 16][i]), hz(91 + [0, 4, 7, 12, 16][i]), 0.25, 0.10, { rev: 0.6 }); },
+  i_plof(t) { B('klap', t, 0.8, { r: 0.85 }); T('sine', t, 260, 120, 0.14, 0.55); N('bandpass', t + 0.02, 700, 300, 0.14, 0.3, { a: 0.01 }); },
+  i_boing(t, o) { const f = 210 * (o.p || 1); for (let i = 0; i < 5; i++) T('triangle', t + i * 0.085, f * (1.7 - i * 0.06), f * (1.0 + 0.02 * i), 0.08, 0.42 * (1 - i * 0.16), { glide: 0.075, a: 0.004 }); },
+  i_snurk(t) { T('sawtooth', t, 95, 128, 0.50, 0.30, { glide: 0.45, a: 0.12, lp: 650, lp1: 1100 }); T('sine', t + 0.68, 720, 480, 0.42, 0.20, { glide: 0.40, a: 0.06 }); },
   peper(t) { for (const q of [0, 0.045]) N('bandpass', t + q, 2600, 1700, 0.035, 0.42, { q: 1.6 }); T('square', t, 190, 150, 0.03, 0.10, { lp: 900 }); },
   snuif(t) { for (const [q, d] of [[0, 0.42], [0.52, 0.72]]) N('bandpass', t + q, 700, 2100, d, 0.42, { a: 0.10, q: 2.2 }); },
   gaap(t) { T('sine', t, 300, 170, 0.55, 0.22, { glide: 0.5, a: 0.12 }); },
@@ -222,6 +243,15 @@ export const sfx = {
       out = g; FX[n](t + 0.001, o); out = null;
     } catch (e) { out = null; }
   },
+  /** het beginverhaal: vertelstem + eigen muziek. laad() mag vast vooruit; start() geeft een klok terug waar het beeld op meeloopt */
+  verhaal: {
+    ruw: null, laad() { return this.ruw ||= Promise.all(['v_stem', 'v_muziek'].map((n) => fetch(new URL(`../audio/${n}.mp3`, import.meta.url)).then((r) => { if (!r.ok) throw new Error(n + ' ' + r.status); return r.arrayBuffer(); }))).catch((e) => { this.ruw = null; throw e; }); },
+    async start() {
+      const ab = await this.laad(); unlock(); if (!ctx) throw new Error('geen geluid'); const [st, mu] = await Promise.all(ab.map((b) => ctx.decodeAudioData(b.slice(0)))); if (ctx.state !== 'running') await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 400))]); if (ctx.state !== 'running') throw new Error('geluid staat stil');
+      const t0 = ctx.currentTime + 0.08, gs = G(onFx ? 0.95 : 0), gm = G(onMu ? 0.62 : 0), L = [[st, gs], [mu, gm]].map(([b, g]) => { const s = ctx.createBufferSource(); s.buffer = b; s.connect(g); g.connect(master); s.start(t0); return s; });
+      return { get loopt() { return ctx.state === 'running'; }, tijd: () => ctx.currentTime - t0, stop() { const t = ctx.currentTime; for (const g of [gs, gm]) { g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.35); } for (const s of L) try { s.stop(t + 0.4); } catch (e) {} } };
+    },
+  },
   lied(v) { if (!LIED_BPM[v] || v === lied) return; lied = v; if (cur && cur.name === 'vlucht') { weg(cur, ctx.currentTime, 0.08); cur = null; } BPM.vlucht = LIED_BPM[v]; for (const l of LAGEN.vlucht) { delete bank[l]; laadt[l] = 0; } },
   music(name, intensity) { want = BPM[name] ? name : null; if (intensity !== undefined) inten = clamp(+intensity || 0); },
   riser(sec = 2) { try { if (speelt() && ctx.currentTime > cur.bouwT + 3 && ctx.currentTime > cur.dropT) riser(clamp(sec, 0.6, 5)); } catch (e) {} },
@@ -242,6 +272,7 @@ export const sfx = {
     try { build(c); busMu.gain.value = MUV; busFx.gain.value = FXV; cur = null; out = busFx; f({ ctx: c, master, busFx, busMu, rev, G, F, S, T, N, B, lijn, hz, FX }); } finally { [ctx, master, busFx, busMu, duckMu, rev, noiseBuf, buf, out, cur] = save; }
     voices = 0; const b = await c.startRendering(); voices = 0; return b;
   },
+  _uit: (n) => { out = n; },
   _fx: (n, sec, o = {}) => sfx._in(sec, () => FX[n](0.01, o)),
 };
 if (typeof document !== 'undefined') {
