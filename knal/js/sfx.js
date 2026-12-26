@@ -135,6 +135,8 @@ const FX = {
     s.type = 'sawtooth'; s.frequency.setValueAtTime(f, t); s.frequency.exponentialRampToValueAtTime(f * rr(0.85, 1.2), t + d); s.connect(a); s.connect(b); a.connect(g); b.connect(g); g.connect(out);
     g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + 0.012); g.gain.setValueAtTime(v * 0.875, t + d * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + d); klaar(s, a, b, g); s.start(t); s.stop(t + d + 0.03);
   },
+  peper(t) { for (const q of [0, 0.045]) N('bandpass', t + q, 2600, 1700, 0.035, 0.42, { q: 1.6 }); T('square', t, 190, 150, 0.03, 0.10, { lp: 900 }); },
+  snuif(t) { for (const [q, d] of [[0, 0.42], [0.52, 0.72]]) N('bandpass', t + q, 700, 2100, d, 0.42, { a: 0.10, q: 2.2 }); },
   gaap(t) { T('sine', t, 300, 170, 0.55, 0.22, { glide: 0.5, a: 0.12 }); },
   snurk(t) { for (const q of [0, 1.05]) { T('sawtooth', t + q, 74, 96, 0.42, 0.26, { glide: 0.4, a: 0.12, lp: 420, lp1: 900 }); T('sine', t + q + 0.55, 620, 420, 0.30, 0.09, { glide: 0.28, a: 0.05 }); } },
   moe(t) { B('dreun', t, 0.55, { r: 0.8 }); [47, 46, 40].forEach((m, i) => vijf(t + 0.08 + i * 0.2, m, i === 2 ? 0.8 : 0.17, 0.11, { lp: 1300, lp1: 300 })); },

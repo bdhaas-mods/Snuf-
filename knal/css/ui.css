@@ -151,7 +151,8 @@ h1,h2,h3,p{margin:0}
 .weg .vast{position:absolute;right:calc(100% - 4.6rem);top:0;width:6.4rem;height:1.5rem;line-height:1.5rem;font-size:max(13px,1.05rem);text-align:right;contain:strict;overflow:visible;white-space:nowrap}
 .weg .lijn{position:absolute;left:5.2rem;right:2rem;top:.6rem;height:.34rem;border-radius:.2rem;background:#120a30b0;box-shadow:0 0 0 .1rem var(--ink)}
 .weg i{position:absolute;inset:0;border-radius:.2rem;background:#fff;transform:scaleX(0);transform-origin:0 50%;will-change:transform}
-.weg .spo{position:absolute;inset:0;z-index:1;border-radius:.2rem;background:linear-gradient(90deg,#7a3fc0,#a8e05a);transform-origin:0 50%;quotes:none}.weg u{z-index:2}
+.weg .spo{position:absolute;inset:0;z-index:1;border-radius:.2rem;background:linear-gradient(90deg,#7a3fc0,#a8e05a);transform-origin:0 50%;quotes:none}.weg .gas{position:absolute;left:0;top:-.62rem;z-index:3;width:1.9rem;height:1.45rem;margin-left:-.95rem;font-style:normal;will-change:left}.weg .gas svg{width:100%;height:100%;display:block}.weg .gas b{position:absolute;left:50%;bottom:1.45rem;transform:translateX(-50%);white-space:nowrap;font-size:max(11px,.85rem);font-weight:400;color:#d8ff8a}.weg .gas.bij{animation:gasbij .5s ease-in-out infinite alternate}@keyframes gasbij{to{transform:scale(1.25)}}
+.weg u{z-index:2}
 .weg u{position:absolute;inset:0;transform:translateX(0);will-change:transform}
 .weg u:before{content:"";position:absolute;left:-.45rem;top:-.3rem;width:.9rem;height:.9rem;border-radius:50% 50% .3rem .3rem;background:var(--rood);border:.14rem solid var(--ink)}
 .weg .wal{position:absolute;right:0;top:-.15rem;width:1.7rem;height:1.7rem}

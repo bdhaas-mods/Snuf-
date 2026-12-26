@@ -631,7 +631,7 @@ function slakLont(a, s, x, y, z, dt) {      // alleen de raket gloeit rood en kn
     if (slaapt && G.phase === 'einde' && (slaapT -= dt) <= 0) { slaapT = 0.42; burst('wolkje', hero2.x + 0.5, hero2.y + 1.8, { power: 0.5 }); }
   }
   function pushHud() {
-    const s = G.sim.s, r = G.sim.res; hud.muur = s.muur; hud.speed = kmh(Math.max(0, s.vx)) / 3.6; hud.max = kmh(G.sim.stats.maxSpeed) / 3.6; hud.vaart = s.vx * XK; hud.duiken = s.dives; hud.maxDuiken = Math.max(s.maxDives, s.dives); hud.meter = s.meter; hud.afstand = Math.floor(r.afstand); hud.munten = r.munten; hud.combo = s.combo; hud.turbo = s.turboT > 0; hud.plak = s.stickT > 0; hud.gevaar = G.phase === 'vlucht' && (s.mode === 'ren' || (s.mode === 'vlieg' && s.vx < 15)); hud.hop = G.sim.stats.extraHop ? clamp(1 - s.hopCd / 5, 0, 1) : 0;
+    const s = G.sim.s, r = G.sim.res; hud.muur = s.muur; hud.a0 = s.x; hud.speed = kmh(Math.max(0, s.vx)) / 3.6; hud.max = kmh(G.sim.stats.maxSpeed) / 3.6; hud.vaart = s.vx * XK; hud.duiken = s.dives; hud.maxDuiken = Math.max(s.maxDives, s.dives); hud.meter = s.meter; hud.afstand = Math.floor(r.afstand); hud.munten = r.munten; hud.combo = s.combo; hud.turbo = s.turboT > 0; hud.plak = s.stickT > 0; hud.gevaar = G.phase === 'vlucht' && (s.mode === 'ren' || (s.mode === 'vlieg' && s.vx < 15)); hud.hop = G.sim.stats.extraHop ? clamp(1 - s.hopCd / 5, 0, 1) : 0;
     hud.poortAfstand = 0; hud.poortHp = 0; for (const g of G.sim.gates) if (s.x < g.x + g.dik) { hud.poortAfstand = Math.max(0, Math.ceil(g.x - s.x)); hud.poortHp = g.hp / g.max; hud.poortX = g.x; hud.nodig = Math.round(kmh(g.nodig / 5.76)); break; }
     ui.hud(hud);
   }

@@ -611,11 +611,15 @@ export function createSim(cfg) {
   const ONVEILIG = ['vlieg', 'ren', 'prik', 'web', 'smak', 'gegeten'];
   // Alles gaat via de AFSTAND tot Snuf (s.af: + = hij zit in de wolk) en die verandert nooit met een sprong: duwtjes, ritten en reddingen lopen vloeiend uit.
   function muurStap(dt) {
-    if (!s.portierDone || REGEL.muur <= 0) return; const G0 = Math.min(5, gebied(s.x)), gat = MUUR.GAT[G0], vh = (s.x - s.px) / dt; if (s.af === undefined) { s.af = -gat; s.afV = 0; s.duw = s.duwV = 0; s.wolkT = 0; }
-    const uitdehand = !ONVEILIG.includes(s.mode), hoog = s.y > MUUR.TOP; let v;
-    if (uitdehand || hoog) v = s.af > -28 ? -clamp((s.af + 28) * 1.6, 16, 70) : s.mode === 'boor' ? -vh : 0;      // op een rit, in een zwam of hoog in de lucht: hij zakt rustig terug
-    else { const sloom = s.mode === 'ren' || s.hopje, V = Math.min(sloom ? s.vx + 10 : 1e9, Math.max(MUUR.V[G0], st.maxSpeed * MUUR.TOPDEEL)) * REGEL.muur * XK * Math.min(1, 0.4 + s.t / 12) * (1 + Math.min(0.6, s.t * MUUR.GROEI)); v = clamp(V - vh, -60, 60); if (s.af > -4) v = Math.min(v, sloom ? MUUR.SJOK + 1.5 * Math.min(4, s.moeh || 0) : MUUR.SLUIP); }
-    s.afV += (v - s.afV) * Math.min(1, dt * 5); s.duwV += (Math.min(110, s.duw * 3.2) - s.duwV) * Math.min(1, dt * 9); const d0 = Math.min(s.duw, s.duwV * dt); s.duw -= d0; s.af += s.afV * dt - d0; if (s.af < -gat) { s.af = -gat; s.afV = Math.max(0, s.afV); s.duw = s.duwV = 0; }
+    if (!s.portierDone || REGEL.muur <= 0) return; const G0 = Math.min(5, gebied(s.x)), dx = s.x - s.px, vh = Math.abs(dx) > 12 ? 0 : dx / dt; if (s.af === undefined) { s.af = -MUUR.START; s.afV = 0; s.duw = s.duwV = 0; s.wolkT = 0; }
+    // Hij is een echt ding dat achter je aan rolt, met zijn eigen vaart. Vlieg je hard, dan bouw je dus een voorsprong op, en die houd je: ook dwars door een zwam heen.
+    const rit = !ONVEILIG.includes(s.mode) && s.mode !== 'boor', sloom = s.mode === 'ren' || s.hopje, V = Math.max(MUUR.V[G0], st.maxSpeed * MUUR.TOPDEEL) * REGEL.muur * XK * Math.min(1, 0.4 + s.t / 12) * (1 + Math.min(MUUR.TOPGROEI, s.t * MUUR.GROEI)); let v = V - vh + Math.max(0, -s.af - 60) * MUUR.HIJG;
+    if (sloom) v = Math.max(Math.min(v, (s.vx + 10) * XK), -s.af / MUUR.INHAAL);      // sjok je, dan komt een verre wolk sneller dichterbij: anders sta je eindeloos te wachten
+    if (rit) v = s.af > -28 ? -clamp((s.af + 28) * 1.6, 16, 70) : Math.min(v, 0);      // op een rit haalt hij je nooit in
+    else if (s.mode === 'boor') { const muurX = gates[s.gate].x - 6 - s.x; if (s.af > muurX - 1) v = -vh - Math.max(0, s.af - muurX) * 4; }      // een zwam houdt hem tegen, tot jij erdoor bent
+    else if (s.af > -4) v = Math.min(v, sloom ? MUUR.SJOK + 1.5 * Math.min(4, s.moeh || 0) : MUUR.SLUIP);
+    const uitdehand = rit || s.mode === 'boor', hoog = false;
+    s.afV += (v - s.afV) * Math.min(1, dt * 5); s.duwV += (Math.min(110, s.duw * 3.2) - s.duwV) * Math.min(1, dt * 9); const d0 = Math.min(s.duw, s.duwV * dt); s.duw -= d0; s.af += s.afV * dt - d0;
     s.muur = s.x + s.af; const d = s.af, vrij = d <= 0 || uitdehand || hoog, n = vrij ? 0 : d < MUUR.EERST ? 1 : Math.min(4, 2 + Math.floor((d - MUUR.EERST) / MUUR.LAAG)), oud = s.laag || 0, l = !vrij && n < oud && n > 0 && d > MUUR.RAND[oud] - 1.5 ? oud : n;      // een beetje speling, dan springt hij niet heen en weer tussen twee lagen
     s.wolkT = vrij ? Math.max(0, s.wolkT - dt * 6) : s.wolkT + dt;      // hoe lang je er al in zit: alles wordt steeds heftiger. Eruit = weer schoon
     if (l !== oud) { s.laag = l; if (l > (s.laagMax || 0)) s.laagMax = l; ev('spoor', { laag: l, van: oud }); if (!l) { if (s.laagMax >= 2 || s.diepT > 4) { res.ontsnapt = (res.ontsnapt || 0) + 1; ev('ontsnapt', { diep: s.laagMax }); } s.laagMax = 0; } } s.diepT = s.wolkT;

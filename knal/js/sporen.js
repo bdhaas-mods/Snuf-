@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { MUUR } from './balance.js';
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), damp = (a, b, l, dt) => a + (b - a) * (1 - Math.exp(-l * dt));
-const VOOR = 9;      // zoveel meter vóór het front zweven al losse sporen
+const VOOR = 24;      // zoveel meter vóór het front zweven al losse sporen
 export function maakMuur(scene) {
   const u = { uC: { value: new THREE.Vector2() }, uS: { value: new THREE.Vector2(10, 5) }, uW: { value: 0 }, uX: { value: -1 }, uT: { value: 0 }, uH: { value: new THREE.Vector2() } };
   const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false, uniforms: u,
@@ -30,6 +30,11 @@ void main(){
     if (s.x > -lw) { k = vec3(0.10, 0.04, 0.22); al = mix(0.35, 0.95, ver); }
     c = mix(c, k, al); a = a + (1.0 - a) * al;
   }
+  // voorbode: losse kleine wolkjes drijven voor laag 1 en laag 2 uit; hoe dichter bij de wolk, hoe meer en hoe groter
+  for (float n = 0.0; n < 1.5; n++) { float fx = uW - n * ${MUUR.EERST.toFixed(1)}, L = n < 0.5 ? 22.0 : 34.0, u = (p.x - fx) / L; if (u < -0.05 || u > 1.0 || p.y > ${MUUR.TOP.toFixed(1)}) continue;
+    vec2 g = vec2((p.x - fx) / 4.6, p.y / 4.0 - uT * 0.05), ce = floor(g), f = (fract(g) - 0.5) * vec2(4.6, 4.0); float r = h2(ce + n * 13.0 + 2.0), w = ((ce.x + 0.5) * 4.6) / L; if (r > 0.80 - 0.62 * w) continue;
+    vec2 o = vec2(h2(ce + 4.1), h2(ce + 9.3)) * 1.1 - 0.55; o.y += 0.25 * sin(uT * 1.3 + r * 20.0); float R = (0.55 + 0.5 * h2(ce + 6.6)) * (1.15 - 0.6 * w); vec2 v = f - o; float e = min(length(v) - R * 0.78, min(length(v - vec2(R * 0.72, -R * 0.12)) - R * 0.52, length(v + vec2(R * 0.72, R * 0.16)) - R * 0.55)); if (e > 0.13) continue;
+    vec3 k = n < 0.5 ? vec3(0.93, 0.96, 0.58) : vec3(0.56, 0.86, 0.42); k = v.y - v.x * 0.5 > R * 0.25 ? min(k * 1.15 + 0.05, 1.0) : k; float al = e > 0.0 ? 0.92 : 0.86; if (e > 0.0) k = vec3(0.10, 0.04, 0.22); al *= mix(0.35, 1.0, ver); c = mix(c, k, al); a = a + (1.0 - a) * al; }
   // losse sporen: zweven traag omhoog, ook een stukje vóór de wolk uit
   for (float n = 0.0; n < 1.5; n++) { vec2 g = p * (n < 0.5 ? 0.62 : 0.40) + vec2(uT * 0.25, -uT * (0.32 + 0.2 * n)); vec2 ce = floor(g), f = fract(g) - 0.5; float r = h2(ce + n * 7.0), dicht = p.x < uW ? 0.45 : 0.45 * (1.0 - (p.x - uW) / ${VOOR.toFixed(1)}); if (r < dicht && p.y < ${MUUR.TOP.toFixed(1)} + 3.0) { vec2 o = vec2(h2(ce + 3.1), h2(ce + 8.7)) * 0.6 - 0.3; float e = length(f - o), R = 0.05 + 0.09 * h2(ce + 5.5); if (e < R + 0.035) { vec3 k = e < R ? (r < 0.2 ? vec3(1.0, 0.98, 0.75) : vec3(0.80, 1.0, 0.45)) : vec3(0.10, 0.04, 0.22); c = mix(c, k, 0.9); a = a + (1.0 - a) * 0.9; } } }
   if (a < 0.01) discard; gl_FragColor = vec4(c / a, a);
