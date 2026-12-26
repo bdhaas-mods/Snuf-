@@ -29,7 +29,7 @@ export const RANGEN = ['Common', 'Rare', 'Super Rare', 'Ultimate Rare', 'Supreme
 const int = (v, a, b, d = a) => (typeof v === 'number' && isFinite(v)) ? Math.max(a, Math.min(b, Math.floor(v))) : d;
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
 const KAARTEN = ['reservevuur', 'neusraket', 'voltreffer'];
-const TELLERS = ['blubs', 'voltreffer', 'hulpjes', 'raakduiken', 'duiken', 'afstand'];
+const TELLERS = ['blubs', 'voltreffer', 'hulpjes', 'raakduiken', 'duiken', 'afstand', 'maan'];
 export const KAART_INFO = {
   reservevuur: { naam: 'Backup Fire', tekst: 'Saves you once when the spores catch you.' },
   neusraket: { naam: 'Dash Rocket', tekst: 'Two extra dashes in one run.' },

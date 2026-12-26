@@ -90,17 +90,31 @@ async function boot() {
   canvas.addEventListener('webglcontextrestored', () => { velHerstel(); resize(); });
 
   window.__knal = { game, meta, ui, world, fx, sfx, renderer, scene, camera, THREE, get state() { return { screen, phase: game.phase, paused: game.paused, lvl, s: game.sim && game.sim.s, res: game.sim && game.sim.res }; },
-    manual(on) { manual = game.stil = !!on; last = 0; }, tick(dt = 1 / 60, n = 1) { for (let i = 0; i < n; i++) game.update(dt); renderer.render(scene, camera); }, setSeed: (n) => game.setSeed(n), start: toStart, titel: toTitle, pause, resume };
+    manual(on) { manual = game.stil = !!on; last = 0; }, beeld(ms = 17) { doeVoor(); game.update(ms / 1000); renderer.render(scene, camera); doeNa(ms); }, tick(dt = 1 / 60, n = 1) { for (let i = 0; i < n; i++) game.update(dt); renderer.render(scene, camera); }, setSeed: (n) => game.setSeed(n), start: toStart, titel: toTitle, pause, resume };
   applyQ(); game.title(); game.warm(() => renderer.render(scene, camera)); await actors.prewarm({ renderer, scene, camera, world, fx }); toTitle();
   requestAnimationFrame(loop);
   ui.loaded();
   window.__knalKlaar = true;
 }
+// ---------- voordoen op de uitlegkaart: het echte tekenvlak schuift in het venster van de kaart, een foto van het stilstaande spel vult de achtergrond ----------
+const HAND = '<svg viewBox="0 0 64 64"><path d="M24 34V11a5 5 0 0 1 10 0v17l3-1a5 5 0 0 1 7 3 5 5 0 0 1 7 3 5 5 0 0 1 6 5v9c0 9-6 15-15 15h-5c-6 0-10-3-13-8L13 41c-2-4 3-8 7-5z" fill="#fff3dc" stroke="#1d1240" stroke-width="4" stroke-linejoin="round"/><path d="M34 28v8M44 31v6M51 34v5" stroke="#1d1240" stroke-width="3" stroke-linecap="round" fill="none"/></svg>';
+const doe = { aan: false, t: 0, foto: null, el: null, oud: '' };
+function doeZet() { const v = document.querySelector('.kfilm'); if (!v) return; const r = v.getBoundingClientRect(), b = v.clientLeft, S = canvas.style, E = doe.el.style, w = r.width - 2 * b, h = r.height - 2 * b, z = [r.left, r.top, w, h].map((q) => q.toFixed(1)).join(); if (z === doe.plek) return; doe.plek = z; for (const q of [S, E]) { q.left = r.left + b + 'px'; q.top = r.top + b + 'px'; q.width = w + 'px'; q.height = h + 'px'; } E.fontSize = h / 27 + 'px'; }
+function doeUit() { doe.aan = false; canvas.classList.remove('demo'); canvas.style.cssText = 'touch-action:none'; doe.el.hidden = true; doe.foto.remove(); }
+/** vóór het beeld: is de kaart weg, dan staat het tekenvlak meteen weer op zijn plek */
+function doeVoor() { if (doe.aan && !game.demo) doeUit(); }
+/** na het beeld (zelfde tel, dan staat het plaatje er nog) */
+function doeNa(ms) {
+  if (game.demoWil && !doe.aan) { document.documentElement.style.setProperty('--beeld', W / H); if ((doe.t += ms) < 360) return; doe.t = 0; const f = doe.foto || (doe.foto = document.createElement('canvas')); f.className = 'demofoto'; f.width = canvas.width; f.height = canvas.height; f.getContext('2d').drawImage(canvas, 0, 0); canvas.after(f);
+    if (!doe.el) { doe.el = document.createElement('div'); doe.el.id = 'doe'; doe.el.innerHTML = `<b class="n"></b><div class="r"></div><div class="h">${HAND}</div><b class="t"></b>`; document.body.append(doe.el); } doe.el.hidden = false; doe.el.querySelector('.n').textContent = document.querySelector('.kfilm b')?.textContent || ''; doe.oud = ''; canvas.classList.add('demo'); doe.aan = true; doe.plek = ''; doeZet(); game.demoStart(); game.update(0.02); renderer.render(scene, camera); return; }
+  if (!game.demoWil) doe.t = 0; if (!doe.aan || !game.demo) return; doeZet(); const p = game.paused; canvas.style.visibility = p ? 'hidden' : ''; doe.el.hidden = p; const h = game.demo.hand, k = h.in + h.txt + h.kl; if (k === doe.oud) return; doe.oud = k; doe.el.classList.toggle('in', h.in); const t = doe.el.querySelector('.t'); t.textContent = h.txt; t.className = 't ' + h.kl;
+}
+addEventListener('resize', () => { if (doe.aan) { document.documentElement.style.setProperty('--beeld', innerWidth / innerHeight); doeZet(); } });
 function loop(now) {
   requestAnimationFrame(loop); if (manual) return;
   const ms = last ? now - last : 16.7;
   if (game.phase === 'uitslag' && ms < 45) return;            // onder het uitslagbord en in de winkel: 20 beelden/s is genoeg
   last = now; if (game.phase !== 'uitslag') watch(ms);
-  game.update(Math.min(ms, 250) / 1000); renderer.render(scene, camera);
+  doeVoor(); game.update(Math.min(ms, 250) / 1000); renderer.render(scene, camera); doeNa(ms);
 }
 ui.loading(0.35); actors.loadActors().then(() => { ui.loading(0.85); return new Promise((ok) => setTimeout(ok, 30)); }).then(boot).catch((e) => { console.error(e); if (window.knalFout) window.knalFout(); });

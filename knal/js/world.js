@@ -350,6 +350,15 @@ function gras2D(n) {   // alleen lijntjes, doorzichtig: 15 × 15 m
   for (let k = 0; k < 26; k++) { const px = rr(N), py = rr(N), h = rr(12, 22), d = k % 3 === 0; T(px, py, (a, b) => { x.strokeStyle = d ? 'rgba(255,255,255,.9)' : 'rgba(0,0,0,.95)'; x.lineWidth = n === 1 ? 4.5 : 3.5; for (const [o, t] of [[-7, -10], [0, 0], [7, 11]]) { x.beginPath(); x.moveTo(a + o * 0.6, b); x.quadraticCurveTo(a + o, b - h * 0.6, a + t, b - h * (o ? 0.8 : 1.1)); x.stroke(); } }); }
   for (let k = 0; k < 9; k++) { const px = rr(N), py = rr(N), r = rr(26, 54); T(px, py, (a, b) => { x.fillStyle = 'rgba(0,0,0,.6)'; x.beginPath(); x.ellipse(a, b, r, r * 0.24, 0, 0, 7); x.fill(); }); } return tex(c, true, true);
 }
+/** happen uit de maan: elke klap neemt er één; na twaalf is hij op en hangt er weer een verse */
+export const HAPPEN = 13; const HAP = [[1, 0], [0.80, 0.58], [0.80, -0.58], [0.52, 0.04], [0.44, 0.78], [0.42, -0.60], [0.24, 0.40], [0.06, -0.20], [0.10, -0.86], [0.02, 0.84], [-0.22, 0.28], [-0.26, -0.56]];      // van rechtsboven af opgegeten, tot er een sikkeltje over is
+function maanHappen(t, n, R, inkt) {
+  const c = t.image, x = c.getContext('2d'), s = c.width / 384, m = 192; if (!t.gaaf) { t.gaaf = document.createElement('canvas'); t.gaaf.width = t.gaaf.height = c.width; t.gaaf.getContext('2d').drawImage(c, 0, 0); }
+  x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'copy'; x.drawImage(t.gaaf, 0, 0); x.setTransform(s, 0, 0, s, 0, 0); x.globalCompositeOperation = 'source-over'; x.save(); x.beginPath(); x.arc(m, m, R + 8, 0, 7); x.clip();
+  const L = []; for (let i = 0; i < n; i++) { const [p, q0] = HAP[i], h = Math.atan2(q0, p) - 0.75, d = Math.hypot(p, q0) * R, r = 33 + (i * 3 % 4), a = m + Math.cos(h) * d, b = m + Math.sin(h) * d; L.push([a, b, r]); for (let j = -2; j <= 2; j++) { const q = h + Math.PI + j * 0.72; L.push([a + Math.cos(q) * r * 0.78, b + Math.sin(q) * r * 0.78, r * 0.42]); } }
+  const vul = (e) => { for (const [a, b, r] of L) { x.beginPath(); x.arc(a, b, r + e, 0, 7); x.fill(); } };
+  x.globalCompositeOperation = 'source-atop'; x.fillStyle = inkt; vul(5.5); x.globalCompositeOperation = 'destination-out'; x.fillStyle = '#000'; vul(0); x.restore(); t.needsUpdate = true;
+}
 function maan2D(n) {
   const N = 384, [c, x] = canvas(N * 3, N * 3), m = N / 2, R = 104, O = (a, b, r, col) => { x.fillStyle = col; x.beginPath(); x.arc(m + a, m + b, r, 0, 7); x.fill(); }, K = [[30, -30, 20], [-38, -12, 15], [8, 40, 27], [-14, -64, 11], [-50, 40, 12], [66, 16, 9], [52, 56, 12]];
   x.scale(3, 3);      // scherp, ook als de maan het halve beeld vult
@@ -404,9 +413,9 @@ void main(){
 }` }));
   const sky = new THREE.Mesh(g, m); sky.renderOrder = 900; root.add(sky);
   const mt0 = moonTex(), mt = {}; const moon = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...G, map: { value: mt0 }, uDof: { value: 0.34 }, uZicht: { value: 1 } }, vertexShader: `varying vec2 u; uniform float uCamY; void main(){ ${CL} u = uv; float a = min(uCamY / 110.0, 1.0), b = smoothstep(110.0, 400.0, uCamY), k = smoothstep(350.0, 480.0, uCamY), R = 0.42 + 0.22 * a + 2.1 * b * b; vec2 c = vec2(0.26 * asp + 0.10 * b, 0.50 - a * 0.05 + 0.25 * b + 3.6 * k);      // hoe dichter je bij hem komt, hoe groter de maan
- gl_Position = vec4((c.x + position.x * R) / asp, c.y + position.y * R, 0.9999, 1.0); }`, fragmentShader: 'varying vec2 u; uniform sampler2D map; uniform float uDof, uZicht; void main(){ vec4 q = texture2D(map, u); gl_FragColor = vec4(mix(q.rgb, vec3(0.45, 0.32, 0.72), uDof), q.a * uZicht); }' })); moon.renderOrder = -60; root.add(moon); onStyle((n) => { moon.material.uniforms.uDof.value = n === 4 ? 0 : 0.34; moon.material.uniforms.map.value = n ? mt[n] || (mt[n] = maan2D(n)) : mt0; });
+ gl_Position = vec4((c.x + position.x * R) / asp, c.y + position.y * R, 0.9999, 1.0); }`, fragmentShader: 'varying vec2 u; uniform sampler2D map; uniform float uDof, uZicht; void main(){ vec4 q = texture2D(map, u); gl_FragColor = vec4(mix(q.rgb, vec3(0.45, 0.32, 0.72), uDof), q.a * uZicht); }' })); moon.renderOrder = -60; root.add(moon); let happen = 0; const hap = (k = happen) => { happen = k; const w = moon.material.uniforms.map.value; if ((w.hap || 0) === k) return; w.hap = k; maanHappen(w, k, w.st ? 104 : 92, ['#6a4a94', '#160826', '#ff5a3c', '#8a62b0', '#2b2430', '#160826'][w.st || 0]); }; onStyle((n) => { moon.material.uniforms.uDof.value = n === 4 ? 0 : 0.34; const w = n ? mt[n] || (mt[n] = maan2D(n)) : mt0; w.st = n; moon.material.uniforms.map.value = w; hap(); });
   const aur = new THREE.Mesh(new THREE.PlaneGeometry(2, 1, 60, 5), reg(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { ...G, uCam }, vertexShader: `varying vec3 c; uniform float uCamY, uTime; uniform vec2 uCam; void main(){ float k = position.y + 0.5, x = position.x * 2.2 + uCam.x * 0.004, w = 0.28 * sin(x * 1.6 + uTime * 0.25) + 0.13 * sin(x * 3.7 - uTime * 0.4); float a = smoothstep(32.0, 62.0, uCamY) * (1.0 - k) * (1.0 - k) * smoothstep(0.0, 0.12, k + 0.02) * (0.6 + 0.4 * sin(x * 21.0 + uTime)); c = mix(vec3(0.15, 0.95, 0.70), vec3(0.75, 0.20, 1.0), k) * a * 0.62; gl_Position = vec4(position.x, 0.05 + w + k * 0.95, 0.9998, 1.0); }`, fragmentShader: 'varying vec3 c; void main(){\n#if STIJL > 0\n float l = max(c.g, c.b); gl_FragColor = vec4(c / max(l, 0.01) * floor(l * 7.0) / 7.0, 1.0);\n#else\n gl_FragColor = vec4(c, 1.0);\n#endif\n}' }))); aur.renderOrder = -59; root.add(aur);
-  for (const o of root.children) o.frustumCulled = false; return { root, sky, moon, aur, uCam };
+  for (const o of root.children) o.frustumCulled = false; return { root, sky, moon, aur, uCam, hap };
 }
 
 // ---------------------------------------------------------------------------
@@ -804,6 +813,8 @@ export function createWorld(scene, opts = {}) {
     setGates(L) { L.map(poort).forEach((q, i) => { const g = W.gates[i]; if (!g) return; const o = g.dik; g.x = q.x; g.dik = q.dik; if (o !== q.dik) { zwam.leeg(g); zwam.vul(g, i); } }); zwam.herzet(); end.position.x = W.bordX(); for (const s of strips) s.k.fill(-99999); },
     setGang(i, A, bas = 0) { const g = W.gates[i]; if (!g) return; g.bas = bas; zwam.leeg(g); zwam.herzet(); for (let k = 0; k < g.gang.length; k++) if (A && A[k]) { g.gang[k] = A[k]; zwam.hap(g, k, A[k]); } },
     eet(i, k, bits) { const g = W.gates[i]; if (!g || k < 0 || k >= g.gang.length) return; const n = (bits & ~g.gang[k]) >>> 0; if (!n) return; g.gang[k] |= n; zwam.hap(g, k, n); let y = 0, c = 0; for (let r = 0; r < RIJEN; r++) if (n >>> r & 1) { y += r + 0.5; c++; } g.vers.set(k * KOL + 1, y / c, 1); },
+    /** n = hoe vaak de maan al geraakt is */
+    maanHap(n) { sky.hap(n % HAPPEN); },
     maanZicht(k) { sky.moon.material.uniforms.uZicht.value = k; sky.moon.visible = k > 0.002; },
     setHuid(i, y, achter = false) { const g = W.gates[i]; if (!g) return; if (y === null || y === undefined) { g.huid[0] = g.huid[1] = null; return; } const k = achter ? 1 : 0; if (g.huid[k]) return; g.huid[k] = { y: clamp(y, 1.4, HX + 20), t: 0 }; g.shake = Math.max(g.shake, 1); },
     // 2 = alles · 1 = licht per hoekpunt, minder wolken · 0 = ook zonder verste rug, voorgrond en middelste rij, weinig vonkjes

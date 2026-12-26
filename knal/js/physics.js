@@ -636,7 +636,7 @@ export function createSim(cfg) {
   function muurStap(dt) {
     if (!s.portierDone || REGEL.muur <= 0) return; const G0 = Math.min(5, gebied(s.x)), dx = s.x - s.px, vh = Math.abs(dx) > 12 ? 0 : dx / dt; if (s.af === undefined) { s.af = -MUUR.START; s.afV = 0; s.duw = s.duwV = 0; s.wolkT = 0; }
     // Hij is een echt ding dat achter je aan rolt, met zijn eigen vaart. Vlieg je hard, dan bouw je dus een voorsprong op, en die houd je: ook dwars door een zwam heen.
-    const rit = !ONVEILIG.includes(s.mode) && s.mode !== 'boor', sloom = s.mode === 'ren' || s.hopje, V = Math.max(MUUR.V[G0], st.maxSpeed * MUUR.TOPDEEL) * REGEL.muur * XK * Math.min(1, 0.4 + s.t / 12) * (1 + Math.min(MUUR.TOPGROEI, s.t * MUUR.GROEI)); let v = V - vh + Math.max(0, -s.af - 60) * MUUR.HIJG;
+    const rit = !ONVEILIG.includes(s.mode) && s.mode !== 'boor', sloom = s.mode === 'ren' || s.hopje, V = Math.max(MUUR.V[G0], st.maxSpeed / Math.max(1, REGEL.top) * MUUR.TOPDEEL) * REGEL.muur * XK * Math.min(1, 0.4 + s.t / 12) * (1 + Math.min(MUUR.TOPGROEI, s.t * MUUR.GROEI)); let v = V - vh + Math.max(0, -s.af - 60) * MUUR.HIJG;
     if (sloom) v = Math.max(Math.min(v, (s.vx + 10) * XK), -s.af / MUUR.INHAAL);      // sjok je, dan komt een verre wolk sneller dichterbij: anders sta je eindeloos te wachten
     if (rit) v = s.af > -28 ? -clamp((s.af + 28) * 1.6, 16, 70) : Math.min(v, 0);      // op een rit haalt hij je nooit in
     else if (s.mode === 'boor') { const muurX = gates[s.gate].x - 6 - s.x; if (s.af > muurX - 1) v = -vh - Math.max(0, s.af - muurX) * 4; }      // een zwam houdt hem tegen, tot jij erdoor bent
