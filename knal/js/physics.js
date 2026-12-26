@@ -1,5 +1,6 @@
 // physics.js — pure, deterministische simulatie (geen three, geen DOM, geen Math.random/Date).
 // Vaste stap STEP. De buitenwereld doet: launch() / tap() / step(), en leest `s`, `ents` en `events`.
+import { LAVA, ROOD, BREEK, isWeg } from './stand.js';
 import { MUUR, WORM, ZWAM, VERDIEP, VERDIEPEN, kmh, diamanten, diaRijen, diaWeg, ZWAM_HX, HELPERS, ZAKKEN, ZAK_GELD, WAARDE, gebied, GATES, END_SIGN, portierHp, koCoins, gulleCoins, TOUGH_X, TOUGH_T, COIN_K, KOL, RIJEN, HAP, kolommen, gangVan, gangDiepte, gangMeters, schatRij, METER_GROEN, METER_ORANJE, METER_TEMPO, bijBuit, BIJ_TIJD, BIJ_TIK, bijLek, karTijd, karBuit } from './balance.js';
 import { REGEL, isUit } from './regel.js';
 
@@ -20,16 +21,17 @@ const GELDRIJ = [1, 2, 2, 3, 3];      // verderop hangt het geld in meer rijen b
 // nooit zomaar stil: onder VAL kost elke smak je een leven, na de derde krabbelt hij op en sjokt hij verder (VX). Tik = een sprongetje; raak je dan iemand, dan zit je er weer bovenop (RED)
 export const REN = { VX: 5.5, VAL: 13, KEER: 3, HOP: 21, HOPV: 9.5, RED: 21, MOE: 1.5, VOLK: 2.6, LAAD: 0.24 };
 // hoog in de lucht is de lucht dun: daar trekt de zwaartekracht minder hard aan je op weg omhoog, dus een goede klap brengt je echt ver
-export const MAAN_STOF = 2, MAAN_VAL = 4.6, MAAN = 600, RUIMTE = 150;      // vanaf deze hoogte (m) ben je in de ruimte
+export const MAAN_STOF = 2, MAAN_VAL = 4.6, MAAN = 600, PLANEET = 1250, RUIMTE = 150;      // vanaf deze hoogte (m) ben je in de ruimte
 // hoe hoger, hoe minder de grond aan je trekt; hoe ver (u, 0..1) hangt af van hoe ver je in het spel bent, zodat de ruimte en de maan pas later komen
 const trekkracht = (y, u) => G_UP * (1 - (0.44 + 0.14 * u) * Math.max(0, Math.min(1, (y - 14) / 14)) - 0.24 * u * Math.max(0, Math.min(1, (y - 55) / 95)) - 0.055 * u * Math.max(0, Math.min(1, (y - 260) / 190)));
-const valV = (y) => y > RUIMTE ? -36 : V_TERM;      // in de ruimte zak je rustiger
+const valV = (y) => y > 620 ? -52 : y > RUIMTE ? -36 : V_TERM;      // in de ruimte zak je rustiger
 // hoe verder in het spel, hoe minder volk op straat en in de lucht: dan heb je je vaart echt nodig
 const DUN = [1, 0.86, 0.69, 0.54, 0.42, 0.32], dun = (x) => { let i = 0; while (i < GATES.length && x >= GATES[i].x) i++; const a = i ? GATES[i - 1].x : 0, b = i < GATES.length ? GATES[i].x : a + 6000, u = Math.max(0, Math.min(1, (x - a) / (b - a))); return DUN[i] + (DUN[Math.min(5, i + 1)] - DUN[i]) * u * 0.6; };
 // iedereen beweegt ongeveer met jou mee: het verschil in vaart groeit bijna niet meer als jij heel hard gaat
 const verschil = (v, m) => { const r = (1 - m) * v; return v < 55 ? r : (1 - m) * (55 + (v - 55) * 0.16); };
 const SPAWN_AHEAD = 66, DESPAWN = 14;
-const VAL_C = (MAAN - 10 * MAAN_VAL) / MAAN_VAL ** 3;      // zo is hij in precies MAAN_VAL tellen beneden
+const PLAN_VAL = 6.2, valC = (top, T) => (top - 10 * T) / T ** 3;      // zo is hij in precies zoveel tellen beneden
+export const NIEUW = new Set(['aster', 'rog', 'sterkwal', 'portaal', 'maanling']);      // wat er boven de oude maan leeft
 export const STEEL = 22.6 + ZWAM_HX;      // vanaf hier begint de hoed
 const BEK = 0.7, PLAFOND = 18.5, BAL_MAX = 60, BAL_G = 34, VLEES_G = 5.5, VLEES_REM = 2.6, KRUIP = 5, KLEM = 13, KETS = 0.5, PLAK_T = 0.75;      // hap-afstand voor Snuf (m); hoogste punt waar je binnenkomt; de bal: hoogste vaart, zwaartekracht in lege ruimte en in vlees, hoe stroperig vlees is, kruipvaart en hoelang hij die volhoudt, terugkaats op de bodem
 const TAU = Math.PI * 2;
@@ -68,6 +70,11 @@ export const HELPER_DEF = {
   ballon:    { hw: 1.70, h: 4.4, run: 0 },          // geldballon: vlieg erdoorheen en hij knapt
   astro:     { hw: 2.00, h: 4.2, run: 0 },          // paddenstoelmannetje in een ruimtepak: raak hem en je zweeft hoger
   ufo:       { hw: 3.40, h: 3.8, run: 0 },          // alien in zijn vliegende schotel: een flinke stoot vooruit en omhoog
+  aster:     { hw: 3.20, h: 5.6, run: 0 },          // asteroïde vol diamanten: breekt open
+  rog:       { hw: 4.00, h: 2.6, run: 0 },          // sterrenrog: slingert je vooruit en omhoog
+  sterkwal:  { hw: 2.80, h: 3.4, run: 0 },          // sterrenkwal: de beste trampoline die er is
+  portaal:   { hw: 2.60, h: 6.4, run: 0 },          // sterrenpoort: een heel stuk hoger er weer uit
+  maanling:  { hw: 2.70, h: 5.0, run: 0 },          // bewoner van de kapotte maan op zijn eigen brokje
   walvis:    { hw: 3.60, h: 3.6, run: 0, air: true },      // wolkenwalvis: zwemt heel hoog; je zakt in zijn spuitgat, pompt hem vol en hij blaast je nog veel hoger
   wolk:      { hw: 2.70, h: 1.5, run: 0 },          // slaapwolk: een trampoline in de lucht
 };
@@ -107,6 +114,7 @@ export function createSim(cfg) {
   const portier = { n: cfg.portier ? cfg.portier.n : 0, hp: 0 }; portier.max = portierHp(portier.n); portier.hp = cfg.portier && cfg.portier.hp != null ? cfg.portier.hp : portier.max;
   let boosts = cfg.boosts || {};
   const s = {
+    nMaan: cfg.maan | 0, weg: isWeg(cfg.maan | 0), brand: 0, meteoren: [], vuurT: 3,
     mode: 'klaar', x: LAUNCH_X, y: LAUNCH_Y, px: LAUNCH_X, py: LAUNCH_Y, vx: 0, vy: 0, t: 0, modeT: 0, modeMax: 0,
     dives: Math.min(st.maxDives + (boosts.raket ? 2 : 0), st.maxDives + 2), maxDives: st.maxDives, meter: 0,
     dive: 0, diveT: 0, auto: false, diveY: 0, apex: LAUNCH_Y, spin: false, buf: 0,
@@ -123,7 +131,7 @@ export function createSim(cfg) {
   let wieZak = [], vlZak = [];      // om de beurt een ander typetje, nooit drie dezelfde op een rij
   const trek = (zak, n) => { if (!zak.length) { for (let i = 0; i < n; i++) zak.push(i); for (let i = n - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)), t = zak[i]; zak[i] = zak[j]; zak[j] = t; } } return zak.pop(); };
   // vijf lagen lucht boven elkaar, elk met een eigen vulling, tot hoog bij de maan
-  const LAAG_HOOG = 5, LAGEN = [[11.5, 7], [19, 7.5], [27, 7.5], [35, 8.5], [44, 9], [56, 10], [70, 11], [85, 13], [102, 15], [121, 17], [142, 14], [160, 16], [180, 18], [202, 20], [226, 22], [252, 25], [282, 28], [314, 32], [350, 34], [388, 36], [428, 40], [472, 44], [520, 46], [570, 18]], nextSky = [70, 95, 80, 105, 88, ...Array(19).fill(0)], R5 = rng((cfg.seed || 1) ^ 0x1d872b4); let nextVeer = Infinity;
+  const LAAG_HOOG = 5, LAGEN = [[11.5, 7], [19, 7.5], [27, 7.5], [35, 8.5], [44, 9], [56, 10], [70, 11], [85, 13], [102, 15], [121, 17], [142, 14], [160, 16], [180, 18], [202, 20], [226, 22], [252, 25], [282, 28], [314, 32], [350, 34], [388, 36], [428, 40], [472, 44], [520, 46], [570, 18], [598, 30], [634, 34], [674, 38], [718, 40], [764, 42], [812, 44], [862, 46], [914, 48], [968, 50], [1024, 52], [1082, 52], [1140, 50], [1196, 20]], LAAG_WEG = 24, R6 = rng((cfg.seed || 1) ^ 0x33c1d97), RM = rng((cfg.seed || 1) ^ 0x5e1f0a3), nextSky = [70, 95, 80, 105, 88, ...Array(32).fill(0)], R5 = rng((cfg.seed || 1) ^ 0x1d872b4); let nextVeer = Infinity;
   function add(type, kind, x, y, def, run) {
     const e = free.pop() || {};
     e.id = uid++; e.type = type; e.kind = kind; e.x = e.px = x; e.y = e.py = e.y0 = y; e.vx = run; e.hw = def.hw; e.h = def.h; e.fly = !!(def.fly || def.air); e.alive = true; e.ph = R() * 6.283; e.n = 0; e.run = run; e.mee = 1; e.zn = 0; e.wie = undefined; e.rit = false; e.deel = 0; e.rijk = 0; e.vast = false; e.eigen = type === 'hulp'; e.webStuk = false;
@@ -183,6 +191,13 @@ export function createSim(cfg) {
     if (REGEL.lucht > 0) for (let l = 0; l < LAGEN.length; l++) while (nextSky[l] < lim) {
       if (l >= LAAG_HOOG && Math.max(s.y, s.vy > 0 ? s.walvisT || 0 : 0) < LAGEN[l][0] - 14) { nextSky[l] = lim + 1; break; }      // zo hoog hangt er alleen iets als je er ook komt
       if (l >= LAAG_HOOG && LAGEN[l][0] < STEEL + 60) { const g = nearGate(nextSky[l]) || nearGate(nextSky[l] + 26); if (g) { nextSky[l] = g.x + g.dik + 16; continue; } }      // niets in de steel of de hoed van een Reuzenzwam
+      if (l >= LAAG_WEG) {      // voorbij de oude maan: alleen als die weg is
+        if (!s.weg) { nextSky[l] = lim + 1; break; } const x = nextSky[l], [y0, dy] = LAGEN[l], y = y0 + R6() * dy, q = R6(), k = q < 0.27 ? 'aster' : q < 0.44 ? 'sterkwal' : q < 0.59 ? 'rog' : q < 0.72 ? 'maanling' : q < 0.80 ? 'portaal' : ''; let br = 7;
+        if (k === 'portaal' && y0 > 1090) { nextSky[l] = x + 40; continue; }
+        if (k) { add('wolk', k, x, y, HELPER_DEF[k], 5); if (k === 'aster' && R6() < 0.45) { add('wolk', 'aster', x + 9, y + 5 - 10 * R6(), HELPER_DEF.aster, 5); br = 16; } }
+        else { const n = 9 + Math.floor(R6() * 5); for (let i = 0; i < n; i++) { const e = add('ster', 'ster', x + i * 2.6, y + Math.sin(i / (n - 1) * TAU) * 3, { hw: 0.7, h: 0.7 }, 0); e.deel = 1; e.rijk = 9 + 0.5 * (l - LAAG_WEG); } br = n * 2.6; }
+        nextSky[l] += br + (24 + R6() * 36) / REGEL.lucht; continue;
+      }
       const x = nextSky[l], [y0, dy] = LAGEN[l], y = y0 + R5() * dy, q = R5(); let br = 6;
       const vlieger = (dx, h) => { add('blub', 'vlieger', x + dx, h, BLUBS.vlieger, BLUBS.vlieger.run).zn = trek(vlZak, 4); }, rij = Math.min(2, GELDRIJ[gebied(x)] || 1), biljet = (dx, h) => { for (let q = 0; q < rij; q++) add('ster', 'ster', x + dx + q * 1.2, h + q * 1.7, { hw: 0.7, h: 0.7 }, 0).deel = 1 / rij; };
       if (l >= LAAG_HOOG) {      // hoe hoger, hoe meer elk biljet waard is; verder is het er stil
@@ -535,22 +550,38 @@ export function createSim(cfg) {
   function hop() { s.hopCd = 5; s.vy = 26; s.dive = 0; s.apex = s.y; s.vx += 1.5; ev('hop'); }
   // ---------- de maan: zo hoog dat je ertegenaan knalt. fase 1 = in de stofwolk, 2 = op een gloeiend brok naar beneden, 3 = de inslag veegt alles weg
   function maanRaak() {
-    const v = s.vx; setMode('maan', 9); s.fase = 1; s.bewaar = v; s.vMaan = Math.max(8, v);
-    s.y = MAAN; s.vx = s.vMaan; s.vy = 0; s.heet = 0; s.golf = 0; coins(400); ev('maanraak');
+    const v = s.vx; setMode('maan', 9); s.fase = 1; s.bewaar = v; s.vMaan = Math.max(8, v); s.top = s.weg ? PLANEET : MAAN; s.valD = s.weg ? PLAN_VAL : MAAN_VAL; if (!s.weg) s.nMaan++;
+    s.y = s.top; s.vx = s.vMaan; s.vy = 0; s.heet = 0; s.golf = 0; coins(s.weg ? 2400 : 400); ev('maanraak', { n: s.nMaan, planeet: !!s.weg });
+  }
+  // ---------- vuurballen: vallen naast je mee, komen af en toe zomaar uit de lucht, en als de maan breekt regent het brokstukken
+  function meeVuur() {
+    if (s.weg || s.nMaan < LAVA) return; const breek = s.nMaan >= BREEK, n = breek ? 13 : Math.min(9, 2 + s.nMaan - LAVA);
+    for (let i = 0; i < n; i++) { const k = i % 2 ? -1 : 1, d = 6 + (i >> 1) * 5.5 + RM() * 4; s.meteoren.push({ id: ++uid, mee: true, dx: k * d + 3, dy: -7 + RM() * 26, x: s.x + k * d, y: s.y, vx: s.vx * XK, vy: -10, m: breek ? 1.2 + RM() * 2.2 : 0.7 + RM() * 0.7 }); }
+  }
+  function vuurStap(dt) {
+    const L = s.meteoren, val = s.mode === 'maan' && s.fase === 2; if (s.brand) s.brand += dt;
+    if (s.portierDone && !s.ended && s.mode !== 'boor' && s.mode !== 'maan' && (s.brand || (!s.weg && s.nMaan >= LAVA)) && (s.vuurT -= dt) <= 0) {
+      s.vuurT = s.brand ? (s.brand < 16 ? 0.28 + RM() * 0.5 : 1.2 + RM() * 1.8) : s.nMaan >= ROOD ? 2.5 + RM() * 4 : 6 + RM() * 9;
+      const vy = -62 - RM() * 22, hoog = s.y > 110, y = Math.max(0, s.y) + 62, T = (hoog ? 62 : y) / -vy, vx = -10 - RM() * 16, land = s.x + s.vx * XK * T + 4 + RM() * 44; if (hoog || !nearGate(land)) L.push({ id: ++uid, x: land - vx * T, y, vx, vy, m: s.brand ? 0.9 + RM() * 2.4 : 0.8 + RM() * 0.9 });
+    }
+    for (let i = L.length - 1; i >= 0; i--) { const m = L[i];
+      if (m.mee && val) { m.x = s.x + m.dx * Math.min(1, 0.25 + s.valT * 0.7); m.y = s.y + m.dy * Math.min(1, s.valT * 0.7); m.vx = s.vx * XK; m.vy = s.vy; } else { if (m.mee) { m.mee = false; m.vx = 0; m.vy = Math.max(-110, m.vy); } m.x += m.vx * dt; m.y += m.vy * dt; }
+      if (m.y <= 0) { L.splice(i, 1); killRadius(m.x, 4 + 1.6 * m.m, 'knal', 9); ev('meteoor', { x: m.x, m: m.m }); } else if (m.y < s.y - 95 || m.x < s.x - 90) L.splice(i, 1);
+    }
   }
   function maanStap(dt) {
     if (s.fase === 1) {      // je vaart loopt gewoon door, en de stofwolk gaat met je mee
-      s.y = MAAN; s.vx = s.vMaan; for (const g of gates) if (s.x > g.x - 6) g.seen = g.over = true;
+      s.y = s.top; s.vx = s.vMaan; for (const g of gates) if (s.x > g.x - 6) g.seen = g.over = true;
       if (s.modeT > MAAN_STOF) {
-        const L = s.vMaan * XK * MAAN_VAL, x0 = s.x;      // valt het brok straks door een Reuzenzwam? Dan schuif je in de stofwolk ongezien een stuk op
-        for (const g of gates) if (s.x < g.x + g.dik + 34 && s.x + L > g.x - 60) { const voor = gates.filter((q) => q.x < g.x).reduce((m, q) => Math.max(m, q.x + q.dik + 34), 20); if (s.x > g.x - 12) { s.x = g.x + g.dik + 34; g.seen = g.over = true; } else { s.x = Math.max(voor, g.x - 60 - L); s.vMaan = Math.min(s.vMaan, Math.max(4, (g.x - 60 - s.x) / (XK * MAAN_VAL))); } }
-        if (s.x !== x0) s.px = s.x; s.fase = 2; s.valT = 0; s.vy = -10; s.vx = s.vMaan; ev('maanval');
+        const L = s.vMaan * XK * s.valD, x0 = s.x;      // valt het brok straks door een Reuzenzwam? Dan schuif je in de stofwolk ongezien een stuk op
+        for (const g of gates) if (s.x < g.x + g.dik + 34 && s.x + L > g.x - 60) { const voor = gates.filter((q) => q.x < g.x).reduce((m, q) => Math.max(m, q.x + q.dik + 34), 20); if (s.x > g.x - 12) { s.x = g.x + g.dik + 34; g.seen = g.over = true; } else { s.x = Math.max(voor, g.x - 60 - L); s.vMaan = Math.min(s.vMaan, Math.max(4, (g.x - 60 - s.x) / (XK * s.valD))); } }
+        if (s.x !== x0) s.px = s.x; s.fase = 2; s.valT = 0; s.vy = -10; s.vx = s.vMaan; meeVuur(); ev('maanval');
       } return;
     }
     if (s.fase === 2) {
-      s.valT += dt; s.vy = -(10 + 3 * VAL_C * s.valT * s.valT); s.vx = s.vMaan; s.y = MAAN - 10 * s.valT - VAL_C * s.valT ** 3; s.heet = Math.pow(clamp((MAAN - s.y) / (MAAN - RUIMTE), 0, 1), 0.8);      // eerst traag door de wolk, dan steeds sneller; vuurrood zodra hij de ruimte uit komt
-      for (let i = 0; i < ents.length; i++) { const e = ents[i]; if (e.alive && e.type === 'blub' && e.y > 3 && Math.abs(e.x - s.x) < 4 && Math.abs(e.y - s.y) < 5) kill(e, 'slak'); else if (e.alive && (e.kind === 'astro' || e.kind === 'ufo') && Math.abs(e.x - s.x - 2) < 7 && Math.abs(e.y - s.y) < 8) { e.alive = false; ev(e.kind, { id: e.id, x: e.x, y: e.y + 1.2, coins: coins(20) }); } }
-      if (s.y <= 0) { s.y = 0; s.vy = 0; s.vx = 3; s.fase = 3; s.golf = 6; s.klapX = s.x; s.klapT = 0; ev('maanklap'); } return;
+      s.valT += dt; { const C = valC(s.top, s.valD); s.vy = -(10 + 3 * C * s.valT * s.valT); s.y = s.top - 10 * s.valT - C * s.valT ** 3; } s.vx = s.vMaan; s.heet = Math.pow(clamp((s.top - s.y) / (s.top - RUIMTE), 0, 1), 0.8);      // eerst traag door de wolk, dan steeds sneller; vuurrood zodra hij de ruimte uit komt
+      for (let i = 0; i < ents.length; i++) { const e = ents[i]; if (e.alive && e.type === 'blub' && e.y > 3 && Math.abs(e.x - s.x) < 4 && Math.abs(e.y - s.y) < 5) kill(e, 'slak'); else if (e.alive && (e.kind === 'astro' || e.kind === 'ufo' || NIEUW.has(e.kind)) && Math.abs(e.x - s.x - 2) < 7 && Math.abs(e.y - s.y) < 8) { e.alive = false; ev(e.kind, { id: e.id, x: e.x, y: e.y + 1.2, coins: coins(20) }); } }
+      if (s.y <= 0) { s.y = 0; s.vy = 0; s.vx = 3; s.fase = 3; s.golf = 6; s.klapX = s.x; s.klapT = 0; if (!s.weg && s.nMaan >= BREEK) { s.weg = true; s.brand = 0.001; } ev('maanklap', { breek: s.brand === 0.001 }); } return;
     }
     s.klapT += dt; s.golf = 6 + 78 * Math.min(1, s.klapT / 0.34);      // de schokgolf: iedereen in beeld in één keer weggevaagd
     for (let i = 0; i < ents.length; i++) { const e = ents[i]; if (e.alive && (e.type === 'blub' || e.type === 'wolk') && Math.abs(e.x - s.klapX) < s.golf && e.y < s.golf * 0.6 + 4) { if (e.type === 'blub') kill(e, 'slak'); else { e.alive = false; coins(8); } } }
@@ -671,7 +702,7 @@ export function createSim(cfg) {
       if (s.dive === 1) { s.diveT -= dt; s.vy = -DASH_V; if (s.diveT <= 0) { s.dive = 2; s.vy = -DASH_V; ev('duikval', { auto: s.auto }); } }
       else if (s.dive === 2) s.vy = -DASH_V;
       else { if (s.vy > 26 && s.y > 1) { if (!s.wchk) { s.wchk = true; zoekWalvis(); } } else if (s.vy < 0) s.wchk = false; s.vy -= (s.vy > 0 ? omhoogG(s.y) : G_DOWN) * dt; { const T = valV(s.y); if (s.vy < T) s.vy = s.vy < T - 3 ? s.vy + 160 * dt : T; } }
-      if (s.y >= MAAN && s.vy > 0) { maanRaak(); }
+      if (s.y >= (s.weg ? PLANEET : MAAN) && s.vy > 0) { maanRaak(); }
       if (s.y > RUIMTE && !s.ruimte) { s.ruimte = true; ev('ruimte'); }
       if (s.y > 14 && st.meewind && s.vx < st.maxSpeed * 1.1) s.vx += st.meewind * dt;      // in de lucht blijft je vaart gelijk; met Meewind win je hoog in de lucht zelfs iets
       s.y += s.vy * dt;
@@ -749,7 +780,7 @@ export function createSim(cfg) {
     if (!s.portierDone && s.x >= PORTIER_X - 1.4) hitPortier();
     if (!s.signed && s.x >= END_SIGN) { s.signed = true; res.munten += 250000; ev('bordje'); }
     if (s.mode !== 'schot' && s.mode !== 'prik' && s.mode !== 'maan' && s.mode !== 'veer' && !(s.mode === 'vlieg' && s.hold > 0)) collide();
-    moveEnts(dt, false); spawn();
+    moveEnts(dt, false); spawn(); if (s.meteoren.length || s.brand || s.nMaan >= LAVA) vuurStap(dt);
     muurStap(dt);
     if (s.x > res.afstand) res.afstand = s.x; if (s.combo > res.combo) res.combo = s.combo; if (s.vx > res.topsnelheid) res.topsnelheid = s.vx; if (s.y > res.hoogte) res.hoogte = s.y;
     if (s.mode === 'vlieg' && s.vx < 4) s.vx = 4;
@@ -859,6 +890,13 @@ export function createSim(cfg) {
       if (e.kind === 'astro' || e.kind === 'ufo') {      // van elke kant raak voor geld; alleen als je erop landt krijg je een zet, bij de ufo ook flink vooruit
         if (s.mode !== 'boor' && y < e.y + e.h && y + 1.9 > e.y - (e.kind === 'ufo' ? 0.8 : 0.3)) { const U = e.kind === 'ufo'; e.alive = false; const c = coins(U ? 90 : 34); if (s.mode === 'vlieg' && down) { s.vx += U ? 12 : 4; fly(U ? 58 : 42); plusDash(1); } s.combo++; s.lastHit = 'wolk'; ev(e.kind, { id: e.id, x: e.x, y: e.y + 1.2, coins: c }); return; } continue;
       }
+      if (NIEUW.has(e.kind)) {      // boven de oude maan: alles brengt je verder omhoog, van welke kant je het ook raakt
+        if ((s.mode === 'vlieg' || s.mode === 'vogel' || s.mode === 'pijl' || s.mode === 'raket' || s.mode === 'kanon') && y < e.y + e.h && y + 1.9 > e.y - 0.3) {
+          const k = e.kind, vlieg = s.mode === 'vlieg', dash = !!s.dive, op = Math.max(0, s.vy), c = coins(k === 'aster' ? (dash ? 520 : 340) : 90); e.alive = false; s.combo++; s.lastHit = 'wolk'; const y1 = s.y;
+          if (vlieg) { s.vx += { aster: 5, rog: 16, sterkwal: 5, portaal: 6, maanling: 8 }[k]; fly(op * 0.4 + ({ aster: 38, rog: 48, sterkwal: 62, portaal: 44, maanling: 45 }[k]) * (dash ? 1.12 : 1)); s.vy = Math.min(s.vy, 104); plusDash(k === 'maanling' ? 2 : 1); if (k === 'portaal') { s.y = Math.min(PLANEET - 70, s.y + 80); s.py = s.y; s.apex = s.y; } }
+          ev(k, { id: e.id, x: e.x, y: e.y + e.h / 2, coins: c, dash, y1 }); return;
+        } continue;
+      }
       if (e.kind === 'bolkikker') {      // BOEM: waar je hem ook raakt, je schiet omhoog
         if (s.mode === 'vlieg' && y < e.y + e.h && y + 1.8 > e.y - (dx < 1.6 ? 3.2 : 0)) {
           e.alive = false; const lv = Math.max(1, hl.bolkikker || 0), P = (1 + 0.14 * (lv - 1) + st.band) * REGEL.band, dash = !!s.dive, kant = 'op';
@@ -919,7 +957,7 @@ export function createSim(cfg) {
         if (e.x < s.x - DESPAWN) { if (e.type === 'hulp') { miss++; ev('weg', { id: e.id, etype: 'hulp' }); } else ev('weg', { id: e.id, etype: e.type }); e.alive = false; }
         else if (e.type === 'ster') { if (!idle && !e.rit && e.x < grens && e.x > s.x - 4 && v > 70 && !nearGate(e.x)) e.x += sterMee(v) * dt * XK; }      // bij enorme vaart drijft het geld met je mee, anders flitst het voorbij
         else if (!idle) {       // voor het schot staan ze uitdagend klaar
-          if ((e.type === 'blub' && !e.eigen) || (e.type === 'wolk' && !e.eigen)) { const m = e.type === 'wolk' ? 0.35 : e.fly ? MEE_LUCHT : MEE, want = e.x > grens ? 0 : clamp(v - verschil(v, m * e.mee * (e.wie !== undefined ? 1 + 0.10 * Math.sin(s.t * 1.3 + e.ph) : 1)), Math.min(e.run, v * 0.8 + 1), v + 8), ren = s.bang && e.type === 'blub' && !e.fly; if (e.vx > -1) e.vx += ((ren ? 15 + 5 * e.mee : sjok && !e.fly && e.type === 'blub' ? REN.VOLK + 0.5 * Math.sin(e.ph) : want) - e.vx) * glad; }
+          if ((e.type === 'blub' && !e.eigen) || (e.type === 'wolk' && !e.eigen)) { const m = e.type === 'wolk' ? 0.35 : e.fly ? MEE_LUCHT : MEE, want = e.x > grens ? 0 : clamp(v - verschil(v, m * e.mee * (e.wie !== undefined ? 1 + 0.10 * Math.sin(s.t * 1.3 + e.ph) : 1)), Math.min(e.run, v * 0.8 + 1), v + 8), ren = s.bang && e.type === 'blub' && !e.fly, brand = s.brand > 0 && !e.fly && e.type === 'blub'; if (e.vx > -1) e.vx += ((ren ? 15 + 5 * e.mee : sjok && !e.fly && e.type === 'blub' ? REN.VOLK + 0.5 * Math.sin(e.ph) : want + (brand ? 9 * Math.sin(s.t * 3.1 + e.ph) + 3 : 0)) - e.vx) * glad; }
           const rust = e.eigen && e.x > grens;
           // buiten beeld kiest hij een tempo dat bij jouw vaart past (zo zie je hem lang genoeg); eenmaal in beeld ligt dat vast
           if (e.eigen && !e.vast) { if (e.x < s.x + BEELD) e.vast = true; else if (!rust) e.vx += (tempo(v) - e.vx) * glad; } else if (e.eigen && !rust && e.vx > 4) e.vx -= (e.vx - 4) * MOE * dt;

@@ -68,7 +68,7 @@ async function boot() {
   ui.on('play', () => { if (meta.state.gezien.intro4 || (TEST && !Q.has('intro'))) return toStart(); verhaal(toStart); }); ui.on('verhaal', () => verhaal(null)); ui.on('home', () => { if (game.paused) { game.paused = false; sfx.pause(false); } toTitle(); });
   ui.on('pause', pause); ui.on('resume', resume);
   ui.on('restart', () => { game.paused = false; sfx.pause(false); toStart(); });
-  const admin = createAdmin({ meta, ui, sfx, pas: () => { if (game.sim && game.phase !== 'vlucht') { if (game.phase === 'titel') { game.title(); game.snapCam(); } } } }); ui.on('admin', admin.open); ui.admin = admin.gebruikt();
+  const admin = createAdmin({ meta, ui, sfx, omhoog: () => game.omhoog(), pas: () => { if (game.sim && game.phase !== 'vlucht') { if (game.phase === 'titel') { game.title(); game.snapCam(); } } } }); ui.on('admin', admin.open); ui.admin = admin.gebruikt();
   { let kt = 0; ui.on('kleren', () => { clearTimeout(kt); kt = setTimeout(() => { if (game.phase === 'titel') game.title(); }, 450); }); }
   ui.on('reset', () => { if (game.phase === 'titel') game.title(); });
   ui.on('character', () => { if (game.phase === 'titel') { game.title(); } });

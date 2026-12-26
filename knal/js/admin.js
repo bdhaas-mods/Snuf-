@@ -24,7 +24,7 @@ const CSS = `#admin{position:fixed;inset:0;z-index:90;display:flex;flex-directio
 #admin textarea{width:100%;height:74px;border-radius:10px;border:2px solid #ffffff40;background:#120a2c;color:#fff;font:13px/1.4 ui-monospace,monospace;padding:8px;-webkit-user-select:text;user-select:text}`;
 const lees = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, zet = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); return true; } catch (e) { return false; } };
 
-export function createAdmin({ meta, ui, sfx, pas }) {
+export function createAdmin({ meta, ui, sfx, pas, omhoog }) {
   let el = null, tab = 'Flight', veld = ''; ui.on('reset', () => zet(KOPIE, null));      // alles gewist: dan ook de kopie van je oude voortgang
   const zeg = (t) => { ui.toast(t); const n = document.querySelector('#ui .toasts').lastChild, b = el.querySelector('.toasts'); b.textContent = ''; b.append(n); };      // het admin-menu ligt over #ui heen
   const naam = (id) => (B.HELPERS.find((h) => h.id === id) || {}).naam || id;
@@ -34,6 +34,7 @@ export function createAdmin({ meta, ui, sfx, pas }) {
   const lijst = () => `<h3>Tap a helper to switch it on or off</h3><div class="a-knopjes">${B.HELPERS.map((h) => knopje('uit:' + h.id, h.naam, isUit(h.id) ? 'uit' : '')).join('')}</div><h3>Only send this one, to test it</h3><div class="a-knopjes">${knopje('alleen:', 'All of them', REGEL.alleen ? '' : 'aan')}${B.HELPERS.map((h) => knopje('alleen:' + h.id, h.naam, REGEL.alleen === h.id ? 'aan' : '')).join('')}</div>`;
   const cheats = () => `<h3>Start in level (next launch)</h3><div class="a-knopjes">${[1, 2, 3, 4, 5].map((n) => knopje('begin:' + n, 'Level ' + n, Math.max(1, REGEL.begin) === n ? 'aan' : '')).join('')}</div>
     <h3>While flying</h3><div class="a-knopjes">${knopje('god', 'Never slow down: ' + (REGEL.god ? 'on' : 'off'), REGEL.god ? 'aan' : '')}</div>
+    <h3>The moon: how often did you hit it?</h3><div class="a-knopjes">${[[0, 'Never'], [5, '5 times'], [9, '9 times'], [10, '10: lava'], [15, '15 times'], [19, '19 times'], [20, '20: red'], [21, '21: gone']].map(([n, t]) => knopje('maan:' + n, t, meta.state.totaal.maan === n ? 'aan' : '')).join('')}${knopje('omhoog', 'Shoot me up now')}</div>
     <h3>Give me</h3><div class="a-knopjes">${knopje('geef:100000', '+100,000 cash')}${knopje('geef:10000000', '+10 million')}${knopje('geef:1000000000', '+1 billion')}${knopje('ei', '+5 eggs')}${knopje('kleren', 'All clothes')}${knopje('hulp', 'All helpers')}${knopje('half', 'Half the upgrades')}${knopje('max', 'All upgrades')}${knopje('open', 'All shrooms eaten through')}</div>
     <h3>Take away</h3><div class="a-knopjes">${knopje('dicht', 'Close all shrooms')}${knopje('kaal', 'No upgrades')}${knopje('blut', 'No cash')}</div>
     <h3>My real progress</h3>${lees(KOPIE) ? `<p>Your real progress is stored safely. Put it back when you are done testing.</p><div class="a-knopjes">${knopje('echt', 'Put my real progress back', 'aan')}</div>` : '<p>Your progress is copied first as soon as you use Give me or Take away. You can always put it back here.</p>'}
@@ -57,6 +58,7 @@ export function createAdmin({ meta, ui, sfx, pas }) {
     uit(id) { const l = REGEL.uit ? REGEL.uit.split(',') : [], i = l.indexOf(id); i < 0 ? l.push(id) : l.splice(i, 1); zetRegel('uit', l.join(',')); if (REGEL.alleen === id) zetRegel('alleen', ''); },
     alleen(id) { zetRegel('alleen', id); if (id && isUit(id)) zetRegel('uit', REGEL.uit.split(',').filter((x) => x !== id).join(',')); },
     begin(n) { if (+n > 1) bewaarEcht(); zetRegel('begin', +n > 1 ? +n : 0); }, god() { zetRegel('god', REGEL.god ? 0 : 1); },
+    maan(n) { cheat((s) => { s.totaal.maan = +n; }); zeg('Counts from your next launch.'); }, omhoog() { if (omhoog()) { zeg('Hold on!'); sluit(); } else zeg('Launch first.'); return true; },
     geef(n) { cheat((s) => { s.munten += +n; }); }, ei() { cheat((s) => { s.eieren += 5; }); }, kleren() { cheat((s) => { s.kast = KLEDING.map((k) => k.id); }); zeg('The whole wardrobe is open!'); }, hulp() { cheat((s) => { for (const h of B.HELPERS) s.hulp[h.id] = Math.max(1, s.hulp[h.id]); }); },
     half() { cheat((s) => { for (const u of B.UPGRADES) s.upgrades[u.id] = Math.ceil(u.max / 2); }); }, max() { cheat((s) => { for (const u of B.UPGRADES) s.upgrades[u.id] = u.max; for (const h of B.HELPERS) s.hulp[h.id] = B.HELPER_MAX; }); },
     open() { bewaarEcht(); B.GATES.forEach((g, i) => meta.setPoortHp(i, 0)); meta.save(); }, dicht() { bewaarEcht(); B.GATES.forEach((g, i) => meta.setPoortHp(i, null)); meta.save(); },

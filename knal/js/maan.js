@@ -1,6 +1,8 @@
 // maan.js — de klap tegen de maan: stofwolk, een gloeiend brokstuk naar beneden, de vuurstaart en de schokgolf op de grond. Alles met de hand getekend op een canvas.
 import * as THREE from 'three';
-import { MAAN, MAAN_STOF } from './physics.js';
+import { MAAN, PLANEET, MAAN_STOF } from './physics.js';
+import { LAVA, ROOD, isWeg } from './stand.js';
+import { barst, trekBarst } from './scheur.js';
 const INK = '#1a0b38', TAU = Math.PI * 2, doek = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
 const tex = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t; };
 const mat = (map, o = {}) => new THREE.MeshBasicMaterial({ map, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, ...o });
@@ -17,14 +19,14 @@ function bank(zaad) {
 }
 // brokstuk van de maan: hoekige steen met kraters; heet = dezelfde steen, roodgloeiend met gele barsten
 const VORM = [[-0.92, 0.10], [-0.78, 0.58], [-0.40, 0.86], [0.10, 0.94], [0.58, 0.74], [0.90, 0.36], [0.96, -0.14], [0.70, -0.60], [0.26, -0.92], [-0.30, -0.86], [-0.74, -0.52]];
-function steen(heet) {
+export function steen(heet) {
   const [c, x] = doek(640, 640), P = (q) => [320 + q[0] * 290, 320 - q[1] * 290], pad = (L) => { x.beginPath(); L.forEach((q, i) => x[i ? 'lineTo' : 'moveTo'](...P(q))); x.closePath(); }, K = heet ? ['#ff3018', '#b01010', '#ffb02a', '#ff6a2a'] : ['#e2cfcf', '#a98ad0', '#c39ac8', '#f6e8dc'];
   x.lineJoin = x.lineCap = 'round'; pad(VORM); x.fillStyle = K[0]; x.fill(); x.save(); x.clip(); x.fillStyle = K[1]; x.beginPath(); [[1.1, 0.7], [0.62, 0.42], [0.40, -0.10], [0.06, -0.44], [-0.9, -0.60], [-0.5, -1.1], [1.1, -1.1]].forEach((q, i) => x[i ? 'lineTo' : 'moveTo'](...P(q))); x.fill(); x.fillStyle = K[3]; x.beginPath(); [[-0.9, 0.2], [-0.72, 0.62], [-0.36, 0.86], [0.1, 0.92], [-0.2, 0.62], [-0.56, 0.36]].forEach((q, i) => x[i ? 'lineTo' : 'moveTo'](...P(q))); x.fill();
   for (const [a, b, r] of [[-0.30, 0.22, 0.24], [0.36, 0.40, 0.15], [0.16, -0.30, 0.20], [-0.48, -0.30, 0.12], [0.64, -0.10, 0.11]]) { const [u, v] = P([a, b]); x.fillStyle = K[2]; x.beginPath(); x.ellipse(u, v, r * 290, r * 250, 0, 0, TAU); x.fill(); x.strokeStyle = INK; x.lineWidth = 13; x.beginPath(); x.ellipse(u, v, r * 290, r * 250, 0, 2.7, 5.6); x.stroke(); }
   if (heet) for (const L of [[[-0.9, 0.0], [-0.52, 0.02], [-0.30, -0.12], [-0.02, -0.02], [0.18, 0.12], [0.5, 0.14], [0.9, 0.24]], [[-0.02, -0.02], [-0.10, -0.42], [0.04, -0.62], [-0.02, -0.92]], [[0.18, 0.12], [0.10, 0.52], [0.22, 0.86]]]) for (const [w, k] of [[24, '#ffb01e'], [11, '#fff6b8']]) { x.strokeStyle = k; x.lineWidth = w; x.beginPath(); L.forEach((q, i) => x[i ? 'lineTo' : 'moveTo'](...P(q))); x.stroke(); }
   x.restore(); pad(VORM); x.strokeStyle = INK; x.lineWidth = 20; x.stroke(); return tex(c);
 }
-function vuur() {      // neus onderaan, de staart loopt naar boven in tongen uit
+export function vuur() {      // neus onderaan, de staart loopt naar boven in tongen uit
   const [c, x] = doek(512, 1280), lap = (b, h, k, s) => { x.fillStyle = k; x.beginPath(); x.moveTo(256 - b, 1040); x.bezierCurveTo(256 - b, 1040 + b * 1.15, 256 + b, 1040 + b * 1.15, 256 + b, 1040); const N = 5; for (let i = 0; i <= N * 2; i++) { const u = i / (N * 2), px = 256 + b * (1 - 2 * u), top = i % 2 ? 1040 - h * (0.55 + 0.45 * Math.sin(u * Math.PI)) * (0.82 + 0.18 * Math.sin(i * 2.7 + s)) : 1040 - h * 0.34 * Math.sin(u * Math.PI + 0.001); if (i) x.quadraticCurveTo(px + b * 0.10, (top + 1040 - h * 0.3) / 2, px, top); } x.closePath(); x.fill(); };
   lap(238, 1020, INK, 0); lap(226, 1000, '#e02a1e', 0); lap(180, 820, '#ff7a1e', 1); lap(128, 600, '#ffc42e', 2); lap(76, 380, '#fff3a8', 3); return tex(c);
 }
@@ -37,16 +39,24 @@ function plafondTex() {
   x.restore(); const gaaf = doek(W, H); gaaf[1].drawImage(c, 0, 0); const t = tex(c); t.gaaf = gaaf[0]; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; return t;
 }
 const hapU = (i) => (i * 0.382 * TB + 9) % TB;
-/** happen uit het plafond, met tandafdrukken; de laatste zit precies waar Snuf hem raakte */
-function hapUit(t, n) {
-  if (t.hap === n) return; t.hap = n; const c = t.image, x = c.getContext('2d'), s = c.width / TB, L = []; x.globalCompositeOperation = 'copy'; x.drawImage(t.gaaf, 0, 0);
-  for (let i = 0; i < n; i++) for (const o of [-TB, 0, TB]) { const a = hapU(i) + o, r = 4.6 + (i * 3 % 4) * 0.5, b = TH - 2.6; if (a < -12 || a > TB + 12) continue; L.push([a, b, r]); for (let j = -2; j <= 2; j++) { const q = -Math.PI / 2 + j * 0.62; L.push([a + Math.cos(q) * r * 0.86, b + Math.sin(q) * r * 0.86, r * 0.40]); } }
-  const vul = (e) => { for (const [a, b, r] of L) { x.beginPath(); x.arc(a * s, b * s, (r + e) * s, 0, TAU); x.fill(); } };
-  x.globalCompositeOperation = 'source-atop'; x.fillStyle = INK; vul(0.5); x.globalCompositeOperation = 'destination-out'; x.fillStyle = '#000'; vul(0); x.globalCompositeOperation = 'source-over'; t.needsUpdate = true;
+/** barsten in het plafond, elke klap een erbij; de laatste zit precies waar Snuf hem raakte. Vanaf tien klappen zie je er lava doorheen, na twintig gloeit alles */
+function scheurUit(t, n) {
+  if (t.hap === n) return; t.hap = n; const c = t.image, x = c.getContext('2d'), s = c.width / TB, lava = n >= LAVA, rood = n >= ROOD; x.globalCompositeOperation = 'copy'; x.drawImage(t.gaaf, 0, 0); x.globalCompositeOperation = 'source-atop';
+  if (rood) { x.fillStyle = 'rgba(214,30,20,.80)'; x.fillRect(0, 0, c.width, c.height); }
+  for (let i = 0; i < Math.min(n, 21); i++) { const u = hapU(i), v = 3.4 + (i * 7 % 5) * 1.1, g = 1 + Math.min(0.7, (n - i) * 0.08), d = (0.62 + Math.min(0.5, (n - i) * 0.05)) * s, P = [[1.45, v + 0.6], [-2.5 + 0.5 * Math.sin(i * 2.1), 7.5 * g], [-0.65 + 0.4 * Math.sin(i * 3.7), 6.5 * g], [2.75, 4.0 * g], [0.35, 4.2 * g]].flatMap(([h, l], j) => barst(i * 5 + j + 11, u * s, (TH - 2.4 - v) * s, h, l * s, 1)); for (const o of [-1, 0, 1]) { if (u + o * TB < -22 || u + o * TB > TB + 22) continue; x.save(); x.translate(o * c.width, 0); trekBarst(x, P, d, lava ? 1 : 0, INK); x.restore(); } }
+  x.globalCompositeOperation = 'source-over'; t.needsUpdate = true;
+}
+/** de onderkant van de planeet: warme banden, wervelstormen en brokken van zijn ring */
+function planeetTex() {
+  const W = 3072, H = 1152, s = W / TB, [c, x] = doek(W, H), golf = (u, k, a) => a * Math.sin(u / TB * TAU * k + k), rand = (u, d) => (TH - 3.4 - d + golf(u, 2, 0.9) + golf(u, 5, 0.4)) * s, vorm = (d) => { x.beginPath(); x.moveTo(0, 0); for (let i = 0; i <= 320; i++) x.lineTo(i / 320 * W, rand(i / 320 * TB, d)); x.lineTo(W, 0); x.closePath(); x.fill(); };
+  for (const [d, k] of [[-0.5, INK], [0, '#c42a5c'], [1.7, '#f0566a'], [4.4, '#ff8a4a'], [7.2, '#ffc266'], [9.6, '#ff8a4a'], [12.6, '#f0566a'], [15.0, '#ffc266'], [18.5, '#ff8a4a'], [22.5, '#f0566a']]) { x.fillStyle = k; vorm(d); }
+  for (const [u, v, r] of [[14, 8.2, 3.2], [47, 13.5, 4.4], [66, 6.4, 2.4], [32, 19, 2.6]]) for (const [f, k] of [[1.12, INK], [1, '#c42a5c'], [0.66, '#ff8a4a'], [0.34, '#fff0c0']]) { x.fillStyle = k; x.beginPath(); x.ellipse(u * s, (TH - 3.4 - v) * s, r * f * s, r * f * 0.5 * s, 0, 0, TAU); x.fill(); }
+  for (let i = 0; i < 16; i++) { const u = (i * 5.0 + 2 * Math.sin(i * 3.3) + 2) , r = 0.55 + 0.45 * Math.abs(Math.sin(i * 1.9)), v = TH - 1.7 + 0.8 * Math.sin(i * 2.3); for (const [f, k] of [[0.28, INK], [0, i % 2 ? '#6ff0e0' : '#b8fff0']]) { x.fillStyle = k; x.beginPath(); for (let j = 0; j < 7; j++) { const a = j / 7 * TAU + i, q = (r + f) * (0.8 + 0.2 * Math.sin(j * 2.7 + i)); x.lineTo((u + Math.cos(a) * q * 1.25) * s, (v + Math.sin(a) * q * 0.8) * s); } x.closePath(); x.fill(); } }
+  const t = tex(c); t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; return t;
 }
 export function maakMaan(scene) {
-  let happen = 0, schuif = 0;
-  let klaar = null; const g = new THREE.Group(); g.visible = false; g.name = 'maanklap'; scene.add(g); let dak = null; const maakDak = () => { dak = new THREE.Mesh(new THREE.PlaneGeometry(TB * 3, TH), mat(plafondTex(), { depthTest: true })); dak.material.map.repeat.x = 3; dak.renderOrder = -50; dak.frustumCulled = false; dak.visible = false; dak.name = 'maandak'; scene.add(dak); hapUit(dak.material.map, happen); };
+  let stand = 0, schuif = 0, hoogte = MAAN, planTex = null, maanTex = null; const kies = () => { if (!dak) return; if (hoogte > MAAN) { if (!planTex) { planTex = planeetTex(); planTex.repeat.x = 3; } dak.material.map = planTex; } else { dak.material.map = maanTex; scheurUit(maanTex, Math.min(stand, ROOD)); } };
+  let klaar = null; const g = new THREE.Group(); g.visible = false; g.name = 'maanklap'; scene.add(g); let dak = null; const maakDak = () => { dak = new THREE.Mesh(new THREE.PlaneGeometry(TB * 3, TH), mat(plafondTex(), { depthTest: true })); dak.material.map.repeat.x = 3; dak.renderOrder = -50; dak.frustumCulled = false; dak.visible = false; dak.name = 'maandak'; scene.add(dak); maanTex = dak.material.map; kies(); };
   const bouw = () => {
     const G = klaar = { puf: [], t: 0 }, zet = (m, orde) => { const q = new THREE.Mesh(vlak, m); q.renderOrder = orde; q.frustumCulled = false; q.visible = false; g.add(q); return q; };
     const mm = mat(wolkje('#f3e6e2', '#b79ad2')), ma = mat(wolkje('#ffd9a0', '#c8763e')); G.mm = mm; G.ma = ma;
@@ -60,30 +70,32 @@ export function maakMaan(scene) {
     /** x = midden van het beeld, b = beeldbreedte: eerst een klap van wolken, daarna blijft het twee seconden stuiven */
     raak(x, y, b = 62) { puf(26, x - b * 0.15, y + 1, { v: 62, r: 11, d: 1.2, s: 17, wacht: 0.14, hoek: [-3.5, 0.36] }); klaar.st = { x, b, T: 0, puf: 0, val: -1 }; },
     /** het brok zakt door de wolk heen naar beneden */
-    hap(n, x) { happen = n; if (n && x !== undefined) schuif = x - hapU(n - 1); if (dak) hapUit(dak.material.map, n); },
+    /** n klappen gehad; x = waar de laatste zat */
+    zetStand(n, x) { stand = n; if (n && x !== undefined) schuif = x - hapU(Math.min(n, ROOD) - 1); hoogte = isWeg(n) && x === undefined ? PLANEET : MAAN; kies(); },
     door(x) { if (klaar && klaar.st) { klaar.st.val = 0; klaar.st.gx = x; klaar.st.uit = 0; } },
     slag(x) { puf(44, x, 0, { v: 34, r: 8, d: 1.15, s: 11, hoek: [0.05, 3.09], aarde: 1, wacht: 0.10 }); },
     warm(aan) { if (!klaar) bouw(); if (!dak) maakDak(); dak.visible = aan; g.visible = aan; for (const q of g.children) q.visible = aan; },
     /** s = de simulatie; x, y = Snuf; geeft terug of hij het brokstuk berijdt */
     sync(s, x, y, dt, t, xk, cam) {
-      if (s && cam && cam.y > MAAN - 45 && !(s.mode === 'maan' && s.fase === 2)) {      // tijdens de val is de maan even helemaal weg
-        if (!dak) maakDak(); dak.visible = true; dak.position.set(Math.round((cam.x - schuif - TB / 2) / TB) * TB + schuif + TB / 2, MAAN + 2.6 + TH / 2 - 2.6 + 0.72, -3); } else if (dak) dak.visible = false;
+      if (s && (hoogte > MAAN) !== s.weg && s.mode !== 'maan') { hoogte = s.weg ? PLANEET : MAAN; kies(); }      // de maan is net gebroken: voortaan hangt daarboven de planeet
+      if (s && cam && cam.y > hoogte - 45 && !(s.mode === 'maan' && s.fase === 2)) {      // tijdens de val is de maan even helemaal weg
+        if (!dak) maakDak(); dak.visible = true; dak.position.set(Math.round((cam.x - schuif - TB / 2) / TB) * TB + schuif + TB / 2, hoogte + 2.6 + TH / 2 - 2.6 + 0.72, -3); } else if (dak) dak.visible = false;
      
       const M = s && s.mode === 'maan'; if (!M && !g.visible) return; if (!klaar) bouw(); const K = klaar; let bezig = M;
       const S = K.st; if (S) {
         const dx = S.hx === undefined ? 0 : x - S.hx; S.hx = x; S.x += dx; for (const q of K.puf) { const u = q.userData; if (u.x !== undefined && u.a < u.d) { const m = Math.abs(dx) > 12 ? dx : dx * 0.97; u.x += m; } }      // de wolk vliegt met je mee, de losse plukken blijven een tikje achter
         S.T += dt; if (S.val >= 0) S.val += dt; bezig = true; const op = Math.min(1, S.T / 0.42), pop = 1 - Math.pow(1 - op, 3), weg = S.val > 2.1 ? Math.max(0, 1 - (S.val - 2.1) / 0.7) : 1;
-        K.bank.forEach((q, i) => { const w = S.b * (i ? 1.75 : 1.62) * pop * (0.35 + 0.65 * weg), h = BANK_H * (i ? 1.0 : 0.94) * pop * (0.35 + 0.65 * weg); q.visible = weg > 0; q.scale.set(w * (1 + 0.018 * Math.sin(S.T * (i ? 2.1 : 2.9) + i)), h * (1 + 0.025 * Math.sin(S.T * (i ? 3.1 : 2.3) + 2 * i)), 1); q.position.set(S.x + (i ? 1.6 : -1.6) * Math.sin(S.T * 1.3), MAAN - BANK_ONDER + BANK_H * 0.5 * pop + (i ? 1.0 : 0), 0); });
-        S.puf -= dt; if (S.T > 0.15 && S.T < MAAN_STOF + 0.9 && S.puf <= 0) { S.puf = 0.075; const u = Math.random() - 0.5; puf(1, S.x + u * S.b * 0.95, MAAN - BANK_ONDER + 3 + Math.random() * 3, { v: 7, r: 2, d: 1.05, s: 8.5, hoek: [-2.6, -0.5] }); puf(1, S.x + (Math.random() - 0.5) * S.b * 0.9, MAAN + (Math.random() - 0.3) * 11, { v: 9, r: 3, d: 1.1, s: 12 }); }      // het blijft borrelen
-        if (S.val >= 0 && y < MAAN - BANK_ONDER + 7 && S.uit < 3 && M) {      // het brok breekt door de onderkant: wolkjes schieten opzij en omlaag
-          const n = S.uit++; if (n === 0) for (const p of K.puf) { const u = p.userData, dx = p.position.x - x; if (u.a > 0 && u.a < u.d && Math.abs(dx) < 15 && p.position.y < MAAN) { const v = (dx < 0 ? -1 : 1) * (16 + 10 * Math.random()); Object.assign(u, { x: p.position.x, y: p.position.y, vx: v, vy: -7 - 6 * Math.random(), m: 0, d: u.a + 0.9, w: v * 0.08 }); } }
-          for (const k of [-1, 1]) puf(5, x + k * 3.2, MAAN - BANK_ONDER + 3 - n * 2.4, { v: 30 - n * 5, r: 1.6, d: 0.95, s: 5.6 - n * 0.7, wacht: 0.05, hoek: k < 0 ? [-3.35, -2.2] : [-0.94, 0.2] });
+        K.bank.forEach((q, i) => { const w = S.b * (i ? 1.75 : 1.62) * pop * (0.35 + 0.65 * weg), h = BANK_H * (i ? 1.0 : 0.94) * pop * (0.35 + 0.65 * weg); q.visible = weg > 0; q.scale.set(w * (1 + 0.018 * Math.sin(S.T * (i ? 2.1 : 2.9) + i)), h * (1 + 0.025 * Math.sin(S.T * (i ? 3.1 : 2.3) + 2 * i)), 1); q.position.set(S.x + (i ? 1.6 : -1.6) * Math.sin(S.T * 1.3), hoogte - BANK_ONDER + BANK_H * 0.5 * pop + (i ? 1.0 : 0), 0); });
+        S.puf -= dt; if (S.T > 0.15 && S.T < MAAN_STOF + 0.9 && S.puf <= 0) { S.puf = 0.075; const u = Math.random() - 0.5; puf(1, S.x + u * S.b * 0.95, hoogte - BANK_ONDER + 3 + Math.random() * 3, { v: 7, r: 2, d: 1.05, s: 8.5, hoek: [-2.6, -0.5] }); puf(1, S.x + (Math.random() - 0.5) * S.b * 0.9, hoogte + (Math.random() - 0.3) * 11, { v: 9, r: 3, d: 1.1, s: 12 }); }      // het blijft borrelen
+        if (S.val >= 0 && y < hoogte - BANK_ONDER + 7 && S.uit < 3 && M) {      // het brok breekt door de onderkant: wolkjes schieten opzij en omlaag
+          const n = S.uit++; if (n === 0) for (const p of K.puf) { const u = p.userData, dx = p.position.x - x; if (u.a > 0 && u.a < u.d && Math.abs(dx) < 15 && p.position.y < hoogte) { const v = (dx < 0 ? -1 : 1) * (16 + 10 * Math.random()); Object.assign(u, { x: p.position.x, y: p.position.y, vx: v, vy: -7 - 6 * Math.random(), m: 0, d: u.a + 0.9, w: v * 0.08 }); } }
+          for (const k of [-1, 1]) puf(5, x + k * 3.2, hoogte - BANK_ONDER + 3 - n * 2.4, { v: 30 - n * 5, r: 1.6, d: 0.95, s: 5.6 - n * 0.7, wacht: 0.05, hoek: k < 0 ? [-3.35, -2.2] : [-0.94, 0.2] });
         }
-        if (S.val >= 0 && S.val < 1.9 && y < MAAN - BANK_ONDER) { S.spoor = (S.spoor || 0) - dt; if (S.spoor <= 0) { S.spoor = 0.05; puf(1, x, y + 7, { v: 3, r: 1.6, d: 0.6, s: 4.2 }); } }      // een sliert stof achter hem aan
+        if (S.val >= 0 && S.val < 1.9 && y < hoogte - BANK_ONDER) { S.spoor = (S.spoor || 0) - dt; if (S.spoor <= 0) { S.spoor = 0.05; puf(1, x, y + 7, { v: 3, r: 1.6, d: 0.6, s: 4.2 }); } }      // een sliert stof achter hem aan
         if (S.val > 2.9 || !M) { K.st = null; K.bank.forEach((q) => { q.visible = false; }); }
       }
       const val = M && s.fase === 2, heet = val ? Math.max(0, Math.min(1, s.heet)) : 0; K.koud.visible = K.heet.visible = val; K.staart.visible = val && heet > 0.03; g.visible = true;
-      if (val) { const vx = s.vx * xk, h = Math.atan2(s.vy, vx), c = Math.cos(h), q = Math.sin(h), tril = 0.10 * Math.sin(t * 83), bx = x + c * 2.5 + tril, by = y + 0.9 + q * 2.5; for (const m of [K.koud, K.heet]) { m.position.set(bx, by + 0.36, -1.5); m.rotation.z = 0.25; m.scale.setScalar(6.6); } K.heet.material.opacity = heet; const L = (13 + 12 * heet) * (1 + 0.07 * Math.sin(t * 61)), B = 6.2 + 3.4 * heet + 0.3 * Math.sin(t * 47); K.staart.rotation.z = h + Math.PI / 2; K.staart.scale.set(B, L, 1); K.staart.position.set(bx - c * L * 0.27, by - q * L * 0.27 + 0.38, -1.6); K.staart.material.opacity = Math.min(1, heet * 5); }
+      if (val) { K.koud.material.color.setHex(s.weg ? 0xffa878 : 0xffffff); const vx = s.vx * xk, h = Math.atan2(s.vy, vx), c = Math.cos(h), q = Math.sin(h), tril = 0.10 * Math.sin(t * 83), bx = x + c * 2.5 + tril, by = y + 0.9 + q * 2.5; for (const m of [K.koud, K.heet]) { m.position.set(bx, by + 0.36, -1.5); m.rotation.z = 0.25; m.scale.setScalar(6.6); } K.heet.material.opacity = heet; const L = (13 + 12 * heet) * (1 + 0.07 * Math.sin(t * 61)), B = 6.2 + 3.4 * heet + 0.3 * Math.sin(t * 47); K.staart.rotation.z = h + Math.PI / 2; K.staart.scale.set(B, L, 1); K.staart.position.set(bx - c * L * 0.27, by - q * L * 0.27 + 0.38, -1.6); K.staart.material.opacity = Math.min(1, heet * 5); }
       const w = M && s.fase === 3 ? s.golf : 0; for (const m of K.golf) { m.visible = w > 0; if (w > 0) { m.position.set(s.klapX, 0, 0); m.scale.set(w, w * 0.62, 1); m.material.opacity = Math.max(0, 1 - Math.pow(w / 82, 3)); } }
       for (const p of K.puf) { const u = p.userData; if (!(u.a < u.d)) { p.visible = false; continue; } bezig = true; u.a += dt; if (u.a <= 0) { p.visible = false; continue; } u.m += dt; const k = u.a / u.d, rem = Math.exp(-2.6 * u.m); p.visible = true; p.position.set(u.x + u.vx * (1 - rem) / 2.6, u.y + u.vy * (1 - rem) / 2.6, 0); p.rotation.z = u.rz + u.w * u.a; p.scale.setScalar(u.s * Math.min(1, k * 7) * (k < 0.55 ? 1 + 0.25 * k : (1 + 0.25 * k) * Math.max(0, 1 - Math.pow((k - 0.55) / 0.45, 1.6)))); }
       g.visible = bezig;

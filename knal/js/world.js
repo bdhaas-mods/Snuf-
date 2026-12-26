@@ -20,6 +20,8 @@ import { ST, SU, V2D, F2D, HULL_FS, LAND, INK, reg, hullMat, regHull, onStyle, s
 import { TAU, PI, clamp, lerp, damp, sst, fr, hash, U, builder, blobGeo, lathe, tubeGeo, eye, detail, KO } from './artkit.js';
 import { VERDIEP, ZAKKEN, ZWAM_HX, diamanten, diaWeg } from './balance.js';
 import { maakVleesEdel } from './mijn.js';
+import { LAVA, ROOD, isWeg } from './stand.js';
+import { barst, trekBarst } from './scheur.js';
 
 export const VIEW = { fov: 36, z: 17.8, minY: 4.3 };   // vaste zoom: ± 25 × 11,6 m
 export const LAUNCH = { paddoX: 0, portierX: 9 };
@@ -350,14 +352,18 @@ function gras2D(n) {   // alleen lijntjes, doorzichtig: 15 × 15 m
   for (let k = 0; k < 26; k++) { const px = rr(N), py = rr(N), h = rr(12, 22), d = k % 3 === 0; T(px, py, (a, b) => { x.strokeStyle = d ? 'rgba(255,255,255,.9)' : 'rgba(0,0,0,.95)'; x.lineWidth = n === 1 ? 4.5 : 3.5; for (const [o, t] of [[-7, -10], [0, 0], [7, 11]]) { x.beginPath(); x.moveTo(a + o * 0.6, b); x.quadraticCurveTo(a + o, b - h * 0.6, a + t, b - h * (o ? 0.8 : 1.1)); x.stroke(); } }); }
   for (let k = 0; k < 9; k++) { const px = rr(N), py = rr(N), r = rr(26, 54); T(px, py, (a, b) => { x.fillStyle = 'rgba(0,0,0,.6)'; x.beginPath(); x.ellipse(a, b, r, r * 0.24, 0, 0, 7); x.fill(); }); } return tex(c, true, true);
 }
-/** happen uit de maan: elke klap neemt er één; na twaalf is hij op en hangt er weer een verse */
-export const HAPPEN = 13; const HAP = [[1, 0], [0.80, 0.58], [0.80, -0.58], [0.52, 0.04], [0.44, 0.78], [0.42, -0.60], [0.24, 0.40], [0.06, -0.20], [0.10, -0.86], [0.02, 0.84], [-0.22, 0.28], [-0.26, -0.56]];      // van rechtsboven af opgegeten, tot er een sikkeltje over is
-function maanHappen(t, n, R, inkt) {
+/** de maan op de achtergrond: gaaf · vanaf tien klappen barsten met lava · na twintig vuurrood met een gloed eromheen */
+function maanTeken(t, n, R, inkt) {
   const c = t.image, x = c.getContext('2d'), s = c.width / 384, m = 192; if (!t.gaaf) { t.gaaf = document.createElement('canvas'); t.gaaf.width = t.gaaf.height = c.width; t.gaaf.getContext('2d').drawImage(c, 0, 0); }
-  x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'copy'; x.drawImage(t.gaaf, 0, 0); x.setTransform(s, 0, 0, s, 0, 0); x.globalCompositeOperation = 'source-over'; x.save(); x.beginPath(); x.arc(m, m, R + 8, 0, 7); x.clip();
-  const L = []; for (let i = 0; i < n; i++) { const [p, q0] = HAP[i], h = Math.atan2(q0, p) - 0.75, d = Math.hypot(p, q0) * R, r = 33 + (i * 3 % 4), a = m + Math.cos(h) * d, b = m + Math.sin(h) * d; L.push([a, b, r]); for (let j = -2; j <= 2; j++) { const q = h + Math.PI + j * 0.72; L.push([a + Math.cos(q) * r * 0.78, b + Math.sin(q) * r * 0.78, r * 0.42]); } }
-  const vul = (e) => { for (const [a, b, r] of L) { x.beginPath(); x.arc(a, b, r + e, 0, 7); x.fill(); } };
-  x.globalCompositeOperation = 'source-atop'; x.fillStyle = inkt; vul(5.5); x.globalCompositeOperation = 'destination-out'; x.fillStyle = '#000'; vul(0); x.restore(); t.needsUpdate = true;
+  x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'copy'; x.drawImage(t.gaaf, 0, 0); x.setTransform(s, 0, 0, s, 0, 0); x.globalCompositeOperation = 'source-over'; const rood = n >= ROOD, k = Math.min(10, n - LAVA + 1);
+  if (n >= LAVA) {
+    if (rood) { x.globalCompositeOperation = 'copy'; x.fillStyle = 'rgba(255,60,20,.16)'; x.beginPath(); x.arc(m, m, 188, 0, 7); x.fill(); x.globalCompositeOperation = 'source-over'; for (const [r, q] of [[166, 'rgba(255,70,20,.24)'], [142, 'rgba(255,96,24,.42)'], [122, 'rgba(255,150,40,.60)']]) { x.fillStyle = q; x.beginPath(); for (let i = 0; i <= 90; i++) { const a = i / 90 * 6.2832, w = r + 5 * Math.sin(a * 9 + r) + 3 * Math.sin(a * 17); x.lineTo(m + Math.cos(a) * w, m + Math.sin(a) * w); } x.fill(); } x.fillStyle = inkt; x.beginPath(); x.arc(m, m, R + 6, 0, 7); x.fill(); x.fillStyle = '#d8261a'; x.beginPath(); x.arc(m, m, R, 0, 7); x.fill(); }
+    x.save(); x.beginPath(); x.arc(m, m, R, 0, 7); x.clip();
+    if (rood) { x.fillStyle = '#8f1220'; x.beginPath(); x.arc(m, m, R, 0, 7); x.arc(m - 18, m - 16, R, 0, 7, true); x.fill('evenodd'); x.fillStyle = '#ff5a22'; x.beginPath(); x.arc(m, m, R * 0.58, 0, 7); x.fill(); for (const [a, b, r] of [[30, -34, 18], [-44, -14, 14], [6, 46, 22], [-14, -66, 10], [62, 22, 10]]) { x.fillStyle = '#a5141c'; x.beginPath(); x.arc(m + a, m + b, r, 0, 7); x.fill(); } }
+    // de barsten lopen vanuit één punt naar buiten; elke klap een nieuwe en de oude worden breder
+    const cx = m - 8, cy = m + 6, N = rood ? 11 : k; for (let i = 0; i < N; i++) trekBarst(x, barst(i + 3, cx, cy, i * 2.39996 - 0.6, R * (rood ? 1.05 : 0.62 + 0.045 * k + 0.12 * (i % 3)), 2), rood ? 9 : 8.5 + 0.4 * k, 1, inkt);
+    if (rood) { for (const [r, q] of [[27, inkt], [23, '#ff7a1e'], [16, '#ffd23a'], [9, '#fffbe0']]) { x.fillStyle = q; x.beginPath(); for (let i = 0; i < 14; i++) { const a = i / 14 * 6.2832, w = r * (i % 2 ? 1 : 0.78); x.lineTo(cx + Math.cos(a) * w, cy + Math.sin(a) * w); } x.fill(); } } x.restore();
+  } t.needsUpdate = true;
 }
 function maan2D(n) {
   const N = 384, [c, x] = canvas(N * 3, N * 3), m = N / 2, R = 104, O = (a, b, r, col) => { x.fillStyle = col; x.beginPath(); x.arc(m + a, m + b, r, 0, 7); x.fill(); }, K = [[30, -30, 20], [-38, -12, 15], [8, 40, 27], [-14, -64, 11], [-50, 40, 12], [66, 16, 9], [52, 56, 12]];
@@ -382,9 +388,9 @@ const noiseTex = () => { const N = 64, d = new Uint8Array(N * N * 4); _rs = 3; f
 // Lucht: verloop per hoekpunt + 1 sterren-textuur, als LAATSTE van alles wat dicht is getekend (alleen zichtbare pixels)
 // ---------------------------------------------------------------------------
 function makeSky() {
-  const uCam = { value: new THREE.Vector2() }, uSt = { value: 0 }, root = new THREE.Group(), g = new THREE.PlaneGeometry(2, 2, 1, 26), CL = 'float asp = projectionMatrix[1][1] / projectionMatrix[0][0];';
-  const m = reg(new THREE.ShaderMaterial({ depthWrite: false, uniforms: { ...G, uCam, map: { value: starTex() } }, vertexShader: `varying vec3 vY; varying vec2 vO; uniform vec3 uTop, uMid, uHor; uniform float uCamY; uniform vec2 uCam; varying vec3 vC; varying vec3 u; varying float vB; void main(){ vB = (1.2 + viewMatrix[3][1]) * projectionMatrix[1][1] * 0.1682; ${CL} float alt = clamp(uCamY / 110.0, 0.0, 1.6), y = position.y * 0.5 + alt * 1.55 + max(0.0, uCamY - 5.0) * 0.004;
-  vec3 c = mix(uHor * 1.1, uMid, smoothstep(-0.02, 0.34, y)); c = mix(c, uTop, smoothstep(0.16, 0.72, y)); c = mix(c, vec3(0.008, 0.005, 0.04), smoothstep(0.8, 1.9, y)); vC = pow(c, vec3(0.4545)); vY = vec3(position.x * asp, position.y, y); vO = vY.xy; u = vec3((position.x * asp + uCam.x * 0.0016) * 0.75, (position.y + uCam.y * 0.006) * 0.75, smoothstep(0.16, 0.9, y)); gl_Position = vec4(position.xy, 1.0, 1.0); }`, fragmentShader: `varying float vB; varying vec3 vC, u, vY; uniform sampler2D map; uniform vec3 uL[9]; uniform vec2 uCam;
+  const uCam = { value: new THREE.Vector2() }, uRood = { value: 0 }, uWeg = { value: 0 }, uSt = { value: 0 }, root = new THREE.Group(), g = new THREE.PlaneGeometry(2, 2, 1, 26), CL = 'float asp = projectionMatrix[1][1] / projectionMatrix[0][0];';
+  const m = reg(new THREE.ShaderMaterial({ depthWrite: false, uniforms: { ...G, uCam, uRood, uWeg, map: { value: starTex() } }, vertexShader: `varying vec3 vY; varying vec2 vO; uniform vec3 uTop, uMid, uHor; uniform float uCamY; uniform vec2 uCam; varying vec3 vC; varying vec3 u; varying float vB; void main(){ vB = (1.2 + viewMatrix[3][1]) * projectionMatrix[1][1] * 0.1682; ${CL} float alt = clamp(uCamY / 110.0, 0.0, 1.6), y = position.y * 0.5 + alt * 1.55 + max(0.0, uCamY - 5.0) * 0.004;
+  vec3 c = mix(uHor * 1.1, uMid, smoothstep(-0.02, 0.34, y)); c = mix(c, uTop, smoothstep(0.16, 0.72, y)); c = mix(c, vec3(0.008, 0.005, 0.04), smoothstep(0.8, 1.9, y)); vC = pow(c, vec3(0.4545)); vY = vec3(position.x * asp, position.y, y); vO = vY.xy; u = vec3((position.x * asp + uCam.x * 0.0016) * 0.75, (position.y + uCam.y * 0.006) * 0.75, smoothstep(0.16, 0.9, y)); gl_Position = vec4(position.xy, 1.0, 1.0); }`, fragmentShader: `varying float vB; varying vec3 vC, u, vY; uniform sampler2D map; uniform vec3 uL[9]; uniform vec2 uCam; uniform float uRood, uWeg;
 ${F2D}
 // de ruimte: diep donkerblauw met nevelslierten, dubbel zoveel sterren, en heel in de verte een paar kleine planeten
 vec3 bol(vec3 c, vec2 q, float R, vec3 a, vec3 b, float band) { float r = length(q); if (r > R + 0.012) return c; if (r > R - 0.004) return vec3(0.05, 0.02, 0.12); vec3 k = mix(a, b, step(0.0, sin(q.y / R * band + 0.6 * sin(q.x / R * 3.0)))); if (length(q - vec2(-0.22, 0.24) * R) > R * 0.93) k *= 0.62; return k; }
@@ -392,8 +398,14 @@ vec3 ruimte(vec3 c, vec2 p) { float r = smoothstep(105.0, 165.0, uCam.y); if (r 
   vec3 z = vec3(0.030, 0.018, 0.095); vec2 n = p + d; float w = sin(n.x * 1.7 + 1.3 * sin(n.y * 2.1)) + sin(n.y * 2.6 - n.x * 1.1 + 2.0); z = mix(z, vec3(0.115, 0.045, 0.235), step(0.55, w)); z = mix(z, vec3(0.215, 0.070, 0.340), step(1.25, w));
   z = mix(z, vec3(1.0, 0.96, 0.86), step(0.30, texture2D(map, (n * 0.75) * 0.8).g)); z = mix(z, vec3(0.62, 0.86, 1.0), step(0.34, texture2D(map, (n * 0.75).yx * 1.3 + 0.37).g));
   vec2 q = p - vec2(-1.22, 0.50 - (uCam.y - 200.0) * 0.0004), e = vec2(q.x * 0.94 + q.y * 0.34, (-q.x * 0.34 + q.y * 0.94) * 3.6); float g = length(e); bool ring = g > 0.105 && g < 0.155; bool rand = abs(g - 0.105) < 0.007 || abs(g - 0.155) < 0.007; vec3 rc = rand ? vec3(0.05, 0.02, 0.12) : vec3(0.36, 0.90, 0.86);
-  if ((ring || rand) && e.y > 0.0) z = rc; z = bol(z, q, 0.070, vec3(1.0, 0.56, 0.30), vec3(0.96, 0.36, 0.42), 6.0); if ((ring || rand) && e.y <= 0.0) z = rc;
+  if (uWeg < 0.5) { if ((ring || rand) && e.y > 0.0) z = rc; z = bol(z, q, 0.070, vec3(1.0, 0.56, 0.30), vec3(0.96, 0.36, 0.42), 6.0); if ((ring || rand) && e.y <= 0.0) z = rc; }
   z = bol(z, p - vec2(-0.62, -0.30 - (uCam.y - 200.0) * 0.0003), 0.042, vec3(0.36, 0.62, 1.0), vec3(0.28, 0.46, 0.92), 4.0); z = bol(z, p - vec2(-1.62, -0.52 - (uCam.y - 200.0) * 0.0002), 0.030, vec3(0.46, 0.90, 0.62), vec3(0.30, 0.74, 0.56), 3.0); z = bol(z, p - vec2(-0.30, 0.72 - (uCam.y - 200.0) * 0.0002), 0.024, vec3(0.92, 0.62, 1.0), vec3(0.74, 0.42, 0.90), 3.0); return mix(c, z, r); }
+// is de maan weg, dan hangt daar de planeet met de ring: de nieuwe grens. Hoe hoger je komt, hoe groter hij wordt
+vec3 planeet(vec3 c, vec2 p) { if (uWeg < 0.5) return c; float h = uCam.y, b = smoothstep(420.0, 1080.0, h), S = 1.35 + 7.5 * b * b, d = 0.0065 / pow(S, 0.55); vec2 q = (p - vec2(0.62 + 0.25 * b, 0.48 + 0.18 * b + 4.2 * smoothstep(1020.0, 1190.0, h))) / S; if (length(q) > 0.19) return c;
+  vec2 e = vec2(q.x * 0.94 + q.y * 0.34, (-q.x * 0.34 + q.y * 0.94) * 3.4); float g = length(e), r = length(q), R = 0.082; vec3 K = vec3(0.05, 0.02, 0.12), z = c; bool ring = g > 0.108 && g < 0.172, rand = abs(g - 0.108) < d * 1.5 || abs(g - 0.172) < d * 1.5; vec3 rc = rand ? K : g > 0.134 && g < 0.141 ? vec3(0.16, 0.50, 0.58) : g < 0.137 ? vec3(0.42, 0.94, 0.88) : vec3(0.72, 1.0, 0.92);
+  if ((ring || rand) && e.y > 0.0) z = rc; if (r < R + d) { if (r > R - d) z = K; else { float w = sin(e.y * 26.0 + 0.7 * sin(q.x * 42.0)); z = w > 0.55 ? vec3(1.0, 0.78, 0.42) : w > -0.25 ? vec3(1.0, 0.54, 0.32) : vec3(0.93, 0.34, 0.44); if (length(q - vec2(-0.020, 0.022)) > R * 0.96) z *= 0.66; if (length((q - vec2(0.022, -0.020)) * vec2(1.0, 1.9)) < 0.017) z = vec3(0.78, 0.18, 0.36); } } if ((ring || rand) && e.y <= 0.0) z = rc;
+  return mix(c, z, 0.80 + 0.20 * smoothstep(90.0, 180.0, h)); }
+vec3 roodlucht(vec3 c) { float l = dot(c, vec3(0.30, 0.55, 0.15)); return mix(c, vec3(0.16 + 1.25 * l, 0.015 + 0.42 * l * l, 0.03 + 0.16 * l * l), uRood * 0.86); }
 void main(){
 #if STIJL > 0
   float y = vY.z; vec2 p = vY.xy; vec3 c = uL[2]; float st = step(0.30, texture2D(map, u.xy * 0.8).g) * step(0.24, y);   // vlakke luchtbanen
@@ -406,16 +418,16 @@ void main(){
 #endif
   c = mix(c, vec3(1.0, 0.95, 0.82), st * (STIJL == 4 ? 0.0 : 0.9)); float dal = vB - vY.y;   // onder de verste heuvelrij: dal in nevel, geen kale lucht
   if (dal > 0.0) c = mix(uL[3], uL[4], clamp(floor(dal * 9.0 + 0.25 * sin(vY.x * 2.3 + uCam.x * 0.004)) * 0.22, 0.0, 0.8));
-  gl_FragColor = vec4(papier(ruimte(c, p)), 1.0);
+  gl_FragColor = vec4(papier(planeet(roodlucht(ruimte(c, p)), p)), 1.0);
 #else
-  gl_FragColor = vec4(ruimte(vC + texture2D(map, u.xy).rgb * u.z, vY.xy), 1.0);
+  gl_FragColor = vec4(planeet(roodlucht(ruimte(vC + texture2D(map, u.xy).rgb * u.z, vY.xy)), vY.xy), 1.0);
 #endif
 }` }));
   const sky = new THREE.Mesh(g, m); sky.renderOrder = 900; root.add(sky);
   const mt0 = moonTex(), mt = {}; const moon = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...G, map: { value: mt0 }, uDof: { value: 0.34 }, uZicht: { value: 1 } }, vertexShader: `varying vec2 u; uniform float uCamY; void main(){ ${CL} u = uv; float a = min(uCamY / 110.0, 1.0), b = smoothstep(110.0, 400.0, uCamY), k = smoothstep(350.0, 480.0, uCamY), R = 0.42 + 0.22 * a + 2.1 * b * b; vec2 c = vec2(0.26 * asp + 0.10 * b, 0.50 - a * 0.05 + 0.25 * b + 3.6 * k);      // hoe dichter je bij hem komt, hoe groter de maan
- gl_Position = vec4((c.x + position.x * R) / asp, c.y + position.y * R, 0.9999, 1.0); }`, fragmentShader: 'varying vec2 u; uniform sampler2D map; uniform float uDof, uZicht; void main(){ vec4 q = texture2D(map, u); gl_FragColor = vec4(mix(q.rgb, vec3(0.45, 0.32, 0.72), uDof), q.a * uZicht); }' })); moon.renderOrder = -60; root.add(moon); let happen = 0; const hap = (k = happen) => { happen = k; const w = moon.material.uniforms.map.value; if ((w.hap || 0) === k) return; w.hap = k; maanHappen(w, k, w.st ? 104 : 92, ['#6a4a94', '#160826', '#ff5a3c', '#8a62b0', '#2b2430', '#160826'][w.st || 0]); }; onStyle((n) => { moon.material.uniforms.uDof.value = n === 4 ? 0 : 0.34; const w = n ? mt[n] || (mt[n] = maan2D(n)) : mt0; w.st = n; moon.material.uniforms.map.value = w; hap(); });
+ gl_Position = vec4((c.x + position.x * R) / asp, c.y + position.y * R, 0.9999, 1.0); }`, fragmentShader: 'varying vec2 u; uniform sampler2D map; uniform float uDof, uZicht; void main(){ vec4 q = texture2D(map, u); gl_FragColor = vec4(mix(q.rgb, vec3(0.45, 0.32, 0.72), uDof), q.a * uZicht); }' })); moon.renderOrder = -60; root.add(moon); let stand = 0; const zetStand = (k = stand) => { stand = k; const w = moon.material.uniforms.map.value, q = k < LAVA ? 0 : Math.min(ROOD, k); moon.material.uniforms.uDof.value = w.st === 4 || q ? 0 : 0.34; uWeg.value = isWeg(k) ? 1 : 0; if ((w.hap || 0) === q) return; w.hap = q; maanTeken(w, q, w.st ? 104 : 92, ['#3a1650', '#160826', '#5a1020', '#4a1a50', '#2b2430', '#160826'][w.st || 0]); }; onStyle((n) => { moon.material.uniforms.uDof.value = n === 4 ? 0 : 0.34; const w = n ? mt[n] || (mt[n] = maan2D(n)) : mt0; w.st = n; moon.material.uniforms.map.value = w; zetStand(); });
   const aur = new THREE.Mesh(new THREE.PlaneGeometry(2, 1, 60, 5), reg(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { ...G, uCam }, vertexShader: `varying vec3 c; uniform float uCamY, uTime; uniform vec2 uCam; void main(){ float k = position.y + 0.5, x = position.x * 2.2 + uCam.x * 0.004, w = 0.28 * sin(x * 1.6 + uTime * 0.25) + 0.13 * sin(x * 3.7 - uTime * 0.4); float a = smoothstep(32.0, 62.0, uCamY) * (1.0 - k) * (1.0 - k) * smoothstep(0.0, 0.12, k + 0.02) * (0.6 + 0.4 * sin(x * 21.0 + uTime)); c = mix(vec3(0.15, 0.95, 0.70), vec3(0.75, 0.20, 1.0), k) * a * 0.62; gl_Position = vec4(position.x, 0.05 + w + k * 0.95, 0.9998, 1.0); }`, fragmentShader: 'varying vec3 c; void main(){\n#if STIJL > 0\n float l = max(c.g, c.b); gl_FragColor = vec4(c / max(l, 0.01) * floor(l * 7.0) / 7.0, 1.0);\n#else\n gl_FragColor = vec4(c, 1.0);\n#endif\n}' }))); aur.renderOrder = -59; root.add(aur);
-  for (const o of root.children) o.frustumCulled = false; return { root, sky, moon, aur, uCam, hap };
+  for (const o of root.children) o.frustumCulled = false; return { root, sky, moon, aur, uCam, zetStand, uRood, isWeg: () => uWeg.value > 0 };
 }
 
 // ---------------------------------------------------------------------------
@@ -813,9 +825,9 @@ export function createWorld(scene, opts = {}) {
     setGates(L) { L.map(poort).forEach((q, i) => { const g = W.gates[i]; if (!g) return; const o = g.dik; g.x = q.x; g.dik = q.dik; if (o !== q.dik) { zwam.leeg(g); zwam.vul(g, i); } }); zwam.herzet(); end.position.x = W.bordX(); for (const s of strips) s.k.fill(-99999); },
     setGang(i, A, bas = 0) { const g = W.gates[i]; if (!g) return; g.bas = bas; zwam.leeg(g); zwam.herzet(); for (let k = 0; k < g.gang.length; k++) if (A && A[k]) { g.gang[k] = A[k]; zwam.hap(g, k, A[k]); } },
     eet(i, k, bits) { const g = W.gates[i]; if (!g || k < 0 || k >= g.gang.length) return; const n = (bits & ~g.gang[k]) >>> 0; if (!n) return; g.gang[k] |= n; zwam.hap(g, k, n); let y = 0, c = 0; for (let r = 0; r < RIJEN; r++) if (n >>> r & 1) { y += r + 0.5; c++; } g.vers.set(k * KOL + 1, y / c, 1); },
-    /** n = hoe vaak de maan al geraakt is */
-    maanHap(n) { sky.hap(n % HAPPEN); },
-    maanZicht(k) { sky.moon.material.uniforms.uZicht.value = k; sky.moon.visible = k > 0.002; },
+/** n = hoe vaak de maan al geraakt is */
+    maanStand(n) { sky.zetStand(n); }, zetRood(k) { sky.uRood.value = k; },
+    maanZicht(k) { if (sky.isWeg()) k = 0; sky.moon.material.uniforms.uZicht.value = k; sky.moon.visible = k > 0.002; },
     setHuid(i, y, achter = false) { const g = W.gates[i]; if (!g) return; if (y === null || y === undefined) { g.huid[0] = g.huid[1] = null; return; } const k = achter ? 1 : 0; if (g.huid[k]) return; g.huid[k] = { y: clamp(y, 1.4, HX + 20), t: 0 }; g.shake = Math.max(g.shake, 1); },
     // 2 = alles · 1 = licht per hoekpunt, minder wolken · 0 = ook zonder verste rug, voorgrond en middelste rij, weinig vonkjes
     setQuality(q) { quality = q; clouds.mesh.geometry.instanceCount = [5, 9, 14][q]; flies.mesh.geometry.instanceCount = [4, 8, 14][q]; const D = decorMats(); for (const s of strips) { const o = s.o; s.mat3 = D[s.near && (q === 2 || ST.n) ? 1 : 0]; s.mesh.material = s.vlak ? ONZ : s.mat3; s.vis = !(q === 0 && (o.name === 'voorgrond' || o.z[0] === -150 || o.name === 'spar' || o.name === 'peulsteel' || (o.name === 'huis') || o.midden || (o.name === 'polletje' && o.n === 8) || o.z[1] === 3.6)); } },
