@@ -31,7 +31,7 @@ const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
 const KAARTEN = ['reservevuur', 'neusraket', 'voltreffer'];
 const TELLERS = ['blubs', 'voltreffer', 'hulpjes', 'raakduiken', 'duiken', 'afstand'];
 export const KAART_INFO = {
-  reservevuur: { naam: 'Backup Fire', tekst: 'Fire up again once when you stall.' },
+  reservevuur: { naam: 'Backup Fire', tekst: 'Saves you once when the spores catch you.' },
   neusraket: { naam: 'Dash Rocket', tekst: 'Two extra dashes in one run.' },
   voltreffer: { naam: 'Direct Hit card', tekst: 'Your next launch always hits.' },
 };

@@ -326,6 +326,7 @@ button.bk{appearance:none;background:none;border:0;padding:0;font:inherit;pointe
 .bk.r4 .voor{background:linear-gradient(90deg,#ffd1e8,#fff3b0,#c6ffe2,#c4e4ff,#ecd0ff,#ffd1e8);background-size:300% 100%;animation:bkregen 5s linear infinite}
 .bk.r4 .rang{background:linear-gradient(90deg,#ff4f8f,#ff9a2e,#2fc98a,#3d9bff,#a04dff,#ff4f8f);background-size:300% 100%;animation:bkregen 4s linear infinite}
 @keyframes bkglans{from{background-position:130% 0}to{background-position:-130% 0}}@keyframes bkregen{to{background-position:150% 0}}
+.eilicht{position:absolute!important;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;mix-blend-mode:screen}.eiplek.licht .stralen{opacity:0}.eiplek.licht>.e .art{filter:drop-shadow(0 0 .5rem var(--r)) drop-shadow(0 0 1.4rem var(--r))}#s-ei .buit{z-index:3}#s-ei .eitip,#s-ei .kop{z-index:4}#s-ei .rangroep{z-index:5}#s-ei .kop:has(~.rangroep) h2{opacity:0}
 .eidoek{position:absolute!important;inset:0;background:#0b0424;opacity:0;transition:opacity .35s;pointer-events:none}
 .donker .eidoek{opacity:.72}.supreme .eidoek{opacity:.5}
 .supreme .eidoek:after{content:"";position:absolute;left:50%;top:50%;width:80rem;height:80rem;margin:-40rem;border-radius:50%;background:repeating-conic-gradient(#ffd84a90 0 10deg,#ff5fa870 10deg 20deg,#35e0d070 20deg 30deg,transparent 30deg 40deg);-webkit-mask:radial-gradient(#000 10%,transparent 65%);mask:radial-gradient(#000 10%,transparent 65%);animation:rol 16s linear infinite}

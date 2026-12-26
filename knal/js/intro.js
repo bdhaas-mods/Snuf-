@@ -12,11 +12,16 @@ const GEZIN = {
   zus: { hoed: '#ffc12e', trui: '#3f98ff', sjaal: '#ff5fa8', haar: '#8a4a22', handL: '#4ed06a', handR: '#4ed06a', schoenL: '#ff4d5e', schoenR: '#ff4d5e', neus: 0.5 },
 };
 // clips in seconden
-const T = { raam: 8.6, berg: 9.7, tuin: 16.2, eind: 22.4 };
+const T = { huis: 3.6, raam: 23.4, berg: 24.6, tuin: 32.2, eind: 42.6 }, NU = 14.8;      // NU: zoveel later dan de oude klok van de kamer gebeurt de nies (nies = NU + 6)
 const PRAAT = [      // [van, tot, wie, tekst]
-  [0.7, 2.5, 'pa', "Soup's ready!"], [2.7, 4.5, 'zus', 'Shh! Big Snorbert is asleep!'], [4.7, 5.9, 'snuf', 'Aah… aaah…'], [7.0, 8.5, 'ma', 'Bless you!'],
-  [9.9, 11.4, 'berg', 'Zzz…'], [11.9, 13.2, 'berg', 'Aah… AAAH…'], [16.9, 18.3, 'snuf2', 'Uh-oh.'], [19.7, 21.4, 'snuf3', 'Everybody RUN!'],
+  [4.4, 6.0, 'pa', "Soup's ready!"], [6.2, 8.0, 'zus', 'Carrot soup? AGAIN?'], [8.2, 10.3, 'ma', 'Eat up! It makes you big and strong.'], [10.5, 12.4, 'snuf', 'As big as Big Snorbert?'],
+  [12.6, 15.1, 'pa', "Ha! Nobody is THAT big. He's been asleep for 100 years!"], [15.3, 17.4, 'zus', "Shh! Don't wake him up!"], [17.6, 19.1, 'snuf', "I won't make a sou…"], [19.3, 20.6, 'snuf', 'Aah… aaah…', 1],
+  [21.8, 23.0, 'ma', 'Bless you!'], [24.9, 26.4, 'berg', 'Zzz…', 1], [27.4, 29.0, 'berg', 'Aah… AAAH…', 1],
+  [33.0, 34.4, 'snuf2', 'Uh-oh.'], [34.8, 36.7, 'zus2', 'Snuf! The catapult!'], [39.6, 41.6, 'snuf3', 'Everybody RUN!'],
 ];
+const STEM = { pa: 0.66, ma: 1.3, zus: 1.85, zus2: 1.85, snuf: 1.0, snuf2: 1.0, snuf3: 1.05 };
+const WOORD = ['blie', 'bla', 'bloep', 'plie', 'floe', 'wobbel', 'plop', 'bliebel', 'floep', 'pliep', 'blaa', 'wiebel', 'bloebel', 'plaa', 'flie', 'boep', 'plibbel', 'woep'];
+function brabbel(sec, zin) { const n = Math.max(1, Math.round((sec - 0.35) / 0.40)), o = []; while (o.length < n) { const w = WOORD[Math.random() * WOORD.length | 0]; if (w !== o[o.length - 1]) o.push(w); } return o.join(' ') + (/\?$/.test(zin) ? '?' : /!$/.test(zin) ? '!' : ''); }
 export function speelIntro({ wie = 'snuf', aan = {}, sfx, klaar }) {
   const cv = document.createElement('canvas'), knop = document.createElement('button'), bak = document.createElement('div'), c = cv.getContext('2d');
   bak.id = 'intro'; bak.style.cssText = 'position:fixed;inset:0;z-index:60;background:#120a30;touch-action:none;opacity:0;transition:opacity .35s'; cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
@@ -94,55 +99,66 @@ export function speelIntro({ wie = 'snuf', aan = {}, sfx, klaar }) {
   /** wolk die onder de hoed vandaan barst: k = 0..1 */
   const wolk = (x, y, g, k, n = 46) => { const s = sprites; if (k <= 0) return; for (let i = 0; i < n; i++) { const w = i / n * 0.45, q = clamp((k - w) / (1 - w)); if (q <= 0) continue; const a = i * 2.399, r = (1.2 + 5.6 * ((i * 0.618) % 1)) * g * (1 - Math.pow(1 - q, 2.4)), kl = i % 9 < 4 ? 0 : i % 9 < 7 ? 1 : 2; zet(s.puf[kl], x + Math.cos(a) * r * 1.35, y + Math.abs(Math.sin(a)) * r * 0.72 - 0.3 * g + 0.4 * g * q, { s: g * (0.5 + 1.25 * q) * (0.8 + 0.4 * ((i * 0.37) % 1)), rz: a + t * 0.25 * (i % 2 ? 1 : -1) }); } };
   function kamer() {
-    const s = sprites, nu = t, nies = nu - 6.0, beef = nies > 0 ? Math.exp(-nies * 1.6) : 0, ra = nu > T.raam ? sst(T.raam, T.berg, nu) : 0, z = lerp(1.0, 4.4, ra * ra), sh = beef * 0.16; cam(lerp(0, s.R[0], ra) + Math.sin(nu * 71) * sh, lerp(VH / 2, s.R[1], ra) + Math.sin(nu * 83 + 1) * sh, z);
+    const s = sprites, nu = t - NU, nies = nu - 6.0, beef = nies > 0 ? Math.exp(-nies * 1.6) : 0, ra = t > T.raam ? sst(T.raam, T.berg, t) : 0, z = lerp(1.0, 4.4, ra * ra), sh = beef * 0.16; cam(lerp(0, s.R[0], ra) + Math.sin(nu * 71) * sh, lerp(VH / 2, s.R[1], ra) + Math.sin(nu * 83 + 1) * sh, z);
     // buiten, door het raam: klein in de verte
     c.save(); c.beginPath(); c.arc(s.R[0], s.R[1], s.R[2] + 0.05, 0, 7); c.clip(); c.translate(s.R[0], s.R[1] - 1.25); c.scale(0.36, 0.36); zet(s.lucht, 0, -0.8); snorbert(0, 1.3, 0.92, 'slaap', 0, nu > 7.4 ? sst(7.4, 8.8, nu) * 0.9 : 0); zet(s.voor, 0, 0); c.restore();
     zet(s.kamer); zet(s.kozijn); const zw = beef * 0.5 * Math.sin(nu * 9) + 0.02 * Math.sin(nu * 1.3); zet(s.lamp, -4.9, 6.95, { rz: zw });
-    const hop = (i) => beef * 0.35 * Math.abs(Math.sin(nu * 17 + i * 2)), kijkR = nu > 2.7 && nu < 4.6, schrik = nies > 0 && nies < 0.9;
+    const hop = (i) => beef * 0.35 * Math.abs(Math.sin(nu * 17 + i * 2)), kijkR = t > 10.6 && t < 17.3, schrik = nies > 0 && nies < 0.9;
     mens(s.pa, -3.1, 1.92 + hop(0), { s: 1.5, st: zegt('pa') ? 'praat' : schrik ? 'aah' : 'dicht', hoofd: kijkR ? 0.07 : 0 }); mens(s.ma, -0.75, 1.95 + hop(1), { s: 1.38, st: zegt('ma') ? 'praat' : 'dicht', hoofd: nu > 4.7 ? -0.04 : 0.03 });
     zet(s.tafel, 0, hop(3) * 0.4); zet(s.pan, -1.92, 2.52 + hop(4) * 0.8, { rz: beef * 0.2 * Math.sin(nu * 21) }); for (const [i, x] of [-3.75, 0.35, 1.25, 2.25].entries()) zet(s.kom, x, 2.55 + hop(5 + i), { rz: beef * 0.3 * Math.sin(nu * 19 + i) });
     for (let i = 0; i < 3; i++) { const q = (nu * 0.45 + i / 3) % 1; c.globalAlpha = 0.5 * Math.sin(q * 3.14); c.strokeStyle = '#fff6e0'; c.lineWidth = 0.07; c.lineCap = 'round'; c.beginPath(); for (let k = 0; k < 9; k++) c.lineTo(-2.2 + i * 0.25 + 0.09 * Math.sin(k * 0.9 + nu * 3 + i), 3.4 + q * 0.7 + k * 0.08); c.stroke(); c.globalAlpha = 1; }
     mens(s.zus, -5.35, 0.85 + hop(8) + (kijkR ? 0.12 * Math.abs(Math.sin(nu * 7)) : 0), { s: 1.02, st: zegt('zus') ? 'praat' : 'dicht', hoofd: kijkR ? 0.14 : 0 });
-    const aah = sst(4.6, 5.9, nu) * (nies < 0 ? 1 : 0), klap = nies > 0 ? Math.exp(-nies * 3) : 0; mens(s.snuf, 3.55, 1.1 + hop(9), { s: 1.55, kijk: -1, st: nies > 0 && nies < 0.55 ? 'nies' : nu > 4.6 && nies < 0 ? 'aah' : nies > 0.55 && nies < 1.6 ? 'aah' : 'dicht', hoofd: aah * 0.34 - klap * 0.55, rz: -aah * 0.05 + klap * 0.16 });
+    const aah = sst(4.5, 5.9, nu) * (nies < 0 ? 1 : 0), klap = nies > 0 ? Math.exp(-nies * 3) : 0; mens(s.snuf, 3.55, 1.1 + hop(9), { s: 1.55, kijk: -1, st: nies > 0 && nies < 0.55 ? 'nies' : nu > 4.5 && nies < 0 ? 'aah' : nies > 0.55 && nies < 1.6 ? 'aah' : zegt('snuf') ? 'praat' : 'dicht', hoofd: aah * 0.34 - klap * 0.55, rz: -aah * 0.05 + klap * 0.16 });
     if (nies > 0 && nies < 0.8) { for (let i = 0; i < 12; i++) { const q = clamp(nies * 2.2 - i * 0.03), a = 2.7 + (i % 6) * 0.14; if (q > 0 && q < 1) zet(s.puf[0], 2.9 + Math.cos(a) * q * 3.2, 2.7 + Math.sin(a) * q * 1.6 - q * 0.6, { s: 0.14 + 0.2 * q, a: 1 - q, rz: i }); } }
     if (nies > 0) for (let i = 0; i < 22; i++) { const q = nies * 0.75 - i * 0.05; if (q > 0 && q < 1.2) { c.globalAlpha = clamp(1.2 - q); c.fillStyle = i % 2 ? '#e8b070' : '#7a4428'; c.beginPath(); c.arc((i * 3.17) % 15 - 7.5, 6.9 - q * q * 5.4, 0.05 + 0.04 * (i % 3), 0, 7); c.fill(); c.globalAlpha = 1; } }
-    const waar = { pa: [-3.1, 6.2, -2.8, 5.35], ma: [-0.9, 6.2, -0.6, 5.1], zus: [-4.4, 3.6, -5.1, 2.45], snuf: [4.3, 5.4, 3.6, 4.2] }; for (const w in waar) { const p = zegt(w); if (p) ballon(p[3], ...waar[w], nu - p[0]); }
+    const waar = { pa: [-3.1, 6.2, -2.8, 5.35], ma: [-0.9, 6.2, -0.6, 5.1], zus: [-4.4, 3.6, -5.1, 2.45], snuf: [4.3, 5.4, 3.6, 4.2] }; for (const w in waar) { const p = zegt(w); if (p) ballon(p[3], ...waar[w], t - p[0]); }
     if (nies > 0 && nies < 1.0) { const q = Math.min(1, nies * 9), k = q * (1 + 0.12 * Math.sin(nies * 40) * Math.exp(-nies * 5)); c.globalAlpha = clamp((1.0 - nies) * 5); letters('TCHOO!', 0.6, 5.3, 1.9 * k, '#ffd84a', 0.07); c.globalAlpha = 1; }
   }
+  function buiten() {
+    const s = sprites, u = t, z = 1 + 0.10 * sst(0, T.huis, u) + 2.2 * Math.pow(sst(T.huis - 0.9, T.huis, u), 2); cam(lerp(0.6, -3.1, sst(0.6, T.huis, u)), lerp(VH / 2, 3.2, sst(1.2, T.huis, u)), z);
+    zet(s.lucht); snorbert(4.7, 1.9, 0.62, 'slaap', 0, 0); zet(s.gras); zet(s.hek, 0, 1.45); zet(s.huis, -2.2, 1.2); c.globalAlpha = 0.30 + 0.08 * Math.sin(t * 5); c.fillStyle = '#ffe58a'; c.beginPath(); c.arc(-3.15, 3.25, 1.15, 0, 7); c.fill(); c.globalAlpha = 1;
+    for (let i = 0; i < 5; i++) { const q = (u * 0.28 + i / 5) % 1; zet(s.puf[0], -1.0 + 0.5 * Math.sin(q * 5 + i) + q * 0.8, 7.0 + q * 2.4, { s: 0.16 + 0.34 * q, a: 0.7 * (1 - q), rz: i }); }
+    for (let i = 0; i < 3; i++) { const q = (u * 0.5 + i / 3) % 1; c.globalAlpha = Math.sin(q * 3.14); letters('Z', 6.1 + q * 0.9, 4.6 + q * 1.8, 0.3 + q * 0.25); c.globalAlpha = 1; }
+    const k = clamp((u - 0.5) * 3) * clamp((T.huis - 1.0 - u) * 3); if (k > 0) { c.globalAlpha = k; letters('One quiet evening…', 0.8, 7.0, 0.62, '#fff6d8'); c.globalAlpha = 1; }
+  }
   function berg() {
-    const s = sprites, u = t - T.berg, vol = sst(1.7, 3.6, u), nies = u - 3.7, tr = nies > 0 ? Math.exp(-nies) : 0.25 * sst(0.3, 1.2, u) + 0.75 * vol, k = clamp(nies / 2.5), sh = nies > 0 ? 0.22 * Math.exp(-nies * 1.1) : 0.02 * tr; cam(Math.sin(t * 67) * sh, VH / 2 + Math.sin(t * 79) * sh, 1.0 + 0.05 * vol + (nies > 0 ? 0.03 : 0));
-    zet(s.lucht); const st = nies > 0 ? 'nies' : u > 1.6 ? 'vol' : 'slaap', b = nies > 0 ? -0.8 * Math.exp(-nies * 4) : vol; if (nies > 0) wolk(0, 4.6, 1, k * 0.9, 30); snorbert(0, 0.95, 1.12, st, b, tr); zet(s.voor); if (nies > 0) wolk(0, 3.6, 1.18, clamp((nies - 0.15) / 2.35), 60);
+    const s = sprites, u = t - T.berg, vol = sst(2.6, 4.4, u), nies = u - 4.5, tr = nies > 0 ? Math.exp(-nies) : 0.25 * sst(1.4, 2.4, u) + 0.75 * vol, k = clamp(nies / 2.5), sh = nies > 0 ? 0.22 * Math.exp(-nies * 1.1) : 0.02 * tr; cam(Math.sin(t * 67) * sh, VH / 2 + Math.sin(t * 79) * sh, 1.0 + 0.05 * vol + (nies > 0 ? 0.03 : 0));
+    zet(s.lucht); const st = nies > 0 ? 'nies' : u > 2.6 ? 'vol' : 'slaap', b = nies > 0 ? -0.8 * Math.exp(-nies * 4) : vol; if (nies > 0) wolk(0, 4.6, 1, k * 0.9, 30); snorbert(0, 0.95, 1.12, st, b, tr); zet(s.voor); if (nies > 0) wolk(0, 3.6, 1.18, clamp((nies - 0.15) / 2.35), 60);
     for (let i = 0; i < 9 && nies > 0.5; i++) { const x = -vb / 2 - 1.5 + ((i * 1.93) % 5) + (nies - 0.5) * (4.6 + (i % 3) * 0.7) + (i % 4) * 2.4; zet(s.ren[i % s.ren.length], x, 0.1 + (i % 3) * 0.14 + 0.22 * Math.abs(Math.sin(t * 11 + i)), { s: 0.62, rz: -0.1 + 0.08 * Math.sin(t * 11 + i) }); }
     const p = zegt('berg'); if (p) { if (p[3][0] === 'Z') for (let i = 0; i < 3; i++) { const q = (u * 0.55 + i / 3) % 1; c.globalAlpha = Math.sin(q * 3.14); letters('Z', 1.7 + q * 1.5 + 0.2 * Math.sin(q * 6), 4.3 + q * 2.6, 0.45 + q * 0.5); c.globalAlpha = 1; } else ballon(p[3], 4.6, 4.6, 1.2, 2.8, t - p[0]); }
     if (nies > 0 && nies < 1.6) { const k2 = Math.min(1, nies * 8); c.globalAlpha = clamp((1.6 - nies) * 4); letters('TCHOOOO!', 0, 5.4, 2.1 * k2 * (1 + 0.10 * Math.sin(nies * 36) * Math.exp(-nies * 3)), '#ffd84a', -0.05); c.globalAlpha = 1; }
   }
   function tuin() {
-    const s = sprites, u = t - T.tuin, X = 1.6, ZY = 2.12 + 0.95, front = -vb / 2 - 3 + 2.0 * sst(1.2, 6, u) + Math.max(0, u - 4.2) * 1.3, sh = 0.025 * sst(1, 5, u); cam(Math.sin(t * 57) * sh, VH / 2 + Math.sin(t * 69) * sh, 1);
-    zet(s.lucht); c.save(); c.globalAlpha = 1; wolk(-5.5, 3.2, 0.85, clamp(0.45 + u * 0.12), 36); c.restore(); zet(s.gras); zet(s.hek, 0, 1.45); zet(s.huis, -4.7, 1.2);
+    const s = sprites, u0 = t - T.tuin, u = u0 < 2.0 ? u0 : u0 < 4.6 ? 2.0 : u0 - 2.6, X = 1.6, ZY = 2.12 + 0.95, front = -vb / 2 - 3 + 2.0 * sst(1.2, 8, u0) + Math.max(0, u0 - 7.2) * 1.3, sh = 0.025 * sst(1, 5, u0); cam(Math.sin(t * 57) * sh, VH / 2 + Math.sin(t * 69) * sh, 1);
+    zet(s.lucht); c.save(); c.globalAlpha = 1; wolk(-5.5, 3.2, 0.85, clamp(0.45 + u0 * 0.08), 36); c.restore(); zet(s.gras); zet(s.hek, 0, 1.45); zet(s.huis, -4.7, 1.2);
     // Snuf: deur uit, kijken, rennen, springen, in het leer
     const loop = sst(2.0, 3.1, u), spr = clamp((u - 3.1) / 0.55), sx = spr > 0 ? lerp(-0.6, X - 0.25, spr) : lerp(-3.9, -0.6, loop), sy = spr > 0 ? lerp(0.95, ZY - 0.16, spr) + 1.5 * 4 * spr * (1 - spr) * 0.5 : 0.95 + (loop > 0 && loop < 1 ? 0.25 * Math.abs(Math.sin(u * 14)) : 0), in_ = spr >= 1, trek = in_ ? sst(4.0, 5.4, u) : 0, tx = -trek * 1.5, ty = -trek * 0.75, wip = in_ ? 0.10 * Math.exp(-(u - 3.65) * 5) * Math.sin((u - 3.65) * 26) : 0;
     const elastiek = (vx, vy, dx) => { const zx = X - 0.25 + tx, zy = ZY + ty + wip; c.lineCap = 'round'; c.strokeStyle = INK; c.lineWidth = 0.20; c.beginPath(); c.moveTo(X + vx, 0.95 + vy); c.lineTo(zx + dx, zy + 0.1); c.stroke(); c.strokeStyle = '#ff4d5e'; c.lineWidth = 0.12; c.stroke(); };
-    for (let i = 0; i < 12; i++) { const v = 4.2 + (i % 3) * 0.8, x = -vb / 2 - 2 - i * 1.15 + (u - 0.9) * v; if (u > 0.9 && i % 2) zet(s.ren[i % s.ren.length], x, 0.95 + 0.25 * Math.abs(Math.sin(t * 12 + i)), { s: 0.8, rz: -0.12 + 0.08 * Math.sin(t * 12 + i) }); }
+    for (let i = 0; i < 12; i++) { const v = 4.2 + (i % 3) * 0.8, x = -vb / 2 - 2 - i * 1.15 + (u0 - 1.6 - (i > 5 ? 1.8 : 0)) * v; if (u0 > 1.6 && i % 2) zet(s.ren[i % s.ren.length], x, 0.95 + 0.25 * Math.abs(Math.sin(t * 12 + i)), { s: 0.8, rz: -0.12 + 0.08 * Math.sin(t * 12 + i) }); }
     elastiek(1.75, 3.30, 0.3); zet(s.katA, X, 0.95); if (in_) { zet(s.leer, X + tx, 0.95 + ty + wip); }
-    mens(s.snuf, sx + tx, sy + ty + wip, { s: 1.15, kijk: u < 2.0 && u > 0.5 ? -1 : 1, st: zegt('snuf2') || zegt('snuf3') ? 'praat' : u < 2 ? 'aah' : 'dicht', rz: spr > 0 && spr < 1 ? -0.35 * Math.sin(spr * 3.14) : trek * 0.18, hoofd: loop > 0 && loop < 1 ? -0.08 : 0 });
+    mens(s.snuf, sx + tx, sy + ty + wip, { s: 1.15, kijk: u0 < 2.4 && u0 > 0.5 ? -1 : 1, st: zegt('snuf2') || zegt('snuf3') ? 'praat' : u0 < 2.4 ? 'aah' : 'dicht', rz: spr > 0 && spr < 1 ? -0.35 * Math.sin(spr * 3.14) : trek * 0.18, hoofd: loop > 0 && loop < 1 ? -0.08 : 0 });
+    { const z = clamp((u0 - 2.3) / 0.6), w = clamp((u0 - 7.0) / 3), zx = lerp(-3.9, -2.75, z) + w * 14, hz = z < 1 || w > 0 || zegt('zus2') ? 0.16 * Math.abs(Math.sin(t * 12)) : 0; if (u0 > 2.3) { if (w > 0) { mens(s.pa, zx - 1.7, 0.9 + 0.2 * Math.abs(Math.sin(t * 11 + 1)), { s: 1.12, st: 'aah', rz: -0.1 }); mens(s.ma, zx - 3.0, 0.85 + 0.2 * Math.abs(Math.sin(t * 11 + 2)), { s: 1.05, st: 'aah', rz: -0.1 }); } mens(s.zus, zx, 0.75 + hz, { s: 0.8, st: zegt('zus2') ? 'praat' : 'dicht', rz: w > 0 ? -0.12 : 0 }); } const p2 = zegt('zus2'); if (p2) ballon(p2[3], zx + 0.6, 3.6, zx + 0.2, 2.35, t - p2[0]); }
     if (!in_) zet(s.leer, X, 0.95); elastiek(0.55, 3.03, 0.42); zet(s.katV, X, 0.95);
-    for (let i = 0; i < 12; i++) { const v = 4.4 + (i % 4) * 0.7, x = -vb / 2 - 2 - i * 1.2 + (u - 1.1) * v; if (u > 1.1 && !(i % 2)) zet(s.ren[(i + 3) % s.ren.length], x, 0.05 + 0.25 * Math.abs(Math.sin(t * 12 + i * 2)), { s: 0.95, rz: -0.12 + 0.08 * Math.sin(t * 12 + i) }); }
+    for (let i = 0; i < 12; i++) { const v = 4.4 + (i % 4) * 0.7, x = -vb / 2 - 2 - i * 1.2 + (u0 - 2.0 - (i > 5 ? 2.2 : 0)) * v; if (u0 > 2.0 && !(i % 2)) zet(s.ren[(i + 3) % s.ren.length], x, 0.05 + 0.25 * Math.abs(Math.sin(t * 12 + i * 2)), { s: 0.95, rz: -0.12 + 0.08 * Math.sin(t * 12 + i) }); }
     for (let l = 0; l < 3; l++) for (let j = 0; j < 8; j++) zet(s.puf[l], front - l * 1.0 + 0.3 * Math.sin(t * 1.4 + j * 1.9 + l), j * 1.2 - 0.3 + 0.2 * Math.sin(t + j), { s: 1.35 + 0.3 * ((j * 0.62) % 1), rz: j + t * 0.2 });
     const p = zegt('snuf2'), p3 = zegt('snuf3'); if (p) ballon(p[3], sx + 0.9, 4.3, sx + 0.2, 3.0, t - p[0]); if (p3) ballon(p3[3], sx + tx + 0.4, 6.6, sx + tx + 0.2, sy + 2.6, t - p3[0]);
   }
   const teken = () => {
     if (!sprites) bouw(); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#120a30'; c.fillRect(0, 0, cv.width, cv.height);
-    if (t < T.berg) kamer(); else if (t < T.tuin) berg(); else tuin();
+    if (t < T.huis) buiten(); else if (t < T.berg) kamer(); else if (t < T.tuin) berg(); else tuin();
     // overgangen: even door donker heen
-    const d = Math.max(1 - sst(0, 0.5, t), t > T.berg - 0.18 && t < T.berg + 0.25 ? 1 - Math.abs(t - T.berg - 0.03) / 0.22 : 0, sst(T.eind - 0.4, T.eind, t)), w = clamp(1 - Math.abs(t - T.tuin) / 0.45); c.setTransform(1, 0, 0, 1, 0, 0); if (d > 0) { c.globalAlpha = clamp(d); c.fillStyle = '#120a30'; c.fillRect(0, 0, cv.width, cv.height); c.globalAlpha = 1; } if (w > 0) { c.globalAlpha = w; c.fillStyle = '#b8e878'; c.fillRect(0, 0, cv.width, cv.height); c.globalAlpha = 1; }
+    const d = Math.max(1 - sst(0, 0.5, t), t > T.huis - 0.2 && t < T.huis + 0.4 ? 1 - Math.abs(t - T.huis) / 0.4 : 0, t > T.berg - 0.18 && t < T.berg + 0.25 ? 1 - Math.abs(t - T.berg - 0.03) / 0.22 : 0, sst(T.eind - 0.4, T.eind, t)), w = clamp(1 - Math.abs(t - T.tuin) / 0.45); c.setTransform(1, 0, 0, 1, 0, 0); if (d > 0) { c.globalAlpha = clamp(d); c.fillStyle = '#120a30'; c.fillRect(0, 0, cv.width, cv.height); c.globalAlpha = 1; } if (w > 0) { c.globalAlpha = w; c.fillStyle = '#b8e878'; c.fillRect(0, 0, cv.width, cv.height); c.globalAlpha = 1; }
   };
   const geluid = () => {
-    eens('n', 5.35, () => speel('nies')); eens('b', 6.0, () => { speel('grond', { vol: 0.8 }); try { navigator.vibrate && navigator.vibrate([40, 30, 80]); } catch (e) {} }); eens('b2', 8.0, () => speel('grond', { vol: 0.35 })); eens('s', T.berg + 0.3, () => speel('snurk', { vol: 0.8 }));
-    eens('N', T.berg + 2.75, () => speel('nies', { groot: 1 })); eens('B', T.berg + 3.75, () => { speel('boem', { vol: 0.7 }); try { navigator.vibrate && navigator.vibrate([60, 40, 160]); } catch (e) {} }); eens('p', T.tuin + 3.1, () => speel('sprong')); eens('r', T.tuin + 4.0, () => speel('rek', { p: 0.6 })); eens('m', T.tuin + 0.2, () => sfx && sfx.music && sfx.music('vlucht', 0.35));
+    // praten in hun eigen taaltje: evenveel gebrabbel als er tekst in het ballonnetje past. Er speelt geen muziek doorheen.
+    PRAAT.forEach(([a, b, w, , stil], i) => { if (!stil) eens('p' + i, a + 0.08, () => speel('brabbel', { tekst: brabbel(b - a, PRAAT[i][3]), p: STEM[w] })); });
+    const tril = (v) => { try { navigator.vibrate && navigator.vibrate(v); } catch (e) {} };
+    eens('n', NU + 5.35, () => speel('nies')); eens('b', NU + 6, () => { speel('grond', { vol: 0.8 }); tril([40, 30, 80]); }); eens('b2', NU + 7.9, () => speel('grond', { vol: 0.35 })); eens('s', T.berg + 0.4, () => speel('snurk', { vol: 0.8 }));
+    eens('N', T.berg + 3.55, () => speel('nies', { groot: 1 })); eens('B', T.berg + 4.55, () => { speel('boem', { vol: 0.7 }); tril([60, 40, 160]); }); eens('p', T.tuin + 5.7, () => speel('sprong')); eens('r', T.tuin + 6.6, () => speel('rek', { p: 0.6 })); eens('d', T.tuin + 2.35, () => speel('tok', { vol: 0.5 }));
   };
   const uit = () => { if (dood) return; dood = true; removeEventListener('resize', maat); if (sfx && sfx.music) sfx.music('menu'); klaar && klaar(); bak.style.pointerEvents = 'none'; bak.style.opacity = 0; setTimeout(() => bak.remove(), 380); };
   const stap = (nu) => { if (dood) return; const dt = vorig ? Math.min(0.05, (nu - vorig) / 1000) : 0; vorig = nu; if (!document.hidden && !bak.stil) { t += dt; geluid(); } teken(); if (t >= T.eind) return uit(); requestAnimationFrame(stap); };
   knop.addEventListener('click', (e) => { e.stopPropagation(); speel('klik'); uit(); }); for (const n of ['pointerdown', 'touchstart']) cv.addEventListener(n, (e) => { e.preventDefault(); }, { passive: false });
-  addEventListener('resize', maat); maat(); bak.zet = (x) => { bak.stil = true; t = x; teken(); }; const los = () => requestAnimationFrame(stap); (document.fonts && document.fonts.load ? Promise.race([document.fonts.load('20px Knal'), new Promise((r) => setTimeout(r, 600))]) : Promise.resolve()).then(los, los);
+  addEventListener('resize', maat); maat(); if (sfx && sfx.music) sfx.music(null); bak.zet = (x) => { bak.stil = true; t = x; teken(); }; const los = () => requestAnimationFrame(stap); (document.fonts && document.fonts.load ? Promise.race([document.fonts.load('20px Knal'), new Promise((r) => setTimeout(r, 600))]) : Promise.resolve()).then(los, los);
   return { stop: uit, el: bak };
 }

@@ -26,7 +26,7 @@ export const UPGRADES = [
   { id: 'stuit', naam: 'Super Bounce', kort: 'Dash from high up, bounce back higher.', max: 9, base: 1050, op: 0, groep: 'stuiter' },
   { id: 'kussen', naam: 'Crash Pad', kort: 'Your first crashes on the ground are free.', max: 4, base: 2500, op: 3400, groep: 'stuiter' },
   { id: 'wolk', naam: 'Cloud Steps', kort: 'Clouds bounce you higher.', max: 6, base: 2200, op: 5000, groep: 'stuiter' },
-  { id: 'boei', naam: 'Life Buoy', kort: 'One extra jump when you stall.', max: 5, base: 6000, op: 8800, groep: 'stuiter' },
+  { id: 'boei', naam: 'Life Buoy', kort: 'Saves you once when the spores catch you.', max: 5, base: 6000, op: 8800, groep: 'stuiter' },
   // vaart: snelheid maken, dashen en snelheid houden (ook in de Reuzenzwam)
   { id: 'sjaal', naam: 'Wind Scarf', kort: 'Raises your top speed.', max: 25, trap: SNEL_TRAP, base: 1200, op: 0, groep: 'vaart' },
   { id: 'neus', naam: 'Dash Power', kort: 'More dashes, wider impact.', max: 9, base: 1500, op: 1800, groep: 'vaart' },
@@ -142,7 +142,7 @@ export const ZONES = [
 export const KOL = 2, RIJ = 1, RIJEN = 24, HAP = 3;      // m per kolom, m per rij, aantal rijen, hoogte van je gang in rijen
 // nodig = zo hard (km/u) moet je minstens gaan om door de huid te knallen; een verse dash of turbo scheelt een kwart
 // ---- de sporenmuur (de Grote Nies): rolt achter iedereen aan. V = vaart per gebied (zelfde maat als vx), GAT = verder dan dit raakt hij nooit achter, LAAG = dikte van een laag, TOP = hoogte waarboven je er vrij van bent
-export const MUUR = { V: [25, 32, 42, 52, 60, 60], TOPDEEL: 0.62, GAT: [70, 80, 90, 105, 120, 120], LAAG: 10, TOP: 46, SLUIP: 9 };
+export const MUUR = { V: [29, 38, 50, 62, 72, 72], TOPDEEL: 0.70, GAT: [26, 30, 34, 40, 46, 46], LAAG: 20, TOP: 46, SLUIP: 13, SJOK: 8, GROEI: 0.006 };
 export const GATES = [
   { x: 2600,  dik: 130, huid: 12, nodig: 175, taai: 0.26, naam: 'The First Giant Shroom' },
   { x: 7600,  dik: 130, huid: 34, nodig: 260, taai: 1.0, naam: 'The Old Giant Shroom' },

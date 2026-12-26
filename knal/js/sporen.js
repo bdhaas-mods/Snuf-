@@ -61,7 +61,7 @@ void main(){
   };
   return { u,
     /** l = laag 0..4, slaap = K.O. door de sporen */
-    stap(dt, l, slaap) { const K = u.uK.value; t += dt; K.x = damp(K.x, l > 0 ? 1 : 0, l > 0 ? 2.6 : 3.4, dt); K.y = damp(K.y, l >= 3 ? 1 : l === 2 ? 0.22 : 0, l >= 2 ? 2.4 : 3.4, dt); K.z = damp(K.z, slaap ? 1 : l === 4 ? 0.4 : 0, slaap ? 3.2 : 5, dt); fase += dt * (0.9 + 0.5 * K.y) * (K.x > 0.02 ? 1 : 0); if (K.x < 0.01 && l === 0) fase = 0; u.uT.value = t % 600; u.uA.value = K.x * 2.1 * Math.sin(fase); },
+    stap(dt, l, slaap) { const K = u.uK.value; t += dt; K.x = damp(K.x, l > 0 ? 1 : 0, l > 0 ? 2.6 : 3.4, dt); K.y = damp(K.y, l >= 3 ? 1 : l === 2 ? 0.30 : 0, l >= 2 ? 2.4 : 3.4, dt); K.z = damp(K.z, slaap ? 1 : l === 4 ? 0.4 : 0, slaap ? 3.2 : 5, dt); fase += dt * (0.9 + 0.5 * K.y) * (K.x > 0.02 ? 1 : 0); if (K.x < 0.01 && l === 0) fase = 0; u.uT.value = t % 600; u.uA.value = K.x * 2.1 * Math.sin(fase); },
     wis() { u.uK.value.set(0, 0, 0); fase = 0; },
     warm() { const K = u.uK.value; K.set(1, 1, 0.01); renderer.render(scene, warmCam); K.set(0, 0, 0); } };
 }

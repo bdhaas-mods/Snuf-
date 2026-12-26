@@ -24,6 +24,7 @@
 //   ui.scherm (huidig scherm)   ui.blokkeert (true = een menu ligt over het spel; negeer spelinvoer)
 //   Invoer: knoppen houden hun eigen pointerdown tegen (stopPropagation); luister dus op window/document of de canvas.
 //   Laagtijd: ui.show('winkel'|'poppetjes'|'opdrachten'|'ei') regelt de UI zelf, ook het teruggaan.
+import { eiLicht } from './eifx.js';
 import { keuze, STIJLNAAM, LIEDNAAM } from './keuze.js';
 import { meta, KAART_INFO, RANGEN, EI_REEKS } from './meta.js';
 import { SLOTS, SLOT_IDS, SETS, KLEDING, VERF, stuk } from './kleding.js';
@@ -253,32 +254,35 @@ let barsten = 0, eiKlok = 0;
 /** stippenrij: na elke tien eieren zeker een Supreme */
 function eiReeks(s) { const e = $('.eireeks', s), o = meta.supremeOver(), n = EI_REEKS - o; e.innerHTML = `<span class="k">${o === 1 ? 'Supreme next!' : `Supreme in ${o}`}</span><div>${Array.from({ length: EI_REEKS }, (_, i) => `<i class="${i < n ? 'aan' : ''}${i === EI_REEKS - 1 ? ' laatst' : ''}"></i>`).join('')}</div>`; }
 function eiScherm(s) {
-  $('.buit', s)?.remove(); $('.eidoek', s)?.remove(); $$('.rangroep', s).forEach((n) => n.remove()); s.classList.remove('supreme', 'donker', 'schok'); eiBuit = null; eiReeks(s); barsten = 0; clearInterval(eiKlok); const n = meta.eggs(), p = $('.eiplek', s); p.hidden = false; p.className = 'eiplek ' + (n ? 'wieg' : 'leeg') + (n && meta.supremeOver() === 1 ? ' top' : ''); p.innerHTML = `${n ? '<div class="stralen"></div>' : ''}<div class="e">${A.ei(0)}</div>`;
+  $('.buit', s)?.remove(); $('.eidoek', s)?.remove(); $$('.rangroep', s).forEach((n) => n.remove()); s.classList.remove('supreme', 'donker', 'schok'); eiBuit = null; if (eiL) eiL.wis(); eiReeks(s); barsten = 0; clearInterval(eiKlok); const n = meta.eggs() + (eiIn ? 1 : 0), p = $('.eiplek', s); p.hidden = false; p.className = 'eiplek ' + (n ? 'wieg' : 'leeg') + (n && meta.supremeOver() === 1 ? ' top' : ''); p.innerHTML = `${n ? '<div class="stralen"></div>' : ''}<div class="e">${A.ei(0)}</div>`;
   const zet = () => { if (nu !== 'ei') return clearInterval(eiKlok); if (!n && meta.eggWait() === 0) return eiScherm(s); $('.eitip', s).textContent = n ? (meta.supremeOver() === 1 ? 'Supreme egg! Crack it!' : 'Tap, tap, tap!') : `New free egg in ${wachtT(meta.eggWait())}`; }; later(zet, 0); if (!n) eiKlok = setInterval(zet, 5000);
 }
 async function eiTik(s) {
-  const p = $('.eiplek', s); if (barsten < 0) return; if (!meta.eggs()) { sfx.play('niet'); return; }
-  barsten++; if (barsten < 5) { p.classList.remove('wieg'); $('.e', p).innerHTML = A.ei(barsten); her(p, 'tik'); sfx.play('ei_tik', { p: barsten / 4 }); const m = mid(p); barst(m.x, m.y, 3 + barsten * 2, { v: 0.7, ster: false }); return; }
-  barsten = -1; const g = meta.state.eieren > 0 ? 'ei' : 'gratisEi', r = await offer(g); if (!r.ok || nu !== 'ei') { barsten = 0; return; }
-  const buit = meta.openEgg(); if (!buit) { eiScherm(s); return; }
-  sfx.play('ei_open'); p.className = 'eiplek'; p.innerHTML = `<div class="e hb">${A.eiHelft(true)}</div><div class="e ho">${A.eiHelft(false)}</div>`; const m = mid(p); barst(m.x, m.y, 46, { v: 1.3 }); $('.eitip', s).textContent = '';
+  const p = $('.eiplek', s); if (barsten < 0) return; if (!eiIn && !meta.eggs()) { sfx.play('niet'); return; }
+  // bij de eerste tik ligt de inhoud al vast (en is hij van jou): zo verraadt het licht door de barsten stap voor stap hoe zeldzaam het wordt
+  if (!eiIn) { barsten = -1; const r = await offer(meta.state.eieren > 0 ? 'ei' : 'gratisEi'); barsten = 0; if (!r.ok || nu !== 'ei') return; const b = meta.openEgg(); if (!b) { eiScherm(s); return; } eiIn = { b, top: Math.max(...b.map((q) => q.rang)) }; munten(); }
+  const L = eiL || (eiL = eiLicht(s)), top = eiIn.top, m = mid(p);
+  barsten++; if (barsten < 5) { const r = Math.min(top, barsten); eiBreuk(p, barsten, r); her(p, 'tik'); sfx.play('ei_tik', { p: barsten / 4 }); sfx.play('glim', { r, n: barsten }); L.barst(r, barsten, m.x, m.y - 0.4 * rem()); if (barsten === 4) $('.eitip', s).textContent = ['One more!', 'Something nice…', 'Ooh! Something special!', 'WOW! It glows gold!', 'NO WAY!!!'][top]; return; }
+  barsten = -1; const buit = eiIn.b; eiIn = null; p.classList.remove('licht');
+  sfx.play('ei_open'); later(() => sfx.play('schat', { r: top }), 180); L.open(top, m.x, m.y); if (top > 1) her(s, 'schok'); p.className = 'eiplek'; p.innerHTML = `<div class="e hb">${A.eiHelft(true)}</div><div class="e ho">${A.eiHelft(false)}</div>`; barst(m.x, m.y, 30, { v: 1.3 }); $('.eitip', s).textContent = '';
   later(() => {
     p.hidden = true; const d = document.createElement('div'); d.className = 'buit'; d.innerHTML = buit.map((b, i) => `<button type="button" class="bk r${b.rang}" style="--i:${i}" data-doe="eikaart:${i}" aria-label="Flip this card"><div class="gloed"></div><div class="rug">${A.ei(0)}</div><div class="voor"><div class="rang k">${RANGEN[b.rang]}</div>${b.kleding ? `<img class="art" alt="" src="${stukPlaat(b.kleding, stuk(b.kleding).slot)}">` : b.gratis ? upIc(b.soort) : A.icoon(b.soort)}<div class="gr k">${b.soort === 'sterrenstof' ? '+' + nl(b.aantal) : b.kleding ? 'New!' : b.gratis ? 'Free!' : b.aantal > 1 ? '×' + b.aantal : ''}</div><div class="nm">${b.naam}</div><div class="kt">${b.tekst}</div></div></button>`).join(''); s.insertBefore(d, $('.eitip', s));
     const doek = document.createElement('div'); doek.className = 'eidoek'; s.insertBefore(doek, d); eiBuit = { b: buit, om: new Set() }; $('.eitip', s).textContent = 'Tap a card to flip it!'; eiReeks(s);
-  }, 520); emit('openEgg', { buit });
+  }, [520, 620, 850, 1150, 1600][top]); emit('openEgg', { buit });
 }
 
-let eiBuit = null;
+let eiBuit = null, eiIn = null, eiL = null;      // eiIn: al geopend, maar nog niet helemaal gebarsten
+const eiBreuk = (p, n, r) => { p.classList.remove('wieg'); p.classList.add('licht'); p.style.setProperty('--r', ['#fff3d0', '#4fa8ff', '#b34dff', '#ffc02e', '#ff5fc0'][r]); $('.e', p).innerHTML = A.ei(n); };
 /** een kaart omdraaien: hoe zeldzamer, hoe groter het feest */
 function eiKaart(s, i) {
   const B_ = eiBuit, k = $$('.bk', s)[i]; if (!B_ || !k || B_.om.has(i) || B_.bezig) return; B_.om.add(i); const b = B_.b[i], r = b.rang, wacht_ = [0, 0, 350, 650, 1100][r];
   if (r > 1) { B_.bezig = true; k.classList.add('span'); if (r > 2) s.classList.add('donker'); sfx.play('ei_tik', { p: 1 }); if (r > 2) sfx.riser(wacht_ / 1000); }      // even spanning voor hij omgaat
   later(() => {
     k.classList.remove('span'); k.classList.add('om'); const q = mid(k), S = (n, t, o) => later(() => { const m = mid(k); barst(m.x + (Math.random() - 0.5) * 9 * rem(), m.y + (Math.random() - 0.5) * 9 * rem(), n, o); }, t);
-    sfx.play('kaart', { p: r / 4 }); barst(q.x, q.y, [8, 16, 26, 38, 54][r], { v: 0.8 + r * 0.18 });
-    if (r > 0) her(k, 'plof'); if (r === 2) { sfx.play('gulle', { vol: 0.8 }); S(14, 200, {}); }
-    if (r === 3) { sfx.play('voltreffer', { vol: 0.8 }); her(s, 'schok'); S(20, 180, {}); S(20, 380, {}); }
-    if (r === 4) { sfx.play('record'); her(s, 'schok'); s.classList.add('supreme'); for (let n = 0; n < 6; n++) S(20, 160 + n * 210, { v: 1.2 }); }
+    sfx.play('kaart', { p: r / 4 }); if (r) sfx.play('schat', { r, kort: 1 }); if (eiL) eiL.kaart(r, q.x, q.y); barst(q.x, q.y, [6, 10, 14, 18, 24][r], { v: 0.8 + r * 0.18 });
+    if (r > 0) her(k, 'plof'); if (r === 2) S(14, 200, {});
+    if (r === 3) { sfx.play('voltreffer', { vol: 0.5 }); her(s, 'schok'); S(20, 180, {}); S(20, 380, {}); }
+    if (r === 4) { her(s, 'schok'); s.classList.add('supreme'); for (let n = 0; n < 6; n++) S(20, 160 + n * 210, { v: 1.2 }); }
     if (r > 1) { const w = document.createElement('div'); w.className = `rangroep k r${r}`; w.textContent = RANGEN[r] + '!'; s.append(w); later(() => w.remove(), r === 4 ? 2100 : 1300); }
     if (b.soort === 'sterrenstof') vliegSter(k, $('.stof .ic', s), 6 + r * 4, () => {});
     later(() => { B_.klaar = (B_.klaar || 0) + 1; if (r > 1) { B_.bezig = false; s.classList.remove('donker'); } if (B_.klaar < 3) { $('.eitip', s).textContent = B_.om.size > 2 ? '' : B_.om.size === 2 ? 'One more!' : 'Tap the next one!'; return; }

@@ -262,7 +262,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
       case 'lading': play('meter'); burst('lading', s.x, s.y + 1); break;
       case 'leeg': play('niet'); break;
       case 'hop': act('stuiter'); play('sprong'); burst('stof', s.x, s.y, { power: 0.5 }); break;
-      case 'hulp': {
+      case 'hulp': if (ui.renTik) { ui.renTik = 0; ui.tik(null); } {
         if (v) { view.delete(e.id); release(v); } G.eind = 0;
         { const g = 'k_' + e.kind; if (KENNIS[e.kind] && !meta.state.gezien[g] && !G.stil) { meta.state.gezien[g] = true; G.kaart = true; ui.kennis({ id: e.kind, stappen: KENNIS[e.kind] }, () => { G.kaart = false; }); } }
         play('hulp'); fx.trail('duik', false); tril(18); if (kevertip === e.kind) { kevertip = ''; ui.toast('New: ' + HELPERS.find((h) => h.id === e.kind).naam + ' unlocked!', e.kind); }
@@ -340,6 +340,9 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
         break; }
       case 'bordje': play('record'); burst('vuurwerk', s.x + 9, 7, { n: 8 }); ui.toast('To be continued… but feel free to fly on! +250,000 cash'); break;
       case 'reserve': klapZoom(0.9); fx.trail('regenboog', false); fx.screen('regenboog', false); play('doorstart'); bump(0.8); burst('knal', s.x, 1, { power: 1.2 }); act(s.mode === 'boor' ? 'bal' : 'vlieg'); pop('Backup Fire!', 'rood'); break;
+      case 'ren': act('ren'); burst('stof', s.x, 0.1, { power: 0.6, n: 4 }); ui.renTik = 1; ui.tik('Tap: jump on someone!'); break;
+      case 'renhop': act('stuiter'); play('sprong'); burst('stof', s.x - 0.4, 0.1, { power: 0.7, n: 4 }); tril(12); break;
+      case 'gered': ui.tik(null); pop('Back in!', 'super'); play('voltreffer', { vol: 0.7 }); burst('ring', s.x, s.y + 1, { power: 1.1 }); tril([15, 20, 40]); break;
       case 'spoor': if (e.laag > e.van) { if (e.laag === 1 && (meta.state.gezien.sporen | 0) !== 1) { meta.state.gezien.sporen = true; pop('Sleepy spores! Move!', 'rood'); } if (e.laag === 3) { play('gaap'); tril(30); } } break;
       case 'ontsnapt': play('record'); pop('Escaped!', 'super'); burst('vonken', s.x, s.y + 1, { n: 14, power: 1 }); tril([15, 25, 40]); break;
       case 'einde': if (e.reason === 'slaap') { play('snurk'); pop('Zzz…', 'super'); } ui.tik(null); endRide(); for (const n of TRAILS) fx.trail(n, false); fx.screen('regenboog', false); if (e.reason !== 'wal') act('moe'); play('moe'); G.phase = 'einde'; endT = 0; break;
@@ -568,7 +571,7 @@ function slakLont(a, s, x, y, z, dt) {      // alleen de raket gloeit rood en kn
   function reasonText(r) {
     const g = G.sim.gates[G.sim.s.gate], s = G.sim.res;
     if (r === 'wal') { const m = Math.max(1, Math.ceil(g.hp)); if (G.sim.s.inHuid) return `Too slow! You were going ${G.sim.s.traag} km/h, this shroom needs ${Math.round(kmh(g.nodig / 5.76))}.`; return g.open ? 'Rolled out! What you ate stays open.' : `Rolled out! ${m} m of Giant Shroom to go. Your tunnel stays open.`; }
-    if (r === 'slaap') return 'The sleepy spores caught you. Hit anything to get out of the cloud!';
+    if (r === 'slaap') return 'The sleepy spores caught you. Too slow? Tap and jump on someone!';
     if (r === 'plak') return 'Something sticky held you back. Dash to break free!';
     if (G.sim.s.lastHit === 'grond') return s.grond > s.blubs * 0.4 ? 'Too many hits on the bare ground. Aim for the runners!' : 'You hit the ground and ran out of speed.';
     return 'You ran out of speed.';
@@ -624,11 +627,11 @@ function slakLont(a, s, x, y, z, dt) {      // alleen de raket gloeit rood en kn
   /** de sporenmuur tekenen en het kolder-effect (beeld en geluid) bijsturen */
   function sporenStap(dt) {
     const s = G.sim.s, vl = G.phase === 'vlucht' || G.phase === 'einde', slaapt = s.reason === 'slaap' && G.phase !== 'start' && G.phase !== 'titel', l = !vl ? 0 : slaapt ? 4 : s.ended ? 0 : s.laag || 0;
-    muur.sync(vl && s.muur !== undefined && s.mode !== 'boor' ? s.muur : null, camera, hero2, t); if (G.kolder) G.kolder.stap(dt, G.phase === 'uitslag' ? 0 : l, slaapt && G.phase === 'einde'); if (sfx.kolder) sfx.kolder(slaapt && vl ? 1 : [0, 0, 0.6, 1, 1][l]);
+    muur.sync(vl && s.muur !== undefined && s.mode !== 'boor' ? s.muur : null, camera, hero2, t); if (G.kolder) G.kolder.stap(dt, G.phase === 'uitslag' ? 0 : l, slaapt && G.phase === 'einde'); if (sfx.kolder) sfx.kolder(slaapt && vl ? 1 : [0, 0.75, 0.88, 1, 1][l]);
     if (slaapt && G.phase === 'einde' && (slaapT -= dt) <= 0) { slaapT = 0.42; burst('wolkje', hero2.x + 0.5, hero2.y + 1.8, { power: 0.5 }); }
   }
   function pushHud() {
-    const s = G.sim.s, r = G.sim.res; hud.muur = s.muur; hud.speed = kmh(Math.max(0, s.vx)) / 3.6; hud.max = kmh(G.sim.stats.maxSpeed) / 3.6; hud.vaart = s.vx * XK; hud.duiken = s.dives; hud.maxDuiken = Math.max(s.maxDives, s.dives); hud.meter = s.meter; hud.afstand = Math.floor(r.afstand); hud.munten = r.munten; hud.combo = s.combo; hud.turbo = s.turboT > 0; hud.plak = s.stickT > 0; hud.gevaar = G.phase === 'vlucht' && s.mode === 'vlieg' && s.vx < 15; hud.hop = G.sim.stats.extraHop ? clamp(1 - s.hopCd / 5, 0, 1) : 0;
+    const s = G.sim.s, r = G.sim.res; hud.muur = s.muur; hud.speed = kmh(Math.max(0, s.vx)) / 3.6; hud.max = kmh(G.sim.stats.maxSpeed) / 3.6; hud.vaart = s.vx * XK; hud.duiken = s.dives; hud.maxDuiken = Math.max(s.maxDives, s.dives); hud.meter = s.meter; hud.afstand = Math.floor(r.afstand); hud.munten = r.munten; hud.combo = s.combo; hud.turbo = s.turboT > 0; hud.plak = s.stickT > 0; hud.gevaar = G.phase === 'vlucht' && (s.mode === 'ren' || (s.mode === 'vlieg' && s.vx < 15)); hud.hop = G.sim.stats.extraHop ? clamp(1 - s.hopCd / 5, 0, 1) : 0;
     hud.poortAfstand = 0; hud.poortHp = 0; for (const g of G.sim.gates) if (s.x < g.x + g.dik) { hud.poortAfstand = Math.max(0, Math.ceil(g.x - s.x)); hud.poortHp = g.hp / g.max; hud.poortX = g.x; hud.nodig = Math.round(kmh(g.nodig / 5.76)); break; }
     ui.hud(hud);
   }
