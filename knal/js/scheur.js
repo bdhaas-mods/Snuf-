@@ -16,10 +16,10 @@ export function schollen(W, H, maat, zaad, rond) {
 export function trekNet(x, L, breedte, d, lava, inkt = '#1a0b38') {
   const S = []; for (const p of L) for (let i = 0; i < p.length - 1; i++) { const [a, b] = [p[i], p[i + 1]], n = 3; let u = a, w0 = breedte(a[0], a[1]); for (let k = 1; k <= n; k++) { const t = k / n, v = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], w1 = breedte(v[0], v[1]); if (w0 + w1 > 0.05) S.push([u[0], u[1], v[0], v[1], (w0 + w1) / 2]); u = v; w0 = w1; } }
   const laag = (c, k, f, e = 0, ox = 0, oy = 0, min = 0) => { c.strokeStyle = k; c.lineCap = c.lineJoin = 'round'; for (const [a, b, p, q, w] of S) { const B = w * d * f + e * Math.min(1, w * 4); if (w < min || B < 0.2) continue; c.lineWidth = B; c.beginPath(); c.moveTo(a + ox, b + oy); c.lineTo(p + ox, q + oy); c.stroke(); } };
-  if (!lava) { laag(x, inkt, 1); return; }
+  const g = document.createElement('canvas'), T = x.getTransform(); g.width = x.canvas.width; g.height = x.canvas.height; const c = g.getContext('2d'), gloed = (k, f, a, ox = 0, oy = 0) => { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, g.width, g.height); c.setTransform(T); laag(c, k, f, 0, ox, oy); x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = a; x.drawImage(g, 0, 0); x.restore(); };
+  if (!lava) { gloed('#fff8ee', 1.0, 0.75, d * 0.55, d * 0.6); laag(x, inkt, 1); return; }      // de rand van de schol vangt licht
   // de rots eromheen is geblakerd en gloeit na
-  const g = document.createElement('canvas'), T = x.getTransform(); g.width = x.canvas.width; g.height = x.canvas.height; const c = g.getContext('2d'), gloed = (k, f, a) => { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, g.width, g.height); c.setTransform(T); laag(c, k, f); x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = a; x.drawImage(g, 0, 0); x.restore(); };
-  gloed('#ff5a1e', 2.7, 0.34);
+  gloed('#ff5a1e', 3.0, 0.36);
   laag(x, inkt, 1.12, d * 0.30, -d * 0.07, -d * 0.09); laag(x, inkt, 1.12, d * 0.22);      // de donkere wand van de scheur, linksboven dikker: de lava ligt dieper
   laag(x, '#d42410', 1.0); laag(x, '#ff6a12', 0.78, 0, d * 0.03, d * 0.04); laag(x, '#ffb81c', 0.50, 0, d * 0.05, d * 0.06, 0.16); laag(x, '#fff3a6', 0.22, 0, d * 0.06, d * 0.08, 0.42);
 }

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { MAAN, PLANEET, MAAN_STOF } from './physics.js';
 import { LAVA, ROOD, isWeg } from './stand.js';
+import { brokTex } from './ramp.js';
 import { schollen, trekNet } from './scheur.js';
 let dakNet = null;
 const INK = '#1a0b38', TAU = Math.PI * 2, doek = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
@@ -37,6 +38,8 @@ function plafondTex() {
   const W = 3072, H = 1152, s = W / TB, [c, x] = doek(W, H), rand = (u, d = 0) => (TH - 2.6 - d + 0.85 * Math.sin(u / TB * TAU * 3) + 0.5 * Math.sin(u / TB * TAU * 7 + 1) + 0.28 * Math.sin(u / TB * TAU * 13 + 2)) * s, vorm = (d) => { x.beginPath(); x.moveTo(0, 0); for (let i = 0; i <= 320; i++) x.lineTo(i / 320 * W, rand(i / 320 * TB, d)); x.lineTo(W, 0); x.closePath(); };
   vorm(-0.42); x.fillStyle = INK; x.fill(); vorm(0); x.fillStyle = '#a583d6'; x.fill(); x.save(); x.clip(); vorm(2.3); x.fillStyle = '#cfbabe'; x.fill(); vorm(9.5); x.fillStyle = '#dccbc9'; x.fill();
   for (const [u, v, r] of [[7, 5.2, 3.4], [17, 10.5, 2.0], [25, 4.6, 2.3], [34, 9.0, 4.4], [46, 4.4, 2.8], [54, 11.0, 2.3], [62, 5.6, 3.9], [73, 9.8, 2.6], [40, 17, 2.6], [12, 18, 3.0], [68, 18, 3.2], [30, 2.9, 0.9], [20, 3.2, 0.7], [52, 2.8, 0.8]]) for (const o of [-TB, 0, TB]) { const X = (u + o) * s, Y = (TH - 2.6 - v) * s; if (X < -300 || X > W + 300) continue; x.fillStyle = '#b48fbe'; x.beginPath(); x.ellipse(X, Y, r * s, r * 0.52 * s, 0, 0, TAU); x.fill(); x.fillStyle = '#c4a3c8'; x.beginPath(); x.ellipse(X, Y + r * 0.10 * s, r * 0.80 * s, r * 0.36 * s, 0, 0, TAU); x.fill(); x.strokeStyle = '#38215e'; x.lineWidth = 0.30 * s; x.lineCap = 'round'; x.beginPath(); x.ellipse(X, Y, r * s, r * 0.52 * s, 0, 2.8, 6.0); x.stroke(); }
+  for (let i = 0; i < 150; i++) { const R = (k) => { const q = Math.sin(i * 91.7 + k * 47.3) * 43758.5453; return q - Math.floor(q); }, X = R(1) * W, Y = (6 + R(2) * 22) * s, r = (0.10 + 0.22 * R(3) ** 2) * s; x.fillStyle = i % 3 ? 'rgba(120,84,150,.42)' : 'rgba(255,246,236,.75)'; x.beginPath(); x.ellipse(X, Y, r * 1.5, r, 0, 0, TAU); x.fill(); }
+  for (let i = 0; i < 34; i++) { const a = (i * 0.618 % 1) * TB, b = 9 + (i * 0.377 % 1) * 16, l = 0.7 + (i * 0.71 % 1) * 1.4; x.strokeStyle = 'rgba(110,74,140,.40)'; x.lineWidth = 0.13 * s; x.lineCap = 'round'; x.beginPath(); x.moveTo(a * s, b * s); x.quadraticCurveTo((a + l * 0.5) * s, (b + 0.35) * s, (a + l) * s, b * s); x.stroke(); }
   x.restore(); const gaaf = doek(W, H); gaaf[1].drawImage(c, 0, 0); const t = tex(c); t.gaaf = gaaf[0]; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; return t;
 }
 const hapB = (i) => TH - 2.6 - (i >= 10 ? 2 : 0), hapU = (i) => (i * 0.382 * TB + 9) % TB;
@@ -61,12 +64,12 @@ function planeetTex() {
   const t = tex(c); t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; return t;
 }
 export function maakMaan(scene) {
-  let stand = 0, schuif = 0, hoogte = MAAN, planTex = null, maanTex = null; const kies = () => { if (!dak) return; if (hoogte > MAAN) { if (!planTex) { planTex = planeetTex(); planTex.repeat.x = 3; } dak.material.map = planTex; } else { dak.material.map = maanTex; scheurUit(maanTex, Math.min(stand, ROOD)); } };
-  let klaar = null; const g = new THREE.Group(); g.visible = false; g.name = 'maanklap'; scene.add(g); let dak = null; const maakDak = () => { dak = new THREE.Mesh(new THREE.PlaneGeometry(TB * 3, TH), mat(plafondTex(), { depthTest: true })); dak.material.map.repeat.x = 3; dak.renderOrder = -50; dak.frustumCulled = false; dak.visible = false; dak.name = 'maandak'; scene.add(dak); maanTex = dak.material.map; kies(); };
+  const stroom = { value: 0 }; let licht = null, stand = 0, schuif = 0, hoogte = MAAN, planTex = null, maanTex = null; const kies = () => { if (!dak) return; if (hoogte > MAAN) { if (!planTex) { planTex = planeetTex(); planTex.repeat.x = 3; } dak.material.map = planTex; } else { dak.material.map = maanTex; scheurUit(maanTex, Math.min(stand, ROOD)); } };
+  let klaar = null; const g = new THREE.Group(); g.visible = false; g.name = 'maanklap'; scene.add(g); let dak = null; const maakDak = () => { const dm = mat(plafondTex(), { depthTest: true }); dm.onBeforeCompile = (S) => { S.uniforms.uT = stroom; S.fragmentShader = S.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <map_fragment>', '#include <map_fragment>\n{ vec3 c = diffuseColor.rgb; float lv = smoothstep(0.72, 0.95, c.r) * smoothstep(0.075, 0.16, c.g) * (1.0 - smoothstep(0.10, 0.30, c.b)); vec2 p = vMapUv * vec2(80.0, 30.0); float f = sin(p.x * 1.1 + 1.6 * sin(p.y * 0.8 + uT * 0.7) - uT * 1.9) * sin(p.y * 1.3 - uT * 1.3 + p.x * 0.4); diffuseColor.rgb = mix(c, f > 0.0 ? mix(c, vec3(1.0, 0.62, 0.06), f * 0.7) : c * (1.0 + 0.45 * f), lv); }'); }; dak = new THREE.Mesh(new THREE.PlaneGeometry(TB * 3, TH), dm); const gc = doek(4, 256), gg = gc[1].createLinearGradient(0, 0, 0, 256); gg.addColorStop(0, 'rgba(255,120,30,0)'); gg.addColorStop(0.16, 'rgba(255,110,30,.62)'); gg.addColorStop(0.60, 'rgba(255,60,20,.20)'); gg.addColorStop(1, 'rgba(255,40,20,0)'); gc[1].fillStyle = gg; gc[1].fillRect(0, 0, 4, 256); licht = new THREE.Mesh(new THREE.PlaneGeometry(TB * 3, 30), mat(tex(gc[0]), { depthTest: true, blending: THREE.AdditiveBlending })); licht.renderOrder = -51; licht.frustumCulled = false; licht.visible = false; scene.add(licht); dak.material.map.repeat.x = 3; dak.renderOrder = -50; dak.frustumCulled = false; dak.visible = false; dak.name = 'maandak'; scene.add(dak); maanTex = dak.material.map; kies(); };
   const bouw = () => {
     const G = klaar = { puf: [], t: 0 }, zet = (m, orde) => { const q = new THREE.Mesh(vlak, m); q.renderOrder = orde; q.frustumCulled = false; q.visible = false; g.add(q); return q; };
     const mm = mat(wolkje('#f3e6e2', '#b79ad2')), ma = mat(wolkje('#ffd9a0', '#c8763e')); G.mm = mm; G.ma = ma;
-    G.staart = zet(mat(vuur(), { depthTest: true }), 2.30); G.koud = zet(mat(steen(0), { depthTest: true }), 2.40); G.heet = zet(mat(steen(1), { depthTest: true }), 2.41);      // achter Snuf: hij zit er bovenop
+    G.staart = zet(mat(vuur(), { depthTest: true }), 2.30); G.koud = zet(mat(brokTex(1, 0), { depthTest: true }), 2.40); G.heet = zet(mat(brokTex(1, 1), { depthTest: true }), 2.41);      // achter Snuf: hij zit er bovenop
     G.golf = [['#ffffff', 1.0], ['#ffd23a', 0.93], ['#ff6a2a', 0.84]].map(([k, r], i) => { const m = new THREE.Mesh(new THREE.RingGeometry(r - 0.10, r, 72, 1, 0, Math.PI), new THREE.MeshBasicMaterial({ color: k, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide })); m.renderOrder = 4.2 + i * 0.01; m.frustumCulled = false; m.visible = false; m.userData.r = r; g.add(m); return m; });
     G.bank = [zet(mat(bank(5)), 5.8), zet(mat(bank(77)), 5.7)];
     for (let i = 0; i < 64; i++) { const q = zet(mm, 6 + i * 0.001); q.userData = { a: 9 }; G.puf.push(q); }
@@ -78,14 +81,16 @@ export function maakMaan(scene) {
     /** het brok zakt door de wolk heen naar beneden */
     /** n klappen gehad; x = waar de laatste zat */
     zetStand(n, x) { stand = n; if (n && x !== undefined) schuif = x - hapU(Math.min(n, ROOD) - 1); hoogte = isWeg(n) && x === undefined ? PLANEET : MAAN; kies(); },
+    /** hoogte van de onderrand van de maan bij x, of null als hij daar niet hangt */
+    onderkant(x) { if (!dak || !dak.visible || hoogte > MAAN) return null; let u = ((x - dak.position.x + TB * 1.5) % TB + TB) % TB, v = TH - 2.6 + 0.85 * Math.sin(u / TB * TAU * 3) + 0.5 * Math.sin(u / TB * TAU * 7 + 1) + 0.28 * Math.sin(u / TB * TAU * 13 + 2); for (let i = 0; i < Math.min(stand, ROOD); i++) { let q = Math.abs(hapU(i) - u); q = Math.min(q, TB - q); const r = 3.5 + (i * 3 % 4) * 0.45 + 0.4; if (q < r) v = Math.min(v, hapB(i) - Math.sqrt(r * r - q * q)); } return dak.position.y + TH / 2 - v; },
     door(x) { if (klaar && klaar.st) { klaar.st.val = 0; klaar.st.gx = x; klaar.st.uit = 0; } },
     slag(x) { puf(44, x, 0, { v: 34, r: 8, d: 1.15, s: 11, hoek: [0.05, 3.09], aarde: 1, wacht: 0.10 }); },
-    warm(aan) { if (!klaar) bouw(); if (!dak) maakDak(); dak.visible = aan; g.visible = aan; for (const q of g.children) q.visible = aan; },
+    warm(aan) { if (!klaar) bouw(); if (!dak) maakDak(); dak.visible = licht.visible = aan; g.visible = aan; for (const q of g.children) q.visible = aan; },
     /** s = de simulatie; x, y = Snuf; geeft terug of hij het brokstuk berijdt */
     sync(s, x, y, dt, t, xk, cam) {
       if (s && (hoogte > MAAN) !== s.weg && s.mode !== 'maan') { hoogte = s.weg ? PLANEET : MAAN; kies(); }      // de maan is net gebroken: voortaan hangt daarboven de planeet
       if (s && cam && cam.y > hoogte - 45 && !(s.mode === 'maan' && s.fase === 2)) {      // tijdens de val is de maan even helemaal weg
-        if (!dak) maakDak(); dak.visible = true; dak.position.set(Math.round((cam.x - schuif - TB / 2) / TB) * TB + schuif + TB / 2, hoogte + 2.6 + TH / 2 - 2.6 + 0.72 - (hoogte > MAAN ? 0 : Math.min(6.8, Math.max(0, Math.min(stand, ROOD) - 4) * 0.72)), -3); } else if (dak) dak.visible = false;
+        if (!dak) maakDak(); dak.visible = true; dak.position.set(Math.round((cam.x - schuif - TB / 2) / TB) * TB + schuif + TB / 2, hoogte + 2.6 + TH / 2 - 2.6 + 0.72 - (hoogte > MAAN ? 0 : Math.min(6.8, Math.max(0, Math.min(stand, ROOD) - 4) * 0.72)), -3); stroom.value = t % 1000; licht.visible = hoogte === MAAN && stand >= LAVA; if (licht.visible) { licht.position.set(dak.position.x, dak.position.y - TH / 2 + 15 - 15, -3.2); licht.material.opacity = (stand >= ROOD ? 1 : 0.55 + 0.03 * (stand - LAVA)) * (0.92 + 0.08 * Math.sin(t * 3.1)); } } else if (dak) dak.visible = licht.visible = false;
      
       const M = s && s.mode === 'maan'; if (!M && !g.visible) return; if (!klaar) bouw(); const K = klaar; let bezig = M;
       const S = K.st; if (S) {

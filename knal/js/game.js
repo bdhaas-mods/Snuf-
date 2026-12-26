@@ -412,7 +412,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx: sfxEcht, ui:
   const GROOT = { boembes: 1.2, geldkar: 1.08, pluis: 1.5, spin: 1.2, wolk: 1, kwal: 1.25, ballon: 1.05, astro: 1.7, ufo: 1.65, aster: 1.7, rog: 1.7, sterkwal: 1.6, portaal: 1.9, maanling: 1.6, bolkikker: 1.05, walvis: 0.95, bij: 1.1, onweer: 1.1, egel: 1, vuurvogel: 1, hemelpijl: 1.15 };
   let beeldNr = 0, spinZicht = 0;      // hangt er een spin in de buurt? dan gaat het beeld wat verder open zodat je hem ziet zitten
   function syncEnts(k, dt) {
-    ramp.begin(G.phase === 'start' || G.phase === 'titel' ? null : G.sim.s, t); const E = G.sim.ents, K = keer(), wormD = G.sim.s.mode === 'worm' ? lerp(G.sim.s.px, G.sim.s.x, k) - G.sim.s.x : null; spinZicht = 0; beeldNr++; luchtGeld.begin(); rang = geldRang(gebied(G.sim.s.x), K); fx.geld = rang;
+    ramp.begin(G.phase === 'start' || G.phase === 'titel' ? null : G.sim.s, t, G.demo ? 0 : Math.max(0, rood), G.stand | 0, (G.stand | 0) >= LAVA && !G.sim.s.weg && !G.demo && !(G.sim.s.mode === 'maan' && G.sim.s.fase === 2) ? clamp((G.cam.y - MAAN + 75) / 45, 0, 1) : 0); const E = G.sim.ents, K = keer(), wormD = G.sim.s.mode === 'worm' ? lerp(G.sim.s.px, G.sim.s.x, k) - G.sim.s.x : null; spinZicht = 0; beeldNr++; luchtGeld.begin(); rang = geldRang(gebied(G.sim.s.x), K); fx.geld = rang;
     for (let i = 0; i < E.length; i++) {
       const e = E[i], y = lerp(e.py, e.y, k), x = wormD !== null && e.rit ? e.x + wormD : lerp(e.px, e.x, k);
       if (e.type === 'ster') {
@@ -433,7 +433,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx: sfxEcht, ui:
       if (e.type !== 'hulp' && e.type !== 'wolk') { v.a.hid = e.fly && Math.abs(y - G.cam.y) > G.cam.h * 0.5 + 3; v.a.x = x; v.a.vx = e.vx; if (e.type === 'blub' && !e.fly && (v.a.state === 'loop' || v.a.state === 'paniek')) { const st = G.sim.s.bang || G.sim.s.brand > 0 ? 'paniek' : 'loop'; if (st !== v.a.state) v.a.set(st); } if (e.type !== 'dorp') v.a.y = y; if (e.type === 'blub' && !e.fly && G.sim.s.brand > 0.2 && Math.abs(x - G.cam.x) < 40) ramp.opHoofd(x, y + (e.kind === 'gulle' ? 0.6 : 0), v.a.z || 0, e.id); if (e.fly) v.a.rot = Math.sin(t * 2 + e.ph) * 0.2; }
       else { const SP = e.kind === 'spin'; if (!(v.a.root.visible = SP ? Math.abs(x - G.cam.x) < 95 : Math.abs(y + 1 - G.cam.y) < G.cam.h * 0.5 + 4)) continue; const H = e.type === 'hulp'; if (SP) { if (x > G.sim.s.x - 4 && x - G.sim.s.x < 62) spinZicht = 1; v.a.hang(SPIN_OP / 1.5, dt, t); } v.a.root.position.set(x + (e.kind === 'bij' ? 0.5 * Math.sin(t * 3.1 + e.ph) : 0), y + (SP ? SPIN_OP + 0.2 : H ? 0.2 : 0) + (e.kind === 'bij' ? 0.55 * Math.sin(t * 6.2 + 2 * e.ph) : 0), SP ? -0.2 : H ? 1.1 : 0); v.a.root.scale.setScalar((GROOT[e.kind] || 1.15) * (H ? OPVAL : 1)); HOPT.vx = e.vx; HOPT.vy = 0; if (e.kind === 'bolkikker') v.a.setAction(Math.abs(x - hero2.x) < 15 && Math.abs(y + 2.7 - hero2.y) < 10 ? 'bang' : 'zweef'); v.a.update(dt, t, HOPT); if (e.kind === 'worm' && x > G.cam.x - 16 && x < G.cam.x + 18 && (hoopT -= dt) <= 0) { hoopT = 0.16; burst('brok', x - 1.6, 0.5, { n: 2, power: 0.7, vx: e.vx * XK * 0.6, kleuren: [0x8a4a28, 0xc89060, 0x5a3458] }); burst('stof', x - 2.2, 0.1, { power: 0.4, n: 2 }); } }
     }
-    luchtGeld.klaar(); ramp.klaar(G.cam, camera.aspect, fx, dt, XK);
+    luchtGeld.klaar(); ramp.klaar(G.cam, camera.aspect, maanKlap.onderkant);
     for (const [id, v] of view) if (v.beeld !== beeldNr) { view.delete(id); if (v.pool) release(v); else field.kill(v.a, 'direct'); }      // bestaat niet meer in de simulatie: ook uit beeld
   }
 
