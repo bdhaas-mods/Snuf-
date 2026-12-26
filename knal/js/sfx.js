@@ -129,15 +129,11 @@ const FX = {
     for (const [q, f] of [[0, 300], [0.27 * u, 360]]) T('sawtooth', a + q, f * k, f * 1.25 * k, 0.17 * u, 0.20, { glide: 0.17 * u, lp: 1100, lp1: 1700, a: 0.03 });
     N('highpass', h, 3800 * (o.groot ? 0.6 : 1), 2200, 0.10 * u, 0.55, { q: 0.8 }); N('bandpass', h + 0.03, 1900 * k, 420 * k, 0.26 * u, 0.8, { q: 1.1 }); T('sawtooth', h + 0.03, 520 * k, 150 * k, 0.34 * u, 0.42, { glide: 0.28 * u, lp: 1500, lp1: 420 }); if (o.groot) B('dreun', h, 0.9, { r: 0.75 }); },
   twang(t, o) { const p = o.p ?? 1; T('triangle', t, 92, 205 + 90 * p, 0.10, 0.55, { glide: 0.06 }); for (let i = 0; i < 5; i++) T('triangle', t + 0.07 + i * 0.055, 215 - i * 12, 150 - i * 8, 0.07, 0.42 * Math.pow(0.68, i), { glide: 0.05 }); N('bandpass', t, 700, 2400, 0.16, 0.35, { q: 1.4 }); B('tom', t, 0.5, { r: 1.25 }); },
-  /** brabbeltaal uit het eerste Snuf-spel: medeklinker + klinker door twee formantfilters. o.tekst, o.p = stemhoogte */
-  brabbel(t, o) {
-    const p = o.p || 1, K = { ie: [300, 2350], i: [360, 2100], e: [500, 1850], a: [800, 1250], aa: [820, 1200], o: [470, 880], oe: [320, 760] }, W = String(o.tekst || 'blie bla bloep').toLowerCase().split(/\s+/), rr = (a, b) => a + (b - a) * Math.random(); let q = t;
-    W.forEach((w, wi) => { const vraag = /\?/.test(w), roep = /!/.test(w), L = w.replace(/[^a-z]/g, '').match(/([bpfgkwmnlzsvdrt]*)(ie|oe|aa|a|e|i|o)([bpklmnstf]?)/g) || ['bla'];
-      L.forEach((sy, si) => { const m = sy.match(/^([a-z]*?)(ie|oe|aa|a|e|i|o)([a-z]?)$/) || ['', 'b', 'a', ''], on = m[1], V = K[m[2]] || K.a, d = (m[2].length > 1 ? 0.17 : 0.12) * rr(0.9, 1.25) + (m[3] ? 0.03 : 0), f0 = 210 * p * rr(0.9, 1.12), eind = wi === W.length - 1 && si === L.length - 1, gl = vraag && eind ? 1.45 : roep ? 1.15 : rr(0.85, 1.12), k = Math.sqrt(p) * 0.35 + 0.75, plof = /^[bp]/.test(on), sis = on[0] === 'f', t0 = q + (sis ? 0.05 : 0) + 0.015;
-        if (plof) N(on[0] === 'p' ? 'highpass' : 'lowpass', q, on[0] === 'p' ? 2200 : 500, on[0] === 'p' ? 2200 : 500, 0.02, 0.30); if (sis) N('highpass', q, 2600, 2600, 0.06, 0.16, { a: 0.01 });
-        const s = ctx.createOscillator(), lf = ctx.createOscillator(), lg = G(f0 * 0.03), a = F('bandpass', V[0] * k, 4), b = F('bandpass', V[1] * k, 6), g = G(0), v = (roep ? 0.80 : 0.68) * (p > 1.5 ? 0.75 : 1); s.type = 'sawtooth'; s.frequency.setValueAtTime(f0 * (plof ? 0.85 : 1), t0); s.frequency.exponentialRampToValueAtTime(f0 * gl, t0 + d); lf.frequency.value = rr(5, 8); lf.connect(lg); lg.connect(s.frequency);
-        if (/l|w/.test(on)) { b.frequency.setValueAtTime(900 * k, t0 - 0.015); b.frequency.linearRampToValueAtTime(V[1] * k, t0 + 0.05); } g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(v, t0 + 0.015); g.gain.setValueAtTime(v * 0.85, t0 + d * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.04);
-        s.connect(a); s.connect(b); a.connect(g); b.connect(g); g.connect(out); klaar(s, lf, lg, a, b, g); s.start(t0); lf.start(t0); s.stop(t0 + d + 0.06); lf.stop(t0 + d + 0.06); q += (d + (sis ? 0.05 : 0) + (m[3] ? 0.03 : 0)) * rr(0.85, 1); }); q += rr(0.06, 0.14); });
+  /** één praatklankje, overgenomen uit het eerste Snuf-spel (audio.js, 'talk'): zaagtand door twee formantfilters, 70 tot 130 ms. o.p = stemhoogte */
+  praat(t, o) {
+    const p = o.p || 1, rr = (a, b) => a + (b - a) * Math.random(), f = 210 * p * rr(0.85, 1.3), d = rr(0.07, 0.13), V = [[800, 1200], [500, 900], [450, 1900], [320, 2300], [350, 800], [650, 1700]][Math.random() * 6 | 0], s = ctx.createOscillator(), a = F('bandpass', V[0] * Math.sqrt(p), 4), b = F('bandpass', V[1] * Math.sqrt(p), 5), g = G(0), v = p > 1.5 ? 0.62 : 0.80;
+    s.type = 'sawtooth'; s.frequency.setValueAtTime(f, t); s.frequency.exponentialRampToValueAtTime(f * rr(0.85, 1.2), t + d); s.connect(a); s.connect(b); a.connect(g); b.connect(g); g.connect(out);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + 0.012); g.gain.setValueAtTime(v * 0.875, t + d * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + d); klaar(s, a, b, g); s.start(t); s.stop(t + d + 0.03);
   },
   gaap(t) { T('sine', t, 300, 170, 0.55, 0.22, { glide: 0.5, a: 0.12 }); },
   snurk(t) { for (const q of [0, 1.05]) { T('sawtooth', t + q, 74, 96, 0.42, 0.26, { glide: 0.4, a: 0.12, lp: 420, lp1: 900 }); T('sine', t + q + 0.55, 620, 420, 0.30, 0.09, { glide: 0.28, a: 0.05 }); } },
@@ -229,7 +225,7 @@ export const sfx = {
   wind() { const x = 0; /* geen windruis meer: die suisde bij hoge snelheid overal doorheen */ if (!ctx || !windG || Math.abs(x - wind) < 0.02) return; wind = x; to(windG.gain, x * x * 0.26, 0.1); to(windF.frequency, 260 + 1300 * x, 0.12); },
   slowmo() {},
   /** 0 = gewoon, 1 = alle geluid zwabbert en klinkt dof (in de sporenwolk) */
-  kolder(k) { if (k === kolNu) return; kolNu = k; if (!ctx || !kol) return; to(kol.recht.gain, k ? 0 : 1, 0.12); to(kol.nat.gain, k ? 0.95 : 0, 0.12); to(kol.lp.frequency, k ? 5200 - 3900 * k : 18000, 0.25); to(kol.a1.gain, 0.022 * k, 0.4); to(kol.a2.gain, 0.0032 * k, 0.4); to(kol.terug.gain, 0.34 * k, 0.3); },
+  kolder(k) { if (k === kolNu) return; kolNu = k; if (!ctx || !kol) return; to(kol.recht.gain, k ? 0 : 1, 0.12); to(kol.nat.gain, k ? 0.95 : 0, 0.12); to(kol.lp.frequency, k ? Math.max(850, 6200 - 4100 * k) : 18000, 0.25); to(kol.a1.gain, 0.022 * k, 0.4); to(kol.a2.gain, 0.0032 * k, 0.4); to(kol.terug.gain, Math.min(0.5, 0.34 * k), 0.3); to(kol.l1.frequency, 0.55 + 0.35 * k, 0.4); },
   pause(p) { paused = !!p; if (ctx) { to(busMu.gain, muVol(), 0.06); if (paused) { wind = 0; to(windG.gain, 0, 0.05); } } },
   get mute() { return muted; },
   set mute(v) { muted = !!v; if (ctx) to(master.gain, muted ? 0 : 0.9, 0.03); },

@@ -627,7 +627,7 @@ function slakLont(a, s, x, y, z, dt) {      // alleen de raket gloeit rood en kn
   /** de sporenmuur tekenen en het kolder-effect (beeld en geluid) bijsturen */
   function sporenStap(dt) {
     const s = G.sim.s, vl = G.phase === 'vlucht' || G.phase === 'einde', slaapt = s.reason === 'slaap' && G.phase !== 'start' && G.phase !== 'titel', l = !vl ? 0 : slaapt ? 4 : s.ended ? 0 : s.laag || 0;
-    muur.sync(vl && s.muur !== undefined && s.mode !== 'boor' ? s.muur : null, camera, hero2, t); if (G.kolder) G.kolder.stap(dt, G.phase === 'uitslag' ? 0 : l, slaapt && G.phase === 'einde'); if (sfx.kolder) sfx.kolder(slaapt && vl ? 1 : [0, 0.75, 0.88, 1, 1][l]);
+    muur.sync(vl && s.af !== undefined && s.mode !== 'boor' ? hero2.x + s.af : null, camera, hero2, t); if (G.kolder) G.kolder.stap(dt, G.phase === 'uitslag' ? 0 : l, slaapt && G.phase === 'einde', s.wolkT || 0, 0.5 + (hero2.x - camera.position.x) / (G.cam.h * camera.aspect), 0.5 + (hero2.y + 1 - camera.position.y) / G.cam.h); if (sfx.kolder) sfx.kolder(slaapt && vl ? 1.3 : !l ? 0 : Math.round(Math.min(1.4, [0, 0.35, 0.7, 0.95, 1][l] + Math.min(0.65, (s.wolkT || 0) * 0.055)) * 20) / 20);
     if (slaapt && G.phase === 'einde' && (slaapT -= dt) <= 0) { slaapT = 0.42; burst('wolkje', hero2.x + 0.5, hero2.y + 1.8, { power: 0.5 }); }
   }
   function pushHud() {

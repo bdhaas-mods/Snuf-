@@ -597,11 +597,11 @@ export function createSim(cfg) {
   function end(reason) {
     if (s.ended) return;
     if (s.reserve > 0) {
-      s.reserve--; const back = reason === 'wal'; if (s.muur !== undefined) { s.muur = Math.min(s.muur, s.x - 60); s.laag = s.laagMax = 0; ev('spoor', { laag: 0, van: 4 }); }
+      s.reserve--; const back = reason === 'wal'; muurWeg(45); ev('spoor', { laag: 0, van: 4 });
       s.stickT = 0; s.turboT = 0; if (back) { s.mode = 'boor'; s.vx = 0; boorDash(s.inHuid ? Math.max(34, gates[s.gate].nodig / (3.6 * XK * 1.35) + 1) : 34); } else { fly(34); s.vx = Math.max(30, st.launchSpeed * 0.75); }
       ev('reserve'); return;
     }
-    if (st.boei && !s.boeiOp && reason !== 'wal') { s.boeiOp = true; if (s.muur !== undefined) { s.muur = Math.min(s.muur, s.x - 45); s.laag = s.laagMax = 0; ev('spoor', { laag: 0, van: 4 }); } s.stickT = 0; fly(24 + 1.5 * st.boei); s.vx = 15 + 3 * st.boei; ev('boei'); return; }
+    if (st.boei && !s.boeiOp && reason !== 'wal') { s.boeiOp = true; muurWeg(35); ev('spoor', { laag: 0, van: 4 }); s.stickT = 0; fly(24 + 1.5 * st.boei); s.vx = 15 + 3 * st.boei; ev('boei'); return; }
     if (s.gate >= 0) meet(gates[s.gate]); s.ended = true; s.reason = reason; s.mode = 'einde'; s.modeT = 0; ev('einde', { reason });
   }
 
@@ -609,18 +609,19 @@ export function createSim(cfg) {
   // Hij rolt met vaste vaart achter je aan. Ben je te traag, dan haalt hij je in: laag 1 kleuren, laag 2 geluid, laag 3 alles tegelijk, laag 4 = slapen.
   // Alles wat je raakt duwt je er weer een stuk uit. Tijdens een rit, in de mijn, op de maan en in een Reuzenzwam ben je veilig.
   const ONVEILIG = ['vlieg', 'ren', 'prik', 'web', 'smak', 'gegeten'];
+  // Alles gaat via de AFSTAND tot Snuf (s.af: + = hij zit in de wolk) en die verandert nooit met een sprong: duwtjes, ritten en reddingen lopen vloeiend uit.
   function muurStap(dt) {
-    if (!s.portierDone || REGEL.muur <= 0) return; const G0 = Math.min(5, gebied(s.x)), gat = MUUR.GAT[G0], dx = s.x - s.px; if (s.muur === undefined) s.muur = s.x - gat;
-    if (s.mode === 'boor') s.muur = Math.min(s.muur, gates[s.gate].x - 6);
-    else if (!ONVEILIG.includes(s.mode)) { s.muur += dx; if (s.muur > s.x - 30) s.muur -= 34 * dt; }
-    else { const sloom = s.mode === 'ren' || s.hopje, v = Math.min(sloom ? (s.vx + 10) * XK : 1e9, Math.max(MUUR.V[G0], st.maxSpeed * MUUR.TOPDEEL) * REGEL.muur * XK) * Math.min(1, 0.4 + s.t / 12) * (1 + Math.min(0.6, s.t * MUUR.GROEI)), was = s.muur - s.px; s.muur += v * dt; if (was > 0) s.muur = Math.min(s.muur, s.x + was + (sloom ? MUUR.SJOK + 1.5 * Math.min(4, s.moeh || 0) : MUUR.SLUIP) * dt); }      // in de wolk kruipt hij hooguit SLUIP m/s verder over je heen
-
-    if (s.muur < s.x - gat) s.muur = s.x - gat; if (s.y > MUUR.TOP && s.muur > s.x + 6) s.muur = s.x + 6;
-    const d = s.muur - s.x, l = d <= 0 || s.y > MUUR.TOP || !ONVEILIG.includes(s.mode) ? 0 : Math.min(4, 1 + Math.floor(d / MUUR.LAAG)); s.diep = l ? d : 0;
-    if (l !== (s.laag || 0)) { const van = s.laag || 0; s.laag = l; if (l > (s.laagMax || 0)) s.laagMax = l; ev('spoor', { laag: l, van }); if (!l) { if (s.laagMax >= 2) { res.ontsnapt = (res.ontsnapt || 0) + 1; ev('ontsnapt', { diep: s.laagMax }); } s.laagMax = 0; } }
+    if (!s.portierDone || REGEL.muur <= 0) return; const G0 = Math.min(5, gebied(s.x)), gat = MUUR.GAT[G0], vh = (s.x - s.px) / dt; if (s.af === undefined) { s.af = -gat; s.afV = 0; s.duw = s.duwV = 0; s.wolkT = 0; }
+    const uitdehand = !ONVEILIG.includes(s.mode), hoog = s.y > MUUR.TOP; let v;
+    if (uitdehand || hoog) v = s.af > -28 ? -clamp((s.af + 28) * 1.6, 16, 70) : s.mode === 'boor' ? -vh : 0;      // op een rit, in een zwam of hoog in de lucht: hij zakt rustig terug
+    else { const sloom = s.mode === 'ren' || s.hopje, V = Math.min(sloom ? s.vx + 10 : 1e9, Math.max(MUUR.V[G0], st.maxSpeed * MUUR.TOPDEEL)) * REGEL.muur * XK * Math.min(1, 0.4 + s.t / 12) * (1 + Math.min(0.6, s.t * MUUR.GROEI)); v = clamp(V - vh, -60, 60); if (s.af > -4) v = Math.min(v, sloom ? MUUR.SJOK + 1.5 * Math.min(4, s.moeh || 0) : MUUR.SLUIP); }
+    s.afV += (v - s.afV) * Math.min(1, dt * 5); s.duwV += (Math.min(110, s.duw * 3.2) - s.duwV) * Math.min(1, dt * 9); const d0 = Math.min(s.duw, s.duwV * dt); s.duw -= d0; s.af += s.afV * dt - d0; if (s.af < -gat) { s.af = -gat; s.afV = Math.max(0, s.afV); s.duw = s.duwV = 0; }
+    s.muur = s.x + s.af; const d = s.af, vrij = d <= 0 || uitdehand || hoog, n = vrij ? 0 : d < MUUR.EERST ? 1 : Math.min(4, 2 + Math.floor((d - MUUR.EERST) / MUUR.LAAG)), oud = s.laag || 0, l = !vrij && n < oud && n > 0 && d > MUUR.RAND[oud] - 1.5 ? oud : n;      // een beetje speling, dan springt hij niet heen en weer tussen twee lagen
+    s.wolkT = vrij ? Math.max(0, s.wolkT - dt * 6) : s.wolkT + dt;      // hoe lang je er al in zit: alles wordt steeds heftiger. Eruit = weer schoon
+    if (l !== oud) { s.laag = l; if (l > (s.laagMax || 0)) s.laagMax = l; ev('spoor', { laag: l, van: oud }); if (!l) { if (s.laagMax >= 2 || s.diepT > 4) { res.ontsnapt = (res.ontsnapt || 0) + 1; ev('ontsnapt', { diep: s.laagMax }); } s.laagMax = 0; } } s.diepT = s.wolkT;
     if (s.laag === 4 && !REGEL.god) end('slaap');
   }
-  const muurDuw = (m) => { if (s.laag) s.muur -= m; };
+  const muurDuw = (m) => { if (s.af > -6) s.duw = Math.min(34, s.duw + m); }, muurWeg = (m) => { if (s.af === undefined) return; s.duw = Math.max(s.duw, s.af + m); s.laag = s.laagMax = 0; s.afV = Math.min(0, s.afV); };
 
   // ---------- stap ----------
   function step() {
@@ -630,7 +631,7 @@ export function createSim(cfg) {
     if (s.mode === 'klaar') { s.t = 0; s.rust = 0; spawn(); moveEnts(dt, true); return; }
     if (s.mode === 'einde') {       // korte buiteling
       s.vx = Math.max(0, s.vx - 14 * dt); s.x += s.vx * dt * XK; if (s.reason !== 'wal') { s.vy -= G_DOWN * dt; s.y += s.vy * dt; if (s.y < 0) { s.y = 0; s.vy = s.vy < -3 ? -s.vy * 0.35 : 0; } }
-      s.endT += dt; if (s.muur !== undefined) s.muur += (s.muur > s.x + 45 ? 0 : 14) * dt; moveEnts(dt, false); return;
+      s.endT += dt; if (s.af !== undefined) { s.afV += ((s.af > 150 ? 0 : 15) - s.afV) * Math.min(1, dt * 3); s.af += s.afV * dt; s.muur = s.x + s.af; } moveEnts(dt, false); return;
     }
     res.tijd += dt; if (s.hold <= 0) s.buf -= dt; if (s.buf > 0 && s.mode === 'vlieg' && !s.dive && s.hold <= 0 && s.vy > 0) { s.buf = 0; if (s.dives > 0) tap(); } if (s.hopCd > 0) s.hopCd -= dt; if (s.rust > 0) s.rust -= dt;
     if (s.turboT > 0 && s.mode !== 'boor') { s.turboT -= dt; if (s.turboT <= 0) ev('turbouit'); }

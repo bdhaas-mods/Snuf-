@@ -49,7 +49,7 @@ function toStart() { if (!game) return; game.start(); game.update(0.001); game.s
 // waarom de ronde stopte: één regel onder het uitslagbord
 function why(t) { const s = document.getElementById('s-uitslag'); if (!s) return; let n = s.querySelector('.knal-reden'); if (!n) { n = document.createElement('div'); n.className = 'knal-reden'; s.appendChild(n); } n.textContent = t; }
 // het verhaal van de Grote Nies: vóór de allereerste vlucht, en opnieuw te bekijken bij de instellingen
-function verhaal(na) { if (verhaal.bezig) return; verhaal.bezig = true; meta.state.gezien.intro2 = true; meta.save(); manual = true; speelIntro({ wie: meta.state.figuur, aan: meta.aan(), sfx, klaar() { verhaal.bezig = false; manual = game.stil = false; last = 0; if (na) na(); } }); }
+function verhaal(na) { if (verhaal.bezig) return; verhaal.bezig = true; meta.state.gezien.intro3 = true; meta.save(); manual = true; speelIntro({ wie: meta.state.figuur, aan: meta.aan(), sfx, klaar() { verhaal.bezig = false; manual = game.stil = false; last = 0; if (na) na(); } }); }
 const _v = new THREE.Vector3();
 function hand() { _v.copy(game.hero.root.position); _v.y += 1; _v.project(camera); return { x: _v.x * 0.5 + 0.5, y: 0.5 - _v.y * 0.5 }; }
 function toTitle() { game.title(); game.snapCam(); show('titel'); sfx.music('menu'); }
@@ -65,7 +65,7 @@ async function boot() {
   let stijl0 = ST.n; onStyle((n) => { if (n === stijl0) return; stijl0 = n; leesQ(); qSum = qN = 0; wait = 1500; resize(); applyQ(); });
   resize(); addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 250));
 
-  ui.on('play', () => { if (meta.state.gezien.intro2 || (TEST && !Q.has('intro'))) return toStart(); verhaal(toStart); }); ui.on('verhaal', () => verhaal(null)); ui.on('home', () => { if (game.paused) { game.paused = false; sfx.pause(false); } toTitle(); });
+  ui.on('play', () => { if (meta.state.gezien.intro3 || (TEST && !Q.has('intro'))) return toStart(); verhaal(toStart); }); ui.on('verhaal', () => verhaal(null)); ui.on('home', () => { if (game.paused) { game.paused = false; sfx.pause(false); } toTitle(); });
   ui.on('pause', pause); ui.on('resume', resume);
   ui.on('restart', () => { game.paused = false; sfx.pause(false); toStart(); });
   const admin = createAdmin({ meta, ui, sfx, pas: () => { if (game.sim && game.phase !== 'vlucht') { if (game.phase === 'titel') { game.title(); game.snapCam(); } } } }); ui.on('admin', admin.open); ui.admin = admin.gebruikt();
