@@ -435,7 +435,7 @@ export function createSim(cfg) {
   /** alles onder de grond graaft mee: het komt rustig op je af in plaats van op volle vaart */
   function wormMee(dt) { const d = Math.max(0, s.vx * XK - WORM.REL) * dt; for (const e of ents) if (e.type === 'ster' && e.rit) { e.x += d; e.px = e.x; } for (const l of [s.diam, s.rotsen]) for (const e of l) { e.x += d; e.ph = (e.ph || 0) - 2.4 * dt; } }
   /** een bom onder je kar, egel of worm: hij gaat gewoon af en blaast je vooruit */
-  function ritBom(e) { e.alive = false; res.hulpjes++; res.hulp.boembes = (res.hulp.boembes | 0) + 1; miss = 0; lastHelpT = s.t; s.raak += killRadius(e.x, 9.5, 'knal', 99); ritVaart(9 * kracht()); if (s.mode === 'kar' || s.mode === 'egel') { s.vy = Math.max(s.vy, 26); s.y = Math.max(s.y, 0.05); if (s.mode === 'kar') s.karS = 1; } coins(8); ev('ritbom', { id: e.id, x: e.x, y: 0 }); }
+  function ritBom(e, rit = true) { e.alive = false; res.hulpjes++; res.hulp.boembes = (res.hulp.boembes | 0) + 1; miss = 0; lastHelpT = s.t; s.raak += killRadius(e.x, 9.5, 'knal', 99); if (rit) ritVaart(9 * kracht()); if (s.mode === 'kar' || s.mode === 'egel') { s.vy = Math.max(s.vy, 26); s.y = Math.max(s.y, 0.05); if (s.mode === 'kar') s.karS = 1; } coins(8); ev('ritbom', { id: e.id, x: e.x, y: 0 }); }
   // ---------- de mijn: na een stukje weg duikt de kar de grond in, een achtbaan door een grote grot ----------
   // Bergop en bergaf met echte vaart, kloven zonder rails en puin om overheen te springen (nog een tik = dubbele sprong), en een looping. Boven elke sprong hangt een zak geld.
   const mijnY = (m, u) => { const K = m.K; if (u <= K[0][0]) return K[0][1]; let i = 1; while (i < K.length - 1 && K[i][0] < u) i++; const [a, y0] = K[i - 1], [b, y1] = K[i], q = clamp((u - a) / (b - a), 0, 1); return y0 + (y1 - y0) * q * q * (3 - 2 * q); };
@@ -779,6 +779,7 @@ export function createSim(cfg) {
     if (s.y > STEEL - 4 && s.mode !== 'maan') overHoed();
     if (!s.portierDone && s.x >= PORTIER_X - 1.4) hitPortier();
     if (!s.signed && s.x >= END_SIGN) { s.signed = true; res.munten += 250000; ev('bordje'); }
+    bommen();
     if (s.mode !== 'schot' && s.mode !== 'prik' && s.mode !== 'maan' && s.mode !== 'veer' && !(s.mode === 'vlieg' && s.hold > 0)) collide();
     moveEnts(dt, false); spawn(); if (s.meteoren.length || s.brand || s.nMaan >= LAVA) vuurStap(dt);
     muurStap(dt);
@@ -870,6 +871,12 @@ export function createSim(cfg) {
   }
   /** deel van de dikte dat op jouw hoogte al open is (0..1) */
   function voortgang() { const g = gates[s.gate]; return g ? clamp((s.x + BEK - g.x) / g.dik, 0, 1) : 0; }
+  /** de bom gaat altijd af zodra je eroverheen gaat: hoe hard je ook gaat (tussen twee stappen door), waar je ook op zit en waar je ook aan vastzit */
+  function bommen() {
+    const m = s.mode; if (m === 'schot' || m === 'boor' || m === 'maan' || m === 'einde' || m === 'gegeten' || s.ended || s.inHuid || (s.mijn && s.mijn.fase) || s.y > (m === 'vlieg' ? 3.4 : 4.4) || (m === 'worm' && s.y < -2.5)) return;
+    for (const e of ents) { if (!e.alive || e.kind !== 'boembes') continue; const a = e.px - s.px, b = e.x - s.x, breed = e.hw + PAD + HULP_PAD + (s.dive ? HULP_DASH : 0); if (Math.abs(b) > breed && !(a > 0 && b < 0)) continue;
+      if (m === 'vlieg' || m === 'ren' || m === 'smak' || m === 'web' || m === 'prik') { if (m === 'prik') prikLos(); if (s.mode !== 'vlieg') { setMode('vlieg'); s.val = 0; } useHelper(e); } else { if (m === 'slak') s.pv = s.vx; ritBom(e, m === 'slak' || m === 'kar' || m === 'egel' || m === 'worm'); } return; }
+  }
   function collide() {
     if (s.mijn && s.mijn.fase) return;      // onder de grond kom je niemand tegen
     const down = s.vy <= 0, x = s.x, y = s.y; let landed = null;

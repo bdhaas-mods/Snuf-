@@ -419,7 +419,7 @@ const ui = {
   /** eerste ontmoeting met een figuur: kaart met twee stapjes; tik om door te gaan. null = weg */
   kennis(d, klaar) {
     $('.kennis', root)?.remove(); if (!d) return; const h = B.HELPERS.find((x) => x.id === d.id) || d, n = document.createElement('div'), t0 = performance.now(); n.className = 'kennis';
-    if (d.film) n.innerHTML = `<div class="kp hout film"><div class="kfilm">${upIc(d.id)}<b class="k">${h.naam}</b></div><div class="kl">${d.stappen.map(([i, t], q) => `<div><i>${q + 1}</i>${stap(i)}<b>${t}</b></div>`).join('')}</div></div><div class="kv k">Tap to continue</div>`; else
+    if (d.film) n.innerHTML = `<div class="kp hout film"><div class="kfilm">${upIc(d.id)}<b class="k">${h.naam}</b></div><div class="kstap">${d.stappen.map(([i, t], q) => `<div><i>${q + 1}</i>${stap(i)}<b>${t}</b></div>`).join('')}</div></div><div class="kv k">Tap to continue</div>`; else
     n.innerHTML = `<div class="kp hout"><div class="kf"><div class="stralen"></div>${upIc(d.id)}<b class="k">${h.naam}</b></div>${d.stappen.map(([i, t], q) => `<div class="ks"><i>${q + 1}</i>${stap(i)}<b>${t}</b></div>`).join('')}</div><div class="kv k">Tap to continue</div>`;
     const weg = (e) => { e.stopPropagation(); e.preventDefault(); if (performance.now() - t0 < 650) return; n.remove(); sfx.play('klik'); klaar && klaar(); };
     n.addEventListener('pointerdown', weg); $('.toasts', root).textContent = ''; ui.tik(null); ui.pop(null); maak('hud').append(n); sfx.play('kaart', { p: 0.5 });
