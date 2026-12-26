@@ -10,6 +10,8 @@ import { createGame } from './game.js';
 import { GATES } from './balance.js';
 import { tekenPas, onStyle, ST } from './stijl.js';
 import { velHerstel } from './p2.js';
+import { maakKolder } from './sporen.js';
+import { speelIntro } from './intro.js';
 import { createAdmin } from './admin.js';
 
 const Q = new URLSearchParams(location.search), TEST = Q.has('test');
@@ -46,6 +48,8 @@ const show = (n, d) => { screen = n; ui.show(n, d); };
 function toStart() { if (!game) return; game.start(); game.update(0.001); game.snapCam(); camera.updateMatrixWorld(); show('start', { portier: meta.portier(), eerste: meta.state.rondes === 0, hand: hand() }); sfx.music('vlucht', 0.15); }
 // waarom de ronde stopte: één regel onder het uitslagbord
 function why(t) { const s = document.getElementById('s-uitslag'); if (!s) return; let n = s.querySelector('.knal-reden'); if (!n) { n = document.createElement('div'); n.className = 'knal-reden'; s.appendChild(n); } n.textContent = t; }
+// het verhaal van de Grote Nies: vóór de allereerste vlucht, en opnieuw te bekijken bij de instellingen
+function verhaal(na) { if (verhaal.bezig) return; verhaal.bezig = true; meta.state.gezien.intro = true; meta.save(); manual = true; speelIntro({ wie: meta.state.figuur, aan: meta.aan(), sfx, klaar() { verhaal.bezig = false; manual = game.stil = false; last = 0; if (na) na(); } }); }
 const _v = new THREE.Vector3();
 function hand() { _v.copy(game.hero.root.position); _v.y += 1; _v.project(camera); return { x: _v.x * 0.5 + 0.5, y: 0.5 - _v.y * 0.5 }; }
 function toTitle() { game.title(); game.snapCam(); show('titel'); sfx.music('menu'); }
@@ -57,10 +61,11 @@ async function boot() {
   game = createGame({ scene, camera, world, actors, fx, sfx, ui, meta,
     onLaunch() { show('hud'); sfx.music('vlucht', 0.6); },
     onEnd(result) { const o = meta.endRun(result); show('uitslag', o); sfx.music('winkel'); why(result.redenTekst); } });
+  game.kolder = maakKolder(renderer, scene);
   let stijl0 = ST.n; onStyle((n) => { if (n === stijl0) return; stijl0 = n; leesQ(); qSum = qN = 0; wait = 1500; resize(); applyQ(); });
   resize(); addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 250));
 
-  ui.on('play', toStart); ui.on('home', () => { if (game.paused) { game.paused = false; sfx.pause(false); } toTitle(); });
+  ui.on('play', () => { if (meta.state.gezien.intro || (TEST && !Q.has('intro'))) return toStart(); verhaal(toStart); }); ui.on('verhaal', () => verhaal(null)); ui.on('home', () => { if (game.paused) { game.paused = false; sfx.pause(false); } toTitle(); });
   ui.on('pause', pause); ui.on('resume', resume);
   ui.on('restart', () => { game.paused = false; sfx.pause(false); toStart(); });
   const admin = createAdmin({ meta, ui, sfx, pas: () => { if (game.sim && game.phase !== 'vlucht') { if (game.phase === 'titel') { game.title(); game.snapCam(); } } } }); ui.on('admin', admin.open); ui.admin = admin.gebruikt();

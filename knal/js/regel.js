@@ -4,7 +4,7 @@ export const STD = {
   tempo: 1, launch: 1, top: 1, stuiter: 1, verlies: 1, zoom: 1, knal: 1,
   hulp: 1, band: 1, lont: 2.1, worm: 1,
   volk: 1, vliegers: 1, lucht: 1, helm: 1,
-  zwamV: 1, zwamT: 1, kaats: 1,
+  zwamV: 1, zwamT: 1, kaats: 1, muur: 1,
   geld: 1, prijs: 1,
   begin: 0, god: 0, alleen: '', uit: '',
 };

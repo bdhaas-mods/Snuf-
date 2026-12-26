@@ -43,6 +43,8 @@ export const kleed = (wie, o) => { const k = { ...(wie === 'pip' ? PI2 : SN), o 
 /** maakt (één keer) het vel voor deze kleren; naam = TEK-sleutel */
 export const kleedVel = (wie, o) => { if (!o || !o.sleutel) return 'h_' + wie; const n = 'h_' + wie + '~' + o.sleutel; teken({ [n]: held(kleed(wie, o)) }); return n; };
 export const kleedWeg = (n) => { if (n.includes('~')) velWeg(n); };
+/** een familielid: zelfde bouw, eigen kleuren (voor de intro) */
+export const heldMet = (k) => held({ ...SN, ...k }).delen;
 export const heldDelen = (wie, o) => held(kleed(wie, o)).delen;
 /** armen en benen: [botje-begin, x, y, botje-eind, x, y, kleur, dikte, voorkant?] */
 export const LEDEN = (n, o) => { const k = kleed(n.replace(/^h_|~.*$/g, ''), o); return [['torso', 0.18, 0.68, 'gloveR', 0.32, 0.58, k.trui, 0.115, 0], ['torso', 0.10, 0.27, 'shoeR', 0.09, 0.30, '#3b2a7c', 0.10, 0], ['torso', -0.10, 0.27, 'shoeL', -0.10, 0.30, '#3b2a7c', 0.11, 0], ['torso', -0.15, 0.67, 'gloveL', -0.22, 0.58, k.trui, 0.125, 1]]; };

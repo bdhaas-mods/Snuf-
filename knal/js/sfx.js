@@ -13,7 +13,7 @@
 //   sfx.unlock()              gaat vanzelf bij de eerste aanraking; stopt vanzelf op de achtergrond.  sfx.slowmo() is vervallen (doet niets).
 import { keuze } from './keuze.js';
 const FXV = 0.8, MUV = 0.72;
-let ctx = null, master, busFx, busMu, duckMu, rev, noiseBuf, buf = {}, windG, windF;
+let kol = null, kolNu = 0, ctx = null, master, busFx, busMu, duckMu, rev, noiseBuf, buf = {}, windG, windF;
 let muted = false, onFx = true, onMu = true, paused = false, want = null, inten = 0, wind = 0;
 const last = {}; let voices = 0;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -48,7 +48,9 @@ function build(c) {
   ctx = c;
   const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5; comp.attack.value = 0.006; comp.release.value = 0.14; comp.knee.value = 8;
   const lim = ctx.createWaveShaper(), cv = new Float32Array(1025); for (let i = 0; i < 1025; i++) { const x = (i - 512) / 512 * 2, a = Math.abs(x); cv[i] = Math.sign(x) * (a < 0.8 ? a : 0.8 + 0.18 * Math.tanh((a - 0.8) / 0.18)); } lim.curve = cv;
-  master = G(muted ? 0 : 0.9); lijn(master, comp, G(0.5), lim, ctx.destination);
+  // kolder: alles loopt door een korte echo waarvan de lengte langzaam heen en weer gaat; daardoor zwabbert de toonhoogte. Normaal staat die weg dicht
+  kol = { recht: G(1), nat: G(0), lp: F('lowpass', 18000, 0.6), d: ctx.createDelay(0.2), l1: ctx.createOscillator(), l2: ctx.createOscillator(), a1: G(0), a2: G(0), terug: G(0) }; kol.d.delayTime.value = 0.06; kol.l1.frequency.value = 0.55; kol.l2.frequency.value = 1.9; kol.l1.connect(kol.a1); kol.a1.connect(kol.d.delayTime); kol.l2.connect(kol.a2); kol.a2.connect(kol.d.delayTime); kol.l1.start(); kol.l2.start(); const samen = G(1);
+  master = G(muted ? 0 : 0.9); lijn(master, kol.recht, samen); lijn(master, kol.d, kol.lp, kol.nat, samen); lijn(kol.lp, kol.terug, kol.d); lijn(samen, comp, G(0.5), lim, ctx.destination);
   busFx = G(onFx ? FXV : 0); { const c2 = ctx.createDynamicsCompressor(); c2.threshold.value = -24; c2.ratio.value = 5; c2.attack.value = 0.002; c2.release.value = 0.12; c2.knee.value = 10; lijn(busFx, F('highpass', 125, 0.7), F('highpass', 125, 0.7), F('highshelf', 4200, 0.7, -6), c2, G(0.46), master); }
   busMu = G(muVol()); duckMu = G(1); lijn(busMu, duckMu, master);
   const n = Math.floor(ctx.sampleRate * 0.9), ir = ctx.createBuffer(2, n, ctx.sampleRate);
@@ -123,6 +125,12 @@ const FX = {
   meter(t) { tik(t, 1300, 0.12); T('sawtooth', t, 330, 990, 0.09, 0.13, { lp: 3500 }); N('highpass', t + 0.05, 5200, 7200, 0.09, 0.14); T('sine', t + 0.06, 150, 90, 0.09, 0.3); },
   sprong(t) { B('klap', t, 0.4, { r: 1.5 }); N('bandpass', t, 500, 2600, 0.13, 0.4, { a: 0.02 }); },
   doorstart(t) { FX.slak(t); B('dreun', t + 0.1, 0.8, { r: 1.2 }); vijf(t + 0.12, 45, 0.5, 0.13, { rev: 0.3 }); },
+  nies(t, o) { const k = o.groot ? 0.42 : 1, u = o.groot ? 1.5 : 1, a = t, h = t + 0.62 * u;      // aah, aah … TSJOE: twee happen adem en dan de klap
+    for (const [q, f] of [[0, 300], [0.27 * u, 360]]) T('sawtooth', a + q, f * k, f * 1.25 * k, 0.17 * u, 0.20, { glide: 0.17 * u, lp: 1100, lp1: 1700, a: 0.03 });
+    N('highpass', h, 3800 * (o.groot ? 0.6 : 1), 2200, 0.10 * u, 0.55, { q: 0.8 }); N('bandpass', h + 0.03, 1900 * k, 420 * k, 0.26 * u, 0.8, { q: 1.1 }); T('sawtooth', h + 0.03, 520 * k, 150 * k, 0.34 * u, 0.42, { glide: 0.28 * u, lp: 1500, lp1: 420 }); if (o.groot) B('dreun', h, 0.9, { r: 0.75 }); },
+  twang(t, o) { const p = o.p ?? 1; T('triangle', t, 92, 205 + 90 * p, 0.10, 0.55, { glide: 0.06 }); for (let i = 0; i < 5; i++) T('triangle', t + 0.07 + i * 0.055, 215 - i * 12, 150 - i * 8, 0.07, 0.42 * Math.pow(0.68, i), { glide: 0.05 }); N('bandpass', t, 700, 2400, 0.16, 0.35, { q: 1.4 }); B('tom', t, 0.5, { r: 1.25 }); },
+  gaap(t) { T('sine', t, 300, 170, 0.55, 0.22, { glide: 0.5, a: 0.12 }); },
+  snurk(t) { for (const q of [0, 1.05]) { T('sawtooth', t + q, 74, 96, 0.42, 0.26, { glide: 0.4, a: 0.12, lp: 420, lp1: 900 }); T('sine', t + q + 0.55, 620, 420, 0.30, 0.09, { glide: 0.28, a: 0.05 }); } },
   moe(t) { B('dreun', t, 0.55, { r: 0.8 }); [47, 46, 40].forEach((m, i) => vijf(t + 0.08 + i * 0.2, m, i === 2 ? 0.8 : 0.17, 0.11, { lp: 1300, lp1: 300 })); },
   // menu
   klik(t) { tik(t, 1750, 0.24); T('sine', t, 210, 95, 0.045, 0.4); },
@@ -201,6 +209,8 @@ export const sfx = {
   drop() { try { if (speelt()) drop(); } catch (e) {} },
   wind() { const x = 0; /* geen windruis meer: die suisde bij hoge snelheid overal doorheen */ if (!ctx || !windG || Math.abs(x - wind) < 0.02) return; wind = x; to(windG.gain, x * x * 0.26, 0.1); to(windF.frequency, 260 + 1300 * x, 0.12); },
   slowmo() {},
+  /** 0 = gewoon, 1 = alle geluid zwabbert en klinkt dof (in de sporenwolk) */
+  kolder(k) { if (k === kolNu) return; kolNu = k; if (!ctx || !kol) return; to(kol.recht.gain, k ? 0 : 1, 0.12); to(kol.nat.gain, k ? 0.95 : 0, 0.12); to(kol.lp.frequency, k ? 5200 - 3900 * k : 18000, 0.25); to(kol.a1.gain, 0.022 * k, 0.4); to(kol.a2.gain, 0.0032 * k, 0.4); to(kol.terug.gain, 0.34 * k, 0.3); },
   pause(p) { paused = !!p; if (ctx) { to(busMu.gain, muVol(), 0.06); if (paused) { wind = 0; to(windG.gain, 0, 0.05); } } },
   get mute() { return muted; },
   set mute(v) { muted = !!v; if (ctx) to(master.gain, muted ? 0 : 0.9, 0.03); },

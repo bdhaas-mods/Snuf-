@@ -9,7 +9,7 @@
 // createBlubField(scene) → zie blubs.js: spawn/kill/update/list/clear
 // createPortier(0|1|2)  Dommel, Miss Mirror, Colonel Chestnut (3–3,6 m, kijkt naar −x, naar de Knalpaddo). acties: idle, geraakt, ko, juich.
 //    .weak (true op het zwakke moment), .weakIn (sec tot volgende zwakke moment), .hitY (hoogte buik), .naam; opts: { hp: 0..1 } → pleister en bult
-// createKnalpaddo()  .setPull(0..1, hoekRad)  .release()  .seat(out) = wereldpunt waar Snufs voeten staan, .axis = hoek van de kelk (rad)
+// createKatapult() (js/katapult.js)  .setPull(0..1, hoekRad)  .release()  .seat(out) = wereldpunt waar Snufs voeten staan, .axis = kantelhoek van het zitje (rad)
 // createHelper(kind) boembes, raketslak, vuurvogel, pluis, bubbel, doornstruik, gulle, plak   .r = straal voor botsing, .cy = midden-hoogte
 //    boembes: loop, tik, boem · raketslak: idle, vlieg · vuurvogel: vlieg, grijp, slag · pluis: zweef, toverij · bubbel: rol (opts.n = gevangen Blubs 0-3, opts.rider = true als Snuf erin zit: gezicht weg), plop
 //    HANG = afstand voeten Snuf → voeten vuurvogel bij hangen; RIDE = zadel op de raketslak
@@ -27,6 +27,7 @@ import { VEREN } from './physics.js';
 import { slag, FPS, TEK, platLos, slangen } from './p2.js';
 import { LEDEN, kleedVel, kleedWeg } from './p2_held.js';
 import { kleedOpties, kleedRig } from './kleding3d.js';
+import { createKatapult, createTuin } from './katapult.js'; export { createKatapult, createTuin };
 import './p2_alles.js';
 import { METER_GROEN, METER_ORANJE } from './balance.js';
 export { createBlub, createBlubField, BLUB_KINDS, BLUB_COLORS };
@@ -276,50 +277,6 @@ export function createPortier(i = 0) {
 // =====================================================================================================================
 // KNALPADDO: levende kelk-paddenstoel als katapult
 // =====================================================================================================================
-let _kp = null;
-export function createKnalpaddo() {
-  const H = 2.45, N = { steel: [null, 0, 0, 0], kelk: [null, 0, H, 0], gez: [null, 0, 0, 0], eL: ['gez', ...face(-0.23, 0.12, 0.42)], eR: ['gez', ...face(0.23, 0.12, 0.42)], pL: ['eL', ...face(-0.23, 0.12, 0.42)], pR: ['eR', ...face(0.23, 0.12, 0.42)], mond: ['gez', ...face(0, -0.27, 0.55)], brow: ['gez', ...face(0, 0.4, 0.5)], wang: ['gez', ...face(0, -0.22, 0.4)], voet: [null, 0, 0, 0] }, B = Rig.bones(N);
-  if (!_kp) {
-    const b = builder(), cr = 0xffe9d6;
-    b.add(lathe([[0.74, 0], [0.66, 0.25], [0.55, 0.7], [0.53, 1.2], [0.48, 1.75], [0.42, 2.2], [0.44, 2.5]], 26), cr, { b: 0, g: 0.6, j: 0.35, c2: 0xc79ae8, gy: [0, 1.4] });
-    b.add(new THREE.TorusGeometry(0.5, 0.12, 8, 26), 0xffc9e4, { b: 0, p: [0, 1.95, 0], r: [PI / 2, 0, 0], g: 0.5, j: 0.4 });
-    // kelk: buitenkant met lamellen, omgekrulde rand, zachte kom
-    const lam = new THREE.Color(0xff9ad0), g1 = lathe([[0.40, -0.05], [0.62, 0.18], [0.98, 0.38], [1.24, 0.60], [1.34, 0.80], [1.26, 0.92], [1.12, 0.88]], 44); b.add(g1, 0xff3f8f, { b: B.kelk, p: [0, H, 0], g: 0.9, j: 0.3, c2: 0xb01fb8, gy: [H, H + 1.0], paint: (x, y, z) => [lam, y < H + 0.92 ? sst(0.35, 0.9, Math.cos(Math.atan2(z, x) * 22)) * 0.75 : 0] });
-    b.add(lathe([[1.16, 0.90], [1.02, 0.76], [0.8, 0.6], [0.5, 0.5], [0, 0.46]], 36), 0xffd9a0, { b: B.kelk, p: [0, H, 0], g: 0.4, gl: 0.25, j: 0.3 });
-    for (let i = 0; i < 11; i++) { const a = i / 11 * TAU + 0.2; b.ell(0xfff6e0, [Math.cos(a) * 1.30, H + 0.84, Math.sin(a) * 1.30], [0.13, 0.11, 0.13], { b: B.kelk, gl: 0.3, seg: [9, 7] }); }
-    // gezicht
-    for (const s of [-1, 1]) { const e = s < 0 ? 'eL' : 'eR'; eye(b, { p: N[e].slice(1), r: 0.215, dir: [FD[0], 0, FD[2]], bw: B[e], bp: B[s < 0 ? 'pL' : 'pR'], pr: 0.5 }); b.ell(0xff8fb8, face(s * 0.4, -0.2, 0.42), [0.17, 0.15, 0.12], { b: B.wang, r: [0, RY - s * 0.5, 0], j: 0.4, g: 0.7 }); b.tube(0x9a4fd0, [[...face(s * 0.08, 0.36, 0.6), 0.045], [...face(s * 0.24, 0.42, 0.6), 0.06], [...face(s * 0.42, 0.37, 0.5), 0.03]], { b: B.brow, seg: 6 }); }
-    { const m = N.mond.slice(1); b.ell(0x4a0f3c, m, [0.19, 0.12, 0.08], { b: B.mond, r: [0, RY, 0] }); b.add(new THREE.BoxGeometry(0.28, 0.07, 0.05), 0xfff8ec, { b: B.mond, p: [m[0] + FD[0] * 0.05, m[1] + 0.03, m[2] + FD[2] * 0.05], r: [0, RY, 0], g: 0.8 }); }
-    // voet: wortels, mos, minipaddo's
-    b.add(blobGeo((x, y, z) => [x * 1.5, Math.max(0, y) * 0.34 + 0.02, z * 1.15], 24, 12), 0x3fae6a, { b: B.voet, g: 0.2, c2: 0x1d6a6a, gy: [0, 0.3] });
-    for (let i = 0; i < 7; i++) { const a = i / 7 * TAU + 0.4, x = Math.cos(a), z = Math.sin(a), L = 1.35 + 0.4 * hash(i); b.tube(0xd9b4ee, [[x * 0.5, 0.42, z * 0.5, 0.2], [x * 0.95, 0.22, z * 0.9, 0.15], [x * L, 0.03, z * L * 0.9, 0.05]], { b: B.voet, g: 0.4, seg: 7 }); }
-    for (const [x, z, h, c] of [[1.15, 0.75, 0.5, 0xffb52e], [-1.2, 0.65, 0.62, 0x2fe0d0], [-0.85, 1.0, 0.34, 0xff6ad5], [1.45, 0.3, 0.32, 0x2fe0d0]]) { b.tube(0xfff0dc, [[x, 0, z, 0.08], [x, h, z, 0.06]], { b: B.voet, seg: 6 }); b.add(new THREE.SphereGeometry(1, 14, 7, 0, TAU, 0, PI * 0.55), c, { b: B.voet, p: [x, h - 0.02, z], s: [0.25, 0.2, 0.25], g: 0.8, gl: 0.45 }); }
-    _kp = b.build(); _kp.userData.soort = 'knalpaddo';
-  }
-  const P1 = new THREE.Vector2(0, H * 0.6), P2 = new THREE.Vector2(0, H), rig = new Rig(_kp, N, { bend: true, uniforms: { uP1: { value: P1 }, uP2: { value: P2 }, uH: { value: H }, uFat: { value: 0 } } }), root = wrap(rig, false), n = rig.n;
-  let pull = 0, ang = 0.8, ox = 0, oy = 0, vx = 0, vy = 0, free = true, rel = 9, axis = PI / 2, blink = 2, tx = 0, ty = 0, cur = 0;
-  const pt = { x: 0, y: 0, a: 0 }; const at = (s) => { const q = 1 - s; pt.x = 2 * q * s * P1.x + s * s * P2.x; pt.y = 2 * q * s * P1.y + s * s * P2.y; pt.a = Math.atan2(2 * q * P1.y + 2 * s * (P2.y - P1.y), 2 * q * P1.x + 2 * s * (P2.x - P1.x)); return pt; };
-  const self = {
-    root, rig, H, get axis() { return axis; }, get pull() { return pull; }, action: 'klaar', setAction() {},
-    setPull(p, a = ang) { pull = clamp(p, 0, 1); ang = a; free = pull <= 0.001 && free; if (pull > 0.001) free = false; tx = -(0.35 + 0.65 * Math.cos(a)) * 1.55 * pull; ty = -(0.18 + 0.35 * Math.max(0, Math.sin(a))) * 1.5 * pull * pull; },
-    release() { if (!free) { free = true; rel = 0; vx = -ox * 24; vy = 16 * pull; } pull = 0; tx = ty = 0; },
-    seat(out) { const c = Math.cos(axis), s = Math.sin(axis), sc = root.scale.x; return out.set(root.position.x + (P2.x + c * 0.62) * sc, root.position.y + (P2.y + s * 0.62) * sc, root.position.z); },
-    update(dt, t) { let q = Math.min(dt, 0.5); do { const h = Math.min(q, 0.03); q -= h; self.step(h, t - q); } while (q > 1e-4); },
-    step(dt, t) {
-      rel += dt; rig.rest();
-      if (free) { for (let i = 0; i < 2; i++) { const h = dt / 2; vx += (-ox * 800 - vx * 11) * h; vy += (-oy * 900 - vy * 18) * h; ox += vx * h; oy = clamp(oy + vy * h, -1.4, 0.7); } } else { ox = damp(ox, tx, 45, dt); oy = damp(oy, ty, 45, dt); vx = vy = 0; }
-      cur = damp(cur, pull, 38, dt); const id = (1 - cur) * Math.sin(t * 1.6) * 0.045, tr = Math.sin(t * 62) * 0.016 * cur * cur;
-      P2.set(ox + id + tr, H + oy + 0.03 * Math.sin(t * 3.2) - 0.05 * ox * ox); P1.set(-ox * 0.10 + 0.12 * cur, H * 0.60 + oy * 0.22); rig.uni.uFat.value = 0.30 * cur + clamp(-oy * 0.12, -0.1, 0.2);
-      const e = at(1), want = free ? e.a : lerp(e.a, PI / 2 + 0.12, cur * 0.62); axis = want; n.kelk.x = P2.x; n.kelk.y = P2.y - H; n.kelk.rz = axis - PI / 2; const sq = 1 + clamp(vy * 0.03, -0.2, 0.25) - 0.16 * cur + 0.02 * Math.sin(t * 3.2); n.kelk.sy = sq; n.kelk.sx = n.kelk.sz = 1 / Math.sqrt(sq);
-      const f = at(0.45); n.gez.x = f.x; n.gez.y = f.y; n.gez.rz = f.a - PI / 2; const fat = 1 + rig.uni.uFat.value * 0.98; n.gez.sx = n.gez.sz = fat;
-      blink -= dt; if (blink < -0.13) blink = 2 + 2.5 * hash(t); const wow = rel < 0.7 ? 1 - rel / 0.7 : 0, bl = blink < 0 ? 0.1 : 1; n.eL.sy = n.eR.sy = Math.max(0.12, bl * (1 - 0.72 * cur + 0.25 * wow)); n.eL.sx = n.eR.sx = 1 + 0.12 * cur; n.pL.x = n.pR.x = 0.05 * Math.sin(t * 0.8) * (1 - cur) + 0.03; n.pL.y = n.pR.y = 0.05 * (1 - cur) + 0.05 * wow;
-      n.wang.sx = n.wang.sy = n.wang.sz = 1 + 0.75 * cur; n.mond.sx = 1 - 0.35 * cur + 0.5 * wow; n.mond.sy = 0.75 + 0.45 * cur + 1.9 * wow; n.brow.y = -0.13 * cur + 0.13 * wow; rig.apply();
-    },
-    dispose() { root.parent?.remove(root); rig.dispose(); },
-  };
-  self.update(0.016, 0); return self;
-}
-
 // =====================================================================================================================
 // HULPJES
 // =====================================================================================================================
@@ -1333,9 +1290,9 @@ export function createEi() {
 let _keep = null;
 export async function prewarm({ renderer, scene, camera, world, fx, pause = true }) {
   if (_keep) return; _keep = new THREE.Group(); _keep.name = 'voorverwarmd'; scene.add(_keep); const wait = () => pause ? new Promise((r) => setTimeout(r, 0)) : null, x = camera.position.x, y = camera.position.y;
-  await loadActors(); const L = [() => createKnalpaddo(), () => createSnuf(), () => createPip(), () => createEi(), ...[0, 1, 2].map((i) => () => createPortier(i)), ...['boembes', 'raketslak', 'vuurvogel', 'pluis', 'worm', 'kikker', 'wolk', 'kwal', 'ballon', 'astro', 'ufo', 'bolkikker', 'walvis', 'hemelpijl', 'bij', 'onweer', 'egel', 'bommer', 'spin', 'cocon', 'kanonkrab', 'schild'].map((k) => () => createHelper(k)), ...BLUB_KINDS.map((k) => () => createBlub(k))];
+  await loadActors(); const L = [() => createKatapult(), () => createTuin(), () => createSnuf(), () => createPip(), () => createEi(), ...[0, 1, 2].map((i) => () => createPortier(i)), ...['boembes', 'raketslak', 'vuurvogel', 'pluis', 'worm', 'kikker', 'wolk', 'kwal', 'ballon', 'astro', 'ufo', 'bolkikker', 'walvis', 'hemelpijl', 'bij', 'onweer', 'egel', 'bommer', 'spin', 'cocon', 'kanonkrab', 'schild'].map((k) => () => createHelper(k)), ...BLUB_KINDS.map((k) => () => createBlub(k))];
   for (const f of L) { const a = f(); a.root.position.set(x, y - 1, 0); a.root.traverse((m) => { m.frustumCulled = false; }); a.update(0.016, 0, { n: 3 }); _keep.add(a.root); await wait(); }
   const rt = new THREE.WebGLRenderTarget(32, 32), old = renderer.getRenderTarget(), un = world?.warm?.(true); fx?.warm?.(true);
   try { renderer.compile(scene, camera); renderer.setRenderTarget(rt); renderer.render(scene, camera); } finally { renderer.setRenderTarget(old); rt.dispose(); world?.warm?.(false); fx?.warm?.(false); _keep.visible = false; }
 }
-export const CREATORS = { createSnuf, createPip, createBlub, createBlubField, createPortier, createHelper, createKnalpaddo, createEi, loadActors };
+export const CREATORS = { createSnuf, createPip, createBlub, createBlubField, createPortier, createHelper, createKatapult, createTuin, createEi, loadActors };

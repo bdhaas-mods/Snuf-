@@ -141,6 +141,8 @@ export const ZONES = [
 // huid = stevigheid van de huid, taai = vaart (m/s) die een meter vers vlees kost; allebei gedeeld door gatePower (Vreetkaken)
 export const KOL = 2, RIJ = 1, RIJEN = 24, HAP = 3;      // m per kolom, m per rij, aantal rijen, hoogte van je gang in rijen
 // nodig = zo hard (km/u) moet je minstens gaan om door de huid te knallen; een verse dash of turbo scheelt een kwart
+// ---- de sporenmuur (de Grote Nies): rolt achter iedereen aan. V = vaart per gebied (zelfde maat als vx), GAT = verder dan dit raakt hij nooit achter, LAAG = dikte van een laag, TOP = hoogte waarboven je er vrij van bent
+export const MUUR = { V: [25, 32, 42, 52, 60, 60], TOPDEEL: 0.62, GAT: [70, 80, 90, 105, 120, 120], LAAG: 10, TOP: 46, SLUIP: 9 };
 export const GATES = [
   { x: 2600,  dik: 130, huid: 12, nodig: 175, taai: 0.26, naam: 'The First Giant Shroom' },
   { x: 7600,  dik: 130, huid: 34, nodig: 260, taai: 1.0, naam: 'The Old Giant Shroom' },
