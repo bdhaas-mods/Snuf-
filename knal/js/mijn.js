@@ -19,8 +19,7 @@ function steen(x, cx, cy, r, R, k = ['#8d8aa8', '#625d80', '#b9b7cf']) {
   vlak(x, P, k[0], 0.13, () => { x.fillStyle = k[1]; pad(x, P.map(([a, b]) => [a + r * 0.28, b + r * 0.62])); x.fill(); x.fillStyle = k[2]; pad(x, P.map(([a, b]) => [cx - r * 0.30 + (a - cx) * 0.42, cy - r * 0.40 + (b - cy) * 0.34])); x.fill(); });
 }
 const gloed = (x, a, b, r, k) => { const g = x.createRadialGradient(a, b, 0, a, b, r); g.addColorStop(0, k); g.addColorStop(1, 'rgba(255,190,90,0)'); x.fillStyle = g; x.fillRect(a - r, b - r, 2 * r, 2 * r); };
-const WH = MIJN.hoog - MIJN.laag + 6.2;      // hoogte van de grote gang
-const TB = 32, VL = (n) => 5.15 + MIJN.stap * n;      // breedte van de tegel · vloer van spoor n (y omlaag vanaf het plafond)
+const WH = 23, TB = 32, VL = (n) => 5.15 + 5.6 * n;      // hoogte en breedte van de tegel met de verre grot
 const ZW = [['#35e0d0', '#b8fff2', '53,224,208', '#1c8f9c'], ['#ff6fd0', '#ffd0f2', '255,111,208', '#a8379a'], ['#8dff6a', '#e8ffc0', '141,255,106', '#3f9f4a'], ['#ffb84a', '#fff0b0', '255,184,74', '#c06a2a'], ['#8f8bff', '#dcdaff', '143,139,255', '#5148c0']];
 const licht = (x, a, b, r, rgb, k) => { const g = x.createRadialGradient(a, b, 0, a, b, r); g.addColorStop(0, 'rgba(' + rgb + ',' + k + ')'); g.addColorStop(0.45, 'rgba(' + rgb + ',' + k * 0.35 + ')'); g.addColorStop(1, 'rgba(' + rgb + ',0)'); x.fillStyle = g; x.fillRect(a - r, b - r, 2 * r, 2 * r); };
 /** lichtgevende paddenstoel: voet op (a, b), hoogte h */
@@ -44,27 +43,6 @@ function verte(x, w, h) {
   for (let i = 0; i < 26; i++) { const a = R() * w, b = R() * 4.5, l = 0.5 + R() * 2.0; keer(() => { x.fillStyle = '#170c38'; x.beginPath(); x.moveTo(a - 0.35, -0.1); x.lineTo(a, b * 0.4 + l); x.lineTo(a + 0.35, -0.1); x.fill(); }); }
   const y0 = h - 2.6, m = x.createLinearGradient(0, y0, 0, h); m.addColorStop(0, 'rgba(120,255,240,.55)'); m.addColorStop(1, 'rgba(30,110,160,.75)'); x.fillStyle = m; x.fillRect(0, y0, w, h - y0); x.fillStyle = 'rgba(220,255,250,.55)'; for (let i = 0; i < 40; i++) { const a = R() * w, b = y0 + 0.1 + R() * 2.3, l = 0.4 + R() * 1.5; keer(() => { x.fillRect(a, b, l, 0.07); }); }
 }
-function wand(x, w, h) {      // voorste wand van de grote gang; 32 m breed, herhaalt. y = 0 is het plafond. Doorzichtig waar je de verre grot ziet
-  const R = rng(71), keer = (f) => { for (const d of [-w, 0, w]) { x.save(); x.translate(d, 0); f(); x.restore(); } };
-  const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#3d2458'); g.addColorStop(0.5, '#30235e'); g.addColorStop(1, '#25285c'); x.fillStyle = g; x.fillRect(0, 0, w, h);
-  for (let i = 0; i < 150; i++) { const a = R() * w, b = R() * h, r = 0.6 + R() * 1.4, k = ['rgba(98,66,140,.38)', 'rgba(24,14,58,.38)', 'rgba(70,80,160,.25)'][(R() * 3) | 0], s = R() * 1e6 + 1; keer(() => { const Q = rng(s | 0); pad(x, Array.from({ length: 6 }, (_, j) => { const q = r * (0.7 + Q() * 0.5); return [a + Math.cos(j * 1.047) * q, b + Math.sin(j * 1.047) * q * 0.75]; })); x.fillStyle = k; x.fill(); }); }
-  // gaten met uitzicht op de verre grot
-  const GAT = [[8, 0, 6.2], [23.5, 0, 6.6], [16, 1, 6.4], [30.5, 1, 5.0], [5, 2, 5.4], [20.5, 2, 6.6], [12, 3, 6.6], [27.5, 3, 6.0]];
-  for (const [a, n, b2] of GAT) { const vl = VL(n) - 0.75, H = 3.35, s = Math.round(a * 97 + n * 13); keer(() => { const Q = rng(s), P = []; for (let i = 0; i < 16; i++) { const u = i / 16 * 6.2832, q = 0.90 + 0.20 * Q(), cx = Math.cos(u), sy = Math.sin(u); P.push([a + Math.sign(cx) * Math.pow(Math.abs(cx), 0.7) * b2 / 2 * q, vl - H / 2 + Math.sign(sy) * Math.pow(Math.abs(sy), 0.75) * H / 2 * q]); }
-      x.save(); x.translate(0, 0); pad(x, P); x.lineWidth = 0.62; x.strokeStyle = '#5a3f86'; x.stroke(); x.globalCompositeOperation = 'destination-out'; pad(x, P); x.fillStyle = '#000'; x.fill(); x.restore(); pad(x, P); x.strokeStyle = INK; x.lineWidth = 0.15; x.stroke(); }); }
-  // edelstenen in de wand
-  for (let i = 0; i < 34; i++) { const a = R() * w, n = (R() * 4) | 0, b = VL(n) - 4.6 + R() * 3.4, q = (R() * 5) | 0, s = 0.13 + 0.12 * R(); if (GAT.some(([c, m, l]) => m === n && Math.min(Math.abs(c - a), w - Math.abs(c - a)) < l / 2 + 0.7)) continue; keer(() => { licht(x, a, b, s * 5, ZW[q][2], 0.35); vlak(x, [[a - s, b], [a - s * 0.4, b - s], [a + s * 0.6, b - s * 0.8], [a + s, b + s * 0.2], [a, b + s]], ZW[q][0], 0.055, () => { x.fillStyle = ZW[q][1]; x.fillRect(a - s, b - s, s * 0.9, s * 0.9); }); }); }
-  // stutten en balken
-  for (const a of [0, 12.6, 19.8]) keer(() => { balk(x, a, h + 0.3, a, 0.5, 0.60, '#8a5236'); balk(x, a, 2.5, a + 1.6, 0.7, 0.36, '#74432f'); balk(x, a, 2.5, a - 1.6, 0.7, 0.36, '#74432f'); });
-  balk(x, -1, 0.42, w + 1, 0.42, 0.60, '#915a3c');
-  // hangende ranken met lichtknoppen
-  for (const [a, n, l, k] of [[3.4, 0, 2.0, 2], [4.3, 0, 1.3, 2], [15.2, 0, 1.7, 4], [27.4, 0, 2.1, 1], [28.2, 0, 1.4, 1], [9.6, 1, 1.6, 1], [22.6, 1, 1.9, 2], [23.3, 1, 1.2, 2], [15.4, 2, 1.9, 0], [31.0, 2, 1.6, 3], [3.0, 3, 1.7, 4], [21.0, 3, 1.5, 1]]) { const y0 = n ? VL(n - 1) + 0.75 : 0.7; keer(() => { x.strokeStyle = INK; x.lineWidth = 0.14; x.beginPath(); x.moveTo(a, y0); x.quadraticCurveTo(a + 0.25, y0 + l * 0.5, a, y0 + l); x.stroke(); x.strokeStyle = '#3f9f6a'; x.lineWidth = 0.07; x.stroke(); for (const u of [0.45, 0.72, 1]) { const px = a + 0.5 * u * (1 - u), py = y0 + l * u, r = u === 1 ? 0.21 : 0.13; licht(x, px, py, r * 5, ZW[k][2], 0.5); x.beginPath(); x.ellipse(px, py, r, r * 1.2, 0, 0, 7); x.fillStyle = ZW[k][0]; x.fill(); x.strokeStyle = INK; x.lineWidth = 0.06; x.stroke(); x.fillStyle = ZW[k][1]; x.beginPath(); x.arc(px - r * 0.3, py - r * 0.35, r * 0.38, 0, 7); x.fill(); } }); }
-  // kristallen en lichtgevende paddenstoelen langs de sporen
-  for (const [a, n, s, k] of [[2.4, 1, 0.85, 0], [26.2, 0, 0.8, 4], [10.0, 2, 0.95, 1], [17.4, 3, 1.0, 0], [31.0, 3, 0.8, 4], [24.6, 2, 0.7, 2]]) keer(() => kristal(x, a, VL(n) - 0.05, s, k));
-  for (const [a, n, k, L] of [[3.2, 0, 1, [[-0.9, 0.9], [0, 1.7], [0.85, 1.1]]], [14.6, 0, 0, [[-0.6, 1.5], [0.5, 1.0]]], [29.8, 0, 2, [[-0.7, 1.0], [0.3, 1.8], [1.2, 0.8]]], [8.2, 1, 3, [[-0.8, 1.2], [0.3, 1.9], [1.2, 1.0]]], [21.6, 1, 4, [[-0.7, 1.0], [0.4, 1.6]]], [26.6, 1, 0, [[0, 1.3], [0.9, 0.8]]], [0.9, 2, 2, [[0.2, 1.6], [1.1, 0.9]]], [14.6, 2, 1, [[-0.8, 1.0], [0.2, 1.8], [1.1, 1.2]]], [29.4, 2, 0, [[-0.7, 1.7], [0.4, 1.1]]], [6.0, 3, 1, [[-0.9, 1.1], [0.1, 1.9], [1.0, 1.0]]], [22.6, 3, 3, [[-0.8, 1.3], [0.3, 1.8]]]]) keer(() => { for (const [d, H] of L) glim(x, a + d, VL(n) - 0.02, H, k, d * 0.10); });
-  // een paar warme mijnlampen
-  for (const [a, n] of [[12.6, 0], [0, 1], [32, 1], [19.8, 2], [12.6, 3]]) { const b = VL(n) - 3.5; licht(x, a, b + 0.4, 3.2, '255,196,90', 0.45); vlak(x, [[a - 0.34, b], [a + 0.34, b], [a + 0.27, b + 0.8], [a - 0.27, b + 0.8]], '#ffd968', 0.1, () => { x.fillStyle = '#fff6c8'; x.fillRect(a - 0.14, b, 0.2, 0.9); }); vlak(x, [[a - 0.44, b + 0.02], [a, b - 0.34], [a + 0.44, b + 0.02]], '#7a4634', 0.09); }
-}
 function poort(x) {      // houten poort, voorkant van de heuvel; 8 x 8, grond op y = 6.6
   const g = 7.2; balk(x, 1.5, g, 1.7, 1.7, 0.85); balk(x, 6.4, g, 6.2, 1.7, 0.85); balk(x, 0.7, 1.7, 7.2, 1.55, 1.0, '#bb7742'); balk(x, 1.8, 3.4, 3.1, 1.9, 0.5, '#8f5733'); balk(x, 6.1, 3.4, 4.8, 1.9, 0.5, '#8f5733');
   vlak(x, [[2.0, 0.35], [5.9, 0.2], [6.0, 1.5], [2.1, 1.65]], '#d99a55', 0.13, () => { x.fillStyle = 'rgba(255,230,170,.4)'; x.fillRect(1.9, 0.2, 5, 0.35); }); x.font = '900 1.0px knal, Impact, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.save(); x.translate(4, 0.98); x.rotate(-0.035); x.lineWidth = 0.26; x.strokeStyle = INK; x.strokeText('MINE', 0, 0); x.fillStyle = '#fff3cc'; x.fillText('MINE', 0, 0); x.restore();
@@ -82,55 +60,80 @@ function zak(x) {      // dikke geldzak; 4.4 x 4.8, onderkant op y = 4.6
   vlak(x, [[1.4, 1.62], [1.25, 0.95], [1.8, 1.2], [2.2, 0.9], [2.6, 1.2], [3.15, 0.95], [3.0, 1.62]], '#f0bd58', 0.13); vlak(x, [[1.35, 1.5], [3.05, 1.5], [3.0, 1.85], [1.4, 1.85]], '#c8413f', 0.11);
   x.font = '900 2.0px knal, Impact, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 0.34; x.strokeStyle = INK; x.strokeText('$', 2.2, 3.2); x.fillStyle = '#7ef08c'; x.fillText('$', 2.2, 3.2);
 }
-const FS = `precision highp float; varying vec2 p; uniform sampler2D map, ver; uniform float uT; uniform vec4 uM; uniform vec3 uInk; uniform float uVol; const float STAP = float(#STAP#), WH = float(#WH#);
+const BAK = (x) => {      // stuk rails van 3 m: glimmende rail op bielzen met een ligger eronder; 3 x 1.1
+  for (const a of [0.4, 1.4, 2.4]) vlak(x, [[a, 0.30], [a + 0.55, 0.30], [a + 0.5, 0.74], [a + 0.05, 0.74]], '#c07a45', 0.09, () => { x.fillStyle = '#7e4a34'; x.fillRect(a, 0.54, 1, 0.3); });
+  x.fillStyle = INK; x.fillRect(0, 0.70, 3, 0.34); x.fillStyle = '#8a5236'; x.fillRect(0, 0.77, 3, 0.20); x.fillStyle = '#b57047'; x.fillRect(0, 0.77, 3, 0.07);
+  x.fillStyle = INK; x.fillRect(0, 0, 3, 0.36); x.fillStyle = '#8f9bcb'; x.fillRect(0, 0.07, 3, 0.22); x.fillStyle = '#f2f6ff'; x.fillRect(0, 0.07, 3, 0.10);
+};
+const PAAL = (x) => { x.fillStyle = INK; x.fillRect(0, 0, 0.9, 8); x.fillStyle = '#7b4733'; x.fillRect(0.13, 0, 0.64, 8); x.fillStyle = '#a8653f'; x.fillRect(0.13, 0, 0.20, 8); };
+const KRUIS = (x) => { balk(x, 0.3, 0.4, 6.7, 3.6, 0.42, '#6d4032'); balk(x, 0.3, 3.6, 6.7, 0.4, 0.42, '#7b4733'); };
+const BORD = (x) => {      // waarschuwing vlak voor een kloof
+  balk(x, 1.1, 3.4, 1.1, 1.2, 0.26, '#8a5236'); vlak(x, [[1.1, 0.10], [2.1, 1.62], [0.1, 1.62]], '#ffc62e', 0.13, () => { x.fillStyle = 'rgba(255,255,255,.45)'; x.fillRect(0, 0.1, 1.0, 1.6); }); x.fillStyle = INK; pad(x, [[0.99, 0.62], [1.21, 0.62], [1.16, 1.14], [1.04, 1.14]]); x.fill(); x.beginPath(); x.arc(1.1, 1.34, 0.10, 0, 7); x.fill();
+};
+const BRIEF = (x) => { vlak(x, [[0.12, 0.16], [1.88, 0.12], [1.9, 1.04], [0.1, 1.08]], '#3fbf6a', 0.11, () => { x.strokeStyle = '#c8f5b8'; x.lineWidth = 0.09; x.strokeRect(0.28, 0.30, 1.44, 0.60); x.fillStyle = '#f4ffe6'; x.beginPath(); x.arc(1, 0.6, 0.24, 0, 7); x.fill(); x.fillStyle = '#f0384a'; x.beginPath(); x.arc(1, 0.6, 0.16, Math.PI, 0); x.fill(); }); };
+const PLANT = [(x) => { glim(x, 1.6, 4.7, 2.0, 0, -0.1); glim(x, 3.2, 4.75, 3.3, 0, 0.08); }, (x) => { glim(x, 3.3, 4.7, 1.8, 1, 0.12); glim(x, 1.8, 4.75, 3.0, 1, -0.06); }, (x) => { kristal(x, 2.4, 4.7, 1.7, 4); }, (x) => { kristal(x, 2.4, 4.7, 1.4, 3); glim(x, 3.9, 4.75, 1.3, 3); }];
+const FS = `precision highp float; varying vec2 p; uniform sampler2D ver; uniform float uT, uVol; uniform vec4 uM; uniform vec3 uInk;
 float h2(vec2 q){ return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); }
 float gol(float x, float f){ return sin(x * f) + 0.5 * sin(x * f * 2.3 + 1.7) + 0.3 * sin(x * f * 4.1 + 0.6); }
 float baan(float u){ return uM.x * smoothstep(0.0, uM.z, u) * (1.0 - smoothstep(uM.w, uM.w + uM.z, u)); }
 float heuvel(float u){ float q = (u - 6.0) / 9.5; return -0.95 + 8.6 * max(0.0, 1.0 - q * q) + (abs(q) < 1.0 ? 0.34 * gol(u, 1.25) * (1.0 - q * q) : 0.0); }
-// rails: d = hoogte boven de bovenkant van de rail
-vec4 rail(float d, float s, float a){ if (d > 0.07 || d < -0.80) return vec4(0.0); if (d > -0.30) return vec4(d > 0.0 || d < -0.23 ? uInk : d > -0.09 ? vec3(0.93, 0.96, 1.0) : vec3(0.58, 0.64, 0.82), 1.0);
-  float m = abs(fract(s / 1.5) - 0.5) * 1.5; if (m > 0.50) return vec4(0.0); return vec4(m > 0.42 || d < -0.72 ? uInk : d > -0.42 ? vec3(0.74, 0.47, 0.27) : vec3(0.52, 0.30, 0.22), 1.0); }
 void main(){
   float L = uM.w + uM.z, u = p.x, y = p.y, top = max(heuvel(u), heuvel(L - u)); if (y > top || (uVol < 0.5 && y > -2.7 && (u < -3.4 || u > L + 3.4))) discard;
-  // aarde en rots
-  float l1 = -3.6 + 0.28 * gol(u, 0.21), l2 = -15.6 + 0.34 * gol(u + 40.0, 0.17); bool rots = top > -0.9 && y > -0.7 + 0.2 * gol(u, 0.7);
-  vec3 c = rots ? vec3(0.44, 0.40, 0.56) : y > l1 ? vec3(0.47, 0.26, 0.33) : y > l2 ? vec3(0.36, 0.19, 0.33) : vec3(0.26, 0.14, 0.31);
-  vec2 g = p / vec2(2.6, 1.9), k = floor(g); float q = h2(k); if (q > 0.45) { vec2 m = (fract(g) - 0.5 - 0.42 * (vec2(h2(k + 3.1), h2(k + 7.7)) - 0.5)) * vec2(2.6, 1.9); float r = 0.14 + 0.30 * fract(q * 17.0), d = max(abs(m.x) * 0.9 + abs(m.y) * 0.5, abs(m.y) * 1.2) - r; if (d < 0.0) c = m.y > r * 0.1 ? c * 1.45 : c * 1.2; else if (d < 0.05) c *= 0.6; }
-  if (y > top - 0.13) c = uInk; else if (y > top - 0.42) c = rots ? vec3(0.66, 0.63, 0.78) : vec3(0.60, 0.36, 0.38);
-  // de holte: grote gang plus de twee hellingen
-  float b = baan(u), n = 0.16 * gol(u, 0.8), dg = max(y - (b + 5.1 + n), (b - 0.85) - y); if (u < -0.4 || u > L + 0.4) dg = 9.0;
-  float dm = max(max(uM.z - 7.0 - u + 0.3 * gol(y, 0.9), u - uM.w - 7.0 + 0.3 * gol(y, 0.8)), max((uM.y - 0.80) - y, y + 1.55 + 0.8 * n)), d = min(dg, dm);
-  if (d < 0.0) { float vy = (y - uM.y + 1.05) / WH; vec3 far = texture2D(ver, vec2(u * 0.55 / 32.0, clamp(vy, 0.01, 0.99))).rgb;
-    if (dm < 0.0) { vec4 m = texture2D(map, vec2(u / 32.0, vy)); c = mix(far * 0.74, m.rgb * 0.84, m.a); float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)); c += c * 0.22 * smoothstep(0.62, 0.95, mx) * smoothstep(0.15, 0.5, mx - mn) * sin(uT * 2.6 + u * 0.35 + y * 0.5); }
-    else c = far * 0.55;
-    vec2 sg = vec2(u * 0.85 + 0.5 * sin(uT * 0.5 + y), y + uT * 0.45) / vec2(5.0, 3.7), sk = floor(sg); float sq = h2(sk); if (sq > 0.40) { vec2 sm = (fract(sg) - 0.5 - 0.5 * (vec2(h2(sk + 1.7), h2(sk + 5.3)) - 0.5)) * vec2(5.0, 3.7); float sd = length(sm), fl = 0.55 + 0.45 * sin(uT * 3.0 + sq * 40.0); vec3 sc = sq > 0.8 ? vec3(1.0, 0.85, 0.45) : sq > 0.6 ? vec3(0.5, 1.0, 0.9) : vec3(1.0, 0.6, 0.9); c += sc * fl * (0.30 * smoothstep(0.55, 0.0, sd) + step(sd, 0.085)); } if (d > -0.55) c *= 0.62; if (d > -0.13) c = uInk; } else if (d < 0.26 && y < top - 0.4) c *= 1.35;
-  if (dm < 0.0 || dg < 0.0 || y < b) for (int i = 0; i < 4; i++) { float f = float(i), d2 = y - (i == 0 ? b : uM.x - STAP * f); if (d2 > 0.1 || d2 < -1.36) continue; if (i > 0 && (dm >= 0.0 || u < uM.z - 6.5 || u > uM.w + 6.5)) continue;
-    vec4 r = rail(d2, u + 0.7 * f, 0.0); if (dm < 0.0 && i < 3 && r.a < 0.5 && d2 < -0.7 && d2 > -1.35 && u > uM.z - 5.0 && u < uM.w + 5.0) r = vec4(d2 > -0.80 || d2 < -1.25 ? uInk : d2 > -0.93 ? vec3(0.66, 0.42, 0.27) : vec3(0.48, 0.28, 0.23), 1.0); if (r.a > 0.5 && u > -0.2 && u < L + 0.2) c = r.rgb; }
+  float b = baan(u), dg = (u < -0.4 || u > L + 0.4) ? 9.0 : max(y - (b + 5.1 + 0.16 * gol(u, 0.8)), (b - 1.0) - y), dak = -3.0 + 0.7 * gol(u, 0.23) - 2.6 * pow(abs(sin(u * 0.19 + 0.6 * sin(u * 0.07))), 9.0), vloer = uM.y + 1.2 * gol(u, 0.11);
+  float dm = max(max(uM.z - 5.0 - u + 0.6 * gol(y, 0.5), u - uM.w - 5.0 + 0.6 * gol(y, 0.45)), max(vloer - y, y - dak)), d = min(dg, dm); vec3 c;
+  if (d < 0.0) {      // de grot: ver weg reuzenzwammen boven een gloeiend meer, daarvoor donkere rotszuilen
+    vec2 q = vec2(u * 0.30, y * 0.52); c = texture2D(ver, vec2(q.x / 32.0, clamp((q.y + 23.0) / 23.0, 0.01, 0.99))).rgb * 0.80;
+    float z = u * 0.62, zb = abs(fract(z / 17.0 + 0.13 * sin(floor(z / 17.0) * 7.0)) - 0.5) * 17.0, dik = 1.5 + 0.55 * gol(y, 0.34) + 0.010 * (y + 22.0) * (y + 22.0); if (zb < dik) c = zb > dik - 0.16 ? vec3(0.07, 0.03, 0.17) : mix(vec3(0.15, 0.10, 0.34), vec3(0.22, 0.17, 0.45), step(dik - 0.6, zb));
+    vec2 sg = vec2(u * 0.75, y + uT * 0.5) / vec2(6.0, 4.6), sk = floor(sg); float sq = h2(sk); if (sq > 0.55) { float sd = length((fract(sg) - 0.5 - 0.5 * (vec2(h2(sk + 1.7), h2(sk + 5.3)) - 0.5)) * vec2(6.0, 4.6)); c += (sq > 0.78 ? vec3(1.0, 0.85, 0.45) : vec3(0.5, 1.0, 0.9)) * (0.26 * smoothstep(0.7, 0.0, sd) + step(sd, 0.09)); }
+    if (dm > 0.0) c *= 0.7; if (d > -0.8) c *= 0.62; if (d > -0.16) c = uInk;
+  } else {
+    float l1 = -3.6 + 0.28 * gol(u, 0.21), l2 = -15.6 + 0.34 * gol(u + 40.0, 0.17); bool rots = top > -0.9 && y > -0.7 + 0.2 * gol(u, 0.7);
+    c = rots ? vec3(0.44, 0.40, 0.56) : y > l1 ? vec3(0.47, 0.26, 0.33) : y > l2 ? vec3(0.36, 0.19, 0.33) : vec3(0.26, 0.14, 0.31);
+    vec2 g = p / vec2(2.6, 1.9), k = floor(g); float q = h2(k); if (q > 0.45) { vec2 m = (fract(g) - 0.5 - 0.42 * (vec2(h2(k + 3.1), h2(k + 7.7)) - 0.5)) * vec2(2.6, 1.9); float r = 0.14 + 0.30 * fract(q * 17.0), e = max(abs(m.x) * 0.9 + abs(m.y) * 0.5, abs(m.y) * 1.2) - r; if (e < 0.0) c = m.y > r * 0.1 ? c * 1.45 : c * 1.2; else if (e < 0.05) c *= 0.6; }
+    if (d < 0.30 && y < top - 0.4) c *= 1.35; if (y > top - 0.13) c = uInk; else if (y > top - 0.42) c = rots ? vec3(0.66, 0.63, 0.78) : vec3(0.60, 0.36, 0.38);
+  }
   gl_FragColor = vec4(pow(c, vec3(2.2)), 1.0);
   #include <colorspace_fragment>
-}`.replace('#STAP#', MIJN.stap.toFixed(3)).replace('#WH#', WH.toFixed(3));
+}`;
+/** De baan wordt per rit één keer opgebouwd en schuift daarna alleen nog op: per beeldje kost hij bijna niets. */
 export function maakMijn(scene) {
-  const root = new THREE.Group(); root.visible = false; root.name = 'mijn'; scene.add(root); let klaar = false, mat, vl, P = [], ST_ = [], ZK = [];
-  const dy = 0.24 * AARDE_Z, tex = (c, srgb = true) => { const t = new THREE.CanvasTexture(c); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 4; return t; };
+  const root = new THREE.Group(), weg = new THREE.Group(); root.visible = false; root.name = 'mijn'; root.add(weg); scene.add(root); let klaar = false, mat, vl, P = [], rails, palen, kruis, planten, brief, borden, ST_ = [], ZK = [], van = null, y0 = () => 0;
+  const dy = 0.24 * AARDE_Z, NR = 760, tex = (c, srgb = true) => { const t = new THREE.CanvasTexture(c); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 4; return t; };
+  const M4 = new THREE.Matrix4(), V = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), Z_ = new THREE.Vector3(0, 0, 1), zetI = (m, i, x, y, sx = 1, sy = 1, r = 0) => m.setMatrixAt(i, M4.compose(V.set(x, y + 0.24 * m.userData.z, m.userData.z), Q.setFromAxisAngle(Z_, r), S.set(sx, sy, 1)));
   function bouw() {
-    klaar = true; const wt = tex(doek(TB, WH, wand, 52), false), vt = tex(doek(TB, WH, verte, 26), false); wt.wrapS = vt.wrapS = THREE.RepeatWrapping;
-    mat = new THREE.ShaderMaterial({ toneMapped: false, uniforms: { map: { value: wt }, ver: { value: vt }, uT: { value: 0 }, uM: { value: new THREE.Vector4(MIJN.hoog, MIJN.laag, MIJN.helling, 200) }, uInk: { value: new THREE.Color(0.11, 0.06, 0.20) }, uC: { value: new THREE.Vector2() }, uVol: { value: 0 } }, vertexShader: 'varying vec2 p; uniform vec2 uC; void main(){ p = position.xy + uC; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: FS });
+    klaar = true; const vt = tex(doek(TB, WH, verte, 26), false); vt.wrapS = THREE.RepeatWrapping;
+    mat = new THREE.ShaderMaterial({ toneMapped: false, uniforms: { ver: { value: vt }, uT: { value: 0 }, uM: { value: new THREE.Vector4(MIJN.hoog, MIJN.laag, MIJN.helling, 200) }, uInk: { value: new THREE.Color(0.11, 0.06, 0.20) }, uC: { value: new THREE.Vector2() }, uVol: { value: 0 } }, vertexShader: 'varying vec2 p; uniform vec2 uC; void main(){ p = position.xy + uC; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: FS });
     mat.uniforms.uInk.value.setRGB(0.11, 0.06, 0.20, THREE.LinearSRGBColorSpace);
-    vl = new THREE.Mesh(new THREE.PlaneGeometry(120, 64), mat); vl.frustumCulled = false; root.add(vl);
-    const mk = (w, h, f, voet, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h).translate(0, h / 2 - voet, 0), new THREE.MeshBasicMaterial({ map: tex(doek(w, h, f)), transparent: true, depthWrite: false, toneMapped: false })); m.frustumCulled = false; m.renderOrder = 2.5; m.position.z = z; root.add(m); return m; };
-    P = [mk(8, 8, poort, 0.9, 4.35)]; P.push(P[0].clone()); root.add(P[1]);
-    const a = mk(8, 6.2, puin, 0.62, 4.4), z = mk(4.4, 4.8, zak, 0.2, 4.45), meer = (m, n) => [m, ...Array.from({ length: n - 1 }, () => { const q = m.clone(); root.add(q); return q; })]; ST_ = meer(a, 10); ZK = meer(z, 4);
+    vl = new THREE.Mesh(new THREE.PlaneGeometry(76, 72), mat); vl.frustumCulled = false; root.add(vl);
+    const plat = (w, h, f, k) => new THREE.MeshBasicMaterial({ map: tex(doek(w, h, f, k)), transparent: true, depthWrite: false, toneMapped: false });
+    const mk = (w, h, f, voet, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h).translate(0, h / 2 - voet, 0), plat(w, h, f)); m.frustumCulled = false; m.renderOrder = 2.54; m.position.z = z; weg.add(m); return m; };
+    const veel = (w, h, f, voet, z, n, or, k) => { const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(w, h).translate(0, voet === null ? 0 : h / 2 - voet, 0), plat(w, h, f, k), n); m.frustumCulled = false; m.count = 0; m.renderOrder = or; m.userData.z = z; weg.add(m); return m; };
+    palen = veel(0.9, 1, PAAL, 1, 4.24, 90, 2.50); kruis = veel(7, 4, KRUIS, 4, 4.25, 90, 2.51, 40); planten = PLANT.map((f) => veel(12, 11, (x) => { x.translate(3.5, 3.3); f(x); }, 3.0, 4.26, 26, 2.52, 30)); borden = veel(2.2, 3.4, BORD, 0, 4.33, 8, 2.535); brief = veel(2, 1.2, BRIEF, null, 4.5, 170, 2.56);
+    { const g = new THREE.BufferGeometry(), I = new Uint16Array((NR - 1) * 6); for (let i = 0; i < NR - 1; i++) I.set([2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 2, 2 * i + 1, 2 * i + 3], i * 6); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(NR * 6), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(NR * 4), 2)); g.setIndex(new THREE.BufferAttribute(I, 1)); const m = plat(3, 1.1, BAK); m.map.wrapS = THREE.RepeatWrapping; m.side = THREE.DoubleSide; rails = new THREE.Mesh(g, m); rails.frustumCulled = false; rails.renderOrder = 2.53; weg.add(rails); }
+    P = [mk(8, 8, poort, 0.9, 4.35)]; P.push(P[0].clone()); weg.add(P[1]);
+    const a = mk(8, 6.2, puin, 0.62, 4.4), z = mk(4.4, 4.8, zak, 2.6, 4.55), meer = (m, n) => [m, ...Array.from({ length: n - 1 }, () => { const q = m.clone(); weg.add(q); return q; })]; ST_ = meer(a, 4); ZK = meer(z, 8);
+  }
+  /** baan van deze rit neerleggen */
+  function leg(m) {
+    van = m.K; const K = m.K, Y = (u) => { let i = 1; while (i < K.length - 1 && K[i][0] < u) i++; const [a, p] = K[i - 1], [b, q] = K[i], v = Math.max(0, Math.min(1, (u - a) / (b - a))); return p + (q - p) * v * v * (3 - 2 * v); }, eind = m.eind + MIJN.helling, r = MIJN.lus; y0 = Y;
+    const pos = rails.geometry.attributes.position, uv = rails.geometry.attributes.uv, zr = 4.3; let n = 0, s = 0, vx = 0, vy = 0; const punt = (x, y, nx, ny, nieuw) => { if (n >= NR - 3) return; if (nieuw && n) { pos.setXYZ(2 * n, vx, vy, zr); pos.setXYZ(2 * n + 1, vx, vy, zr); uv.setXY(2 * n, s, 1); uv.setXY(2 * n + 1, s, 1); n++; pos.setXYZ(2 * n, x, y, zr); pos.setXYZ(2 * n + 1, x, y, zr); n++; } else if (n) s += Math.hypot(x - vx, y - vy) / 3; vx = x; vy = y; const by = 0.24 * zr; pos.setXYZ(2 * n, x + nx * 0.05, y + ny * 0.05 + by, zr); pos.setXYZ(2 * n + 1, x - nx * 1.05, y - ny * 1.05 + by, zr); uv.setXY(2 * n, s, 1); uv.setXY(2 * n + 1, s, 0); n++; vy = y; };
+    const snij = [...m.gat.map((g) => [g[0], g[1]]), ...m.lus.map((l) => [l.u, l.u + 6, l])].sort((a, b) => a[0] - b[0]); let u = 0, nieuw = true; const recht = (tot) => { for (; u < tot; u += K.some(([a], i) => i && u > K[i - 1][0] && u < a && K[i][1] === K[i - 1][1]) ? 3 : 1.25) { const h = Y(u + 0.4) - Y(u - 0.4), l = Math.hypot(h, 0.8); punt(u, Y(u), -h / l, 0.8 / l, nieuw); nieuw = false; } u = tot; const h = Y(u - 0.01) - Y(u - 0.81), l = Math.hypot(h, 0.8); punt(u, Y(u), -h / l, 0.8 / l, false); };
+    for (const [a, b, l] of snij) { recht(a); if (l) { for (let i = 1; i <= 40; i++) { const f = i / 40 * 6.2832; punt(l.u + r * Math.sin(f) + 6 * i / 40, l.y + r * (1 - Math.cos(f)), -Math.sin(f), Math.cos(f), false); } nieuw = false; } else nieuw = true; u = b; } recht(eind);
+    rails.geometry.setDrawRange(0, (n - 1) * 6); pos.needsUpdate = uv.needsUpdate = true;
+    let np = 0, nk = 0; const dicht = (x) => m.gat.some((g) => x > g[0] - 0.4 && x < g[1] + 0.4) || m.lus.some((l) => x > l.u - 1 && x < l.u + 7), np_ = [0, 0, 0, 0]; for (let x = MIJN.helling + 1; x < m.eind; x += 7) { if (!dicht(x) && np < 90) { const y = Y(x) - 1.0; zetI(palen, np++, x, y, 1, Math.max(1, y - MIJN.laag + 3)); if (!dicht(x + 7) && !dicht(x + 3.5) && x + 7 < m.eind && nk < 90) zetI(kruis, nk++, x + 3.5, Math.min(y, Y(x + 7) - 1.0) - 0.4); } }
+    for (const [i, x] of [...m.gat.flatMap((g) => [g[0] - 0.6, g[1] + 0.6])].entries()) if (np < 90) { const y = Y(x) - 1.0; zetI(palen, np++, x, y, 1.15, Math.max(1, y - MIJN.laag + 3)); }
+    palen.count = np; kruis.count = nk; const R = rng(Math.floor(m.eind * 7) + 3); for (let x = MIJN.helling + 6; x < m.eind; x += 6 + R() * 8) { const k = Math.floor(R() * 4); if (np_[k] < 26) zetI(planten[k], np_[k]++, x, MIJN.laag + 1.4 + R(), 1.2 + R() * 1.3, 1.2 + R() * 1.3); } planten.forEach((p, k) => { p.count = np_[k]; p.instanceMatrix.needsUpdate = true; });
+    let nb = 0; for (const g of m.gat) if (nb < 8) zetI(borden, nb++, g[0] - 3.6, Y(g[0] - 3.6)); borden.count = nb; brief.count = Math.min(170, m.geld.length); m.geld.forEach((g, i) => { if (i < 170) zetI(brief, i, g.u, g.y, 0.95, 0.95, 0.16 * Math.sin(i * 1.7)); g.nr = i; g.weg = 0; });
+    for (const q of [palen, kruis, borden, brief]) q.instanceMatrix.needsUpdate = true;
+    const zet = (o, x, y) => { o.position.x = x; o.position.y = y + 0.24 * o.position.z; }; zet(P[0], 0.4, 0); zet(P[1], eind - 0.4, 0); ST_.forEach((o, i) => { const p = m.puin[i]; o.visible = !!p; if (p) { o.scale.set(i % 2 ? 0.60 : -0.60, 0.56, 1); zet(o, p.u, p.y - 0.05); } });
   }
   return { root, bouw() { if (!klaar) bouw(); },
-    /** m = s.mijn (of niets), hx = plek van de kar in de wereld, cx/w = midden en breedte van het beeld */
-    sync(m, hx, cx, w, t) {
-      root.visible = !!m; if (!m) return; if (!klaar) bouw(); const X = (u) => hx + u - m.u, zet = (o, u, y) => { o.position.x = X(u); o.position.y = y + 0.24 * o.position.z; };
-      vl.position.set(cx, -18 + dy, AARDE_Z); mat.uniforms.uM.value.w = m.eind; mat.uniforms.uT.value = t % 600; mat.uniforms.uVol.value = m.u > 10 ? 1 : 0; mat.uniforms.uC.value.set(cx - hx + m.u, -18);
-      zet(P[0], 0.4, 0); zet(P[1], m.eind + MIJN.helling - 0.4, 0); let ns = 0, nz = 0; const Y = (n) => MIJN.hoog - MIJN.stap * n;
-      m.st.forEach((q, i) => { if (Math.abs(X(q.u) - cx) > w / 2 + 6) return;
-        for (const n of q.puin) if (q.klap !== n && ns < ST_.length) { const o = ST_[ns++]; o.visible = true; o.scale.set(((i + n) % 2 ? 0.86 : -0.86), 0.80 + 0.05 * ((i * 3 + n) % 3), 1); zet(o, q.u, Y(n)); }
-        if (q.klap !== q.zak && nz < ZK.length) { const o = ZK[nz++]; o.visible = true; o.scale.setScalar(1.0 + 0.05 * Math.sin(t * 9)); o.rotation.z = 0.06 * Math.sin(t * 5 + i); zet(o, q.u, Y(q.zak) + 0.1 + 0.16 * Math.sin(t * 7 + i)); } });
-      for (; ns < ST_.length; ns++) ST_[ns].visible = false; for (; nz < ZK.length; nz++) ZK[nz].visible = false;
+    /** m = s.mijn (of niets), hx = plek van de kar in de wereld, cx = midden van het beeld */
+    sync(m, hx, cx, w, t, cy = -14) {
+      root.visible = !!m; if (!m) { van = null; return; } if (!klaar) bouw(); if (van !== m.K) leg(m); const x0 = hx - (m.ux ?? m.u); weg.position.x = x0;
+      const my = Math.min(-20, cy); vl.position.set(cx, my + dy, AARDE_Z); mat.uniforms.uM.value.w = m.eind; mat.uniforms.uT.value = t % 600; mat.uniforms.uVol.value = m.u > 10 ? 1 : 0; mat.uniforms.uC.value.set(cx - x0, my);
+      let ver = false; for (const g of m.geld) if (g.pak && !g.weg) { g.weg = 1; if (g.nr < 170) { zetI(brief, g.nr, 0, -999, 0.001, 0.001); ver = true; } } if (ver) brief.instanceMatrix.needsUpdate = true;
+      m.puin.forEach((p, i) => { if (ST_[i] && p.raak) ST_[i].visible = false; }); ZK.forEach((o, i) => { const q = m.st[i]; o.visible = !!q && q.pak !== 1; if (o.visible) { o.scale.setScalar(0.92 + 0.05 * Math.sin(t * 9)); o.rotation.z = 0.08 * Math.sin(t * 5 + i); o.position.x = q.u; o.position.y = q.y + 0.16 * Math.sin(t * 7 + i) + 0.24 * o.position.z; } });
     } };
 }
 

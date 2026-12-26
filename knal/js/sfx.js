@@ -50,7 +50,7 @@ function build(c) {
   const lim = ctx.createWaveShaper(), cv = new Float32Array(1025); for (let i = 0; i < 1025; i++) { const x = (i - 512) / 512 * 2, a = Math.abs(x); cv[i] = Math.sign(x) * (a < 0.8 ? a : 0.8 + 0.18 * Math.tanh((a - 0.8) / 0.18)); } lim.curve = cv;
   // kolder: alles loopt door een korte echo waarvan de lengte langzaam heen en weer gaat; daardoor zwabbert de toonhoogte. Normaal staat die weg dicht
   kol = { recht: G(1), nat: G(0), lp: F('lowpass', 18000, 0.6), d: ctx.createDelay(0.2), l1: ctx.createOscillator(), l2: ctx.createOscillator(), a1: G(0), a2: G(0), terug: G(0) }; kol.d.delayTime.value = 0.06; kol.l1.frequency.value = 0.55; kol.l2.frequency.value = 1.9; kol.l1.connect(kol.a1); kol.a1.connect(kol.d.delayTime); kol.l2.connect(kol.a2); kol.a2.connect(kol.d.delayTime); kol.l1.start(); kol.l2.start(); const samen = G(1);
-  master = G(muted ? 0 : 0.9); lijn(master, kol.recht, samen); lijn(master, kol.d, kol.lp, kol.nat, samen); lijn(kol.lp, kol.terug, kol.d); lijn(samen, comp, G(0.5), lim, ctx.destination);
+  master = G(muted ? 0 : 0.9); lijn(master, kol.recht, samen); lijn(master, kol.d, kol.lp, kol.nat, samen); lijn(kol.lp, kol.terug, kol.d); const muur = ctx.createDynamicsCompressor(); muur.threshold.value = -9; muur.ratio.value = 20; muur.attack.value = 0.001; muur.release.value = 0.09; muur.knee.value = 3; lijn(samen, comp, G(0.5), muur, G(0.59), lim, ctx.destination);      // muur = harde rem op pieken, zodat het nooit gaat kraken als er veel tegelijk klinkt. De versterking zit al in de rem
   busFx = G(onFx ? FXV : 0); { const c2 = ctx.createDynamicsCompressor(); c2.threshold.value = -24; c2.ratio.value = 5; c2.attack.value = 0.002; c2.release.value = 0.12; c2.knee.value = 10; lijn(busFx, F('highpass', 125, 0.7), F('highpass', 125, 0.7), F('highshelf', 4200, 0.7, -6), c2, G(0.46), master); }
   busMu = G(muVol()); duckMu = G(1); lijn(busMu, duckMu, master);
   const n = Math.floor(ctx.sampleRate * 0.9), ir = ctx.createBuffer(2, n, ctx.sampleRate);
@@ -62,7 +62,7 @@ function build(c) {
 function startWind() { const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true; windF = F('bandpass', 400, 0.6); windG = G(0); lijn(s, windF, windG, busFx); s.start(); }
 function unlock() {
   try {
-    if (!ctx) { const AC = globalThis.AudioContext || globalThis.webkitAudioContext; if (!AC) return; build(new AC({ latencyHint: 'interactive' })); startWind(); tick(); }
+    if (!ctx) { const AC = globalThis.AudioContext || globalThis.webkitAudioContext; if (!AC) return; build(new AC({ latencyHint: 0.045 })); startWind(); tick(); }
     if (ctx.state !== 'running' && ctx.state !== 'closed' && !document.hidden) { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); }
   } catch (e) { console.warn('geluid', e); }
 }
@@ -163,7 +163,8 @@ const FX = {
 };
 const ALIAS = { tok: 'tik_portier', plof: 'grond', duik: 'dash', stretch: 'rek', launch: 'knal', bounce: 'stuiter', ground: 'grond', dive: 'dash', splat: 'plet', impact: 'inslag', klap: 'vleugel', explosion: 'boem', explosie: 'boem', ontploffing: 'boem', boembes: 'boem', coin: 'munt', munten: 'munt', crit: 'voltreffer', gate: 'poort', gateBreak: 'poortdoor', poortDoor: 'poortdoor', gateCrack: 'poort',
   firework: 'vuurwerk', raketslak: 'slak', vuurvogel: 'vogel', flap: 'vleugel', vleugelslag: 'vleugel', click: 'klik', back: 'terug', buy: 'koop', deny: 'niet', egg: 'ei_tik', eggOpen: 'ei_open', card: 'kaart', tired: 'moe', portier: 'tik_portier', hit: 'tik_portier', helper: 'hulp', hop: 'sprong', plakblub: 'plak', reservevuur: 'doorstart' };
-const GAP = { munt: 0.05, rek: 0.07, tel: 0.045, poort: 0.05, stuiter: 0.05, plet: 0.07, inslag: 0.09, krak: 0.05, ei_tik: 0.05, boem: 0.12 };
+const LICHT = new Set(['munt', 'spat', 'tik', 'tel', 'tok', 'rek', 'niet', 'sprong', 'vleugel', 'krak']); let druk0 = 0, drukN = 0;
+const GAP = { munt: 0.06, spat: 0.07, niet: 0.12, rek: 0.07, tel: 0.045, poort: 0.05, stuiter: 0.05, plet: 0.07, inslag: 0.09, krak: 0.05, ei_tik: 0.05, boem: 0.12 };
 
 // ================= muziek =================
 // "Knoestbreker": eigen compositie, e-mineur, 146 bpm. Gecomponeerd en gesynthetiseerd in tests/muziek.js, vooraf gerenderd tot
@@ -214,7 +215,8 @@ export const sfx = {
   play(name, o = {}) {
     if (!ctx || ctx.state !== 'running' || muted) return;
     const n = FX[name] ? name : ALIAS[name]; if (!n) return; if (!onFx) { if (n === 'poortdoor') sfx.drop(); return; }
-    const t = ctx.currentTime; if (t - (last[n] ?? -9) < (GAP[n] ?? 0.03) || voices > 110) return; last[n] = t;
+    const t = ctx.currentTime; if (t - (last[n] ?? -9) < (GAP[n] ?? 0.03)) return; const min = LICHT.has(n);      // te veel tegelijk: dan vallen eerst de kleine geluidjes weg
+    if (voices > (min ? 26 : 46)) return; if (t - druk0 > 0.08) { druk0 = t; drukN = 0; } if (++drukN > (min ? 3 : 7)) return; last[n] = t;
     try {
       const g = G(o.vol ?? 1); if (o.pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = clamp(o.pan, -1, 1); g.connect(p); p.connect(busFx); } else g.connect(busFx);
       out = g; FX[n](t + 0.001, o); out = null;

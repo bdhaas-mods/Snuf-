@@ -844,6 +844,12 @@ void main(){
   vec3 A = vec3(0.47, 0.26, 0.33), B = vec3(0.36, 0.19, 0.33), C = vec3(0.26, 0.14, 0.31), E = vec3(0.18, 0.10, 0.27);
   float l1 = -3.6 + 0.28 * gol(w.x, 0.21), l2 = -7.0 + 0.34 * gol(w.x + 40.0, 0.17), l3 = -10.6 + 0.3 * gol(w.x + 90.0, 0.19);
   vec3 c = w.y > l1 ? mix(A, B, ras(w, clamp((l1 + 1.3 - w.y) * 0.55, 0.0, 0.7))) : w.y > l2 ? mix(B, C, ras(w, clamp((l2 + 1.5 - w.y) * 0.45, 0.0, 0.7))) : w.y > l3 ? mix(C, E, ras(w, clamp((l3 + 1.5 - w.y) * 0.45, 0.0, 0.7))) : E;
+  // dieper kom je pas met een betere worm: blauwe grotgrond, een kristallaag die gloeit, en helemaal onderin gloeiend gesteente
+  float l4 = -16.5 + 0.5 * gol(w.x + 20.0, 0.16), l5 = -23.5 + 0.5 * gol(w.x + 70.0, 0.14), l6 = -31.0 + 0.5 * gol(w.x + 120.0, 0.15); vec3 F = vec3(0.12, 0.14, 0.33), Kk = vec3(0.07, 0.22, 0.36), H = vec3(0.32, 0.09, 0.20);
+  if (w.y < l4 + 1.6) c = mix(c, F, w.y < l4 ? 1.0 : ras(w, clamp((l4 + 1.5 - w.y) * 0.45, 0.0, 0.7))); if (w.y < l5 + 1.6) c = mix(c, Kk, w.y < l5 ? 1.0 : ras(w, clamp((l5 + 1.5 - w.y) * 0.45, 0.0, 0.7))); if (w.y < l6 + 1.6) c = mix(c, H, w.y < l6 ? 1.0 : ras(w, clamp((l6 + 1.5 - w.y) * 0.45, 0.0, 0.7)));
+  if (w.y < l4) { vec2 kg = w / vec2(5.2, 4.4), kk = floor(kg); float kq = h2(kk + 17.0); if (kq > 0.45) { vec2 m = (fract(kg) - 0.5 - 0.35 * (vec2(h2(kk + 1.3), h2(kk + 5.9)) - 0.5)) * vec2(5.2, 4.4); vec3 gl = w.y > l5 ? vec3(0.45, 0.42, 0.85) : w.y > l6 ? vec3(0.25, 0.85, 0.85) : vec3(1.0, 0.55, 0.20);
+    for (float j = -1.0; j < 1.5; j++) { float a = j * 0.55 + (kq - 0.7) * 1.2, le = (1.15 - 0.35 * abs(j)) * (0.6 + kq * 0.7); vec2 z = mat2(cos(a), -sin(a), sin(a), cos(a)) * (m + vec2(0.0, 0.6)); float d = max(abs(z.x) - 0.24 * min(1.0, (le * 1.0 - z.y) * 2.2), max(-z.y, z.y - le)); if (d < -0.02) c = z.x < -0.04 ? gl * 1.12 : gl * 0.66; else if (d < 0.06) c = uInk; } } }
+  if (w.y < l6) { float ad = abs(gol(w.x * 0.5 + w.y * 0.9, 0.8) - gol(w.y * 1.1 - w.x * 0.3, 0.7)); if (ad < 0.16) c = mix(vec3(1.0, 0.62, 0.18), c, step(0.09, ad)); if (ad < 0.16 && ad >= 0.09) c = vec3(0.85, 0.25, 0.14); }
   // kiezels en lichte vlekjes, vast in de aarde
   vec2 g = w / vec2(2.6, 1.9), k = floor(g); float q = h2(k); if (q > 0.52) { vec2 m = (fract(g) - 0.5 - 0.42 * (vec2(h2(k + 3.1), h2(k + 7.7)) - 0.5)) * vec2(2.6, 1.9); float a = q * 40.0; m = mat2(cos(a), -sin(a), sin(a), cos(a)) * m * vec2(1.0, 1.5); float r = 0.10 + 0.24 * fract(q * 17.0), d = length(m) - r; if (d < 0.0) c = mix(c * 1.55, c * 1.9, step(0.02, m.y - r * 0.15)); else if (d < 0.05) c *= 0.55; }
   // de gang achter de worm
@@ -856,7 +862,7 @@ void main(){
 }` })); M.frustumCulled = false; M.visible = false; M.name = 'aarde'; scene.add(M); let vorig = null;
   return { mesh: M, wis() { D.fill(99); T.needsUpdate = true; vorig = null; },
     /** kop van de worm (midden van de gang) en de rotsen van deze rit */
-    sync(aan, camX, x, y, graaft, rotsen) { M.visible = aan; if (!aan) return; M.position.set(camX, -15 + 0.24 * AARDE_Z, AARDE_Z); u.uKop.value.set(graaft ? x : u.uKop.value.x, graaft ? y : u.uKop.value.y, 0);
+    sync(aan, camX, x, y, graaft, rotsen, camY = 0) { M.visible = aan; if (!aan) return; M.position.set(camX, Math.min(-15, camY) + 0.24 * AARDE_Z, AARDE_Z); u.uKop.value.set(graaft ? x : u.uKop.value.x, graaft ? y : u.uKop.value.y, 0);
       if (graaft) { const van = vorig || [x, y], a = Math.floor(van[0] / 0.5), b = Math.ceil(x / 0.5) + 5; for (let i = a; i <= b; i++) { const q = x > van[0] ? Math.min(1, Math.max(0, (i * 0.5 - van[0]) / (x - van[0]))) : 1; D[(((i % N) + N) % N) * 4] = van[1] + (y - van[1]) * q; } for (let i = b + 1; i < b + 90; i++) D[(((i % N) + N) % N) * 4] = 99; vorig = [x, y]; T.needsUpdate = true; }
       let n = 0; for (const r of rotsen || []) if (r.heel && Math.abs(r.x - camX) < 31 && n < 12) u.uR.value[n++].set(r.x, r.y, r.r, r.ph); for (; n < 12; n++) u.uR.value[n].z = 0; } };
 }

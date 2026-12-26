@@ -152,7 +152,7 @@ export class Rig {
     });
     while (this.mats.length < BMAX) this.mats.push(new THREE.Matrix4());   // vaste lengte: alle figuren delen één shader-programma
     this.uni = { uB: { value: this.mats }, uFlash: { value: new THREE.Color(0, 0, 0) }, uAlpha: { value: 1 }, uTime: U.uTime, uLw: { value: o.lw || 1.15 }, ...(o.uniforms || {}) };
-    this.mat = reg(new THREE.ShaderMaterial({ uniforms: this.uni, vertexShader: o.vs || RIG_VS(BMAX, !!o.bend), fragmentShader: o.fs || RIG_FS, side: THREE.DoubleSide, transparent: !!o.transparent }));
+    this.mat = reg(new THREE.ShaderMaterial({ uniforms: this.uni, vertexShader: o.vs || RIG_VS(Math.max(BMAX, this.mats.length), !!o.bend), fragmentShader: o.fs || RIG_FS, side: THREE.DoubleSide, transparent: !!o.transparent }));
     this.mesh = new THREE.Mesh(geo, this.mat); this.mesh.frustumCulled = false; this.geo = geo; this.mesh.userData.rig = this;
     this.root = new THREE.Group(); this.root.add(this.mesh); this.hull = regHull(new THREE.Mesh(geo.userData.schil || (geo.userData.schil = schilGeo(geo)), hullMat(this.mat))); this.hull.renderOrder = 1; this.mesh.add(this.hull);
     this.apply(); if (geo.userData.soort) platRig(this, geo.userData.soort, nodes, o);
