@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { MAAN, PLANEET, MAAN_STOF } from './physics.js';
 import { LAVA, ROOD, isWeg } from './stand.js';
-import { barst, trekBarst } from './scheur.js';
+import { schollen, trekNet } from './scheur.js';
+let dakNet = null;
 const INK = '#1a0b38', TAU = Math.PI * 2, doek = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
 const tex = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t; };
 const mat = (map, o = {}) => new THREE.MeshBasicMaterial({ map, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, ...o });
@@ -38,12 +39,17 @@ function plafondTex() {
   for (const [u, v, r] of [[7, 5.2, 3.4], [17, 10.5, 2.0], [25, 4.6, 2.3], [34, 9.0, 4.4], [46, 4.4, 2.8], [54, 11.0, 2.3], [62, 5.6, 3.9], [73, 9.8, 2.6], [40, 17, 2.6], [12, 18, 3.0], [68, 18, 3.2], [30, 2.9, 0.9], [20, 3.2, 0.7], [52, 2.8, 0.8]]) for (const o of [-TB, 0, TB]) { const X = (u + o) * s, Y = (TH - 2.6 - v) * s; if (X < -300 || X > W + 300) continue; x.fillStyle = '#b48fbe'; x.beginPath(); x.ellipse(X, Y, r * s, r * 0.52 * s, 0, 0, TAU); x.fill(); x.fillStyle = '#c4a3c8'; x.beginPath(); x.ellipse(X, Y + r * 0.10 * s, r * 0.80 * s, r * 0.36 * s, 0, 0, TAU); x.fill(); x.strokeStyle = '#38215e'; x.lineWidth = 0.30 * s; x.lineCap = 'round'; x.beginPath(); x.ellipse(X, Y, r * s, r * 0.52 * s, 0, 2.8, 6.0); x.stroke(); }
   x.restore(); const gaaf = doek(W, H); gaaf[1].drawImage(c, 0, 0); const t = tex(c); t.gaaf = gaaf[0]; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; return t;
 }
-const hapU = (i) => (i * 0.382 * TB + 9) % TB;
+const hapB = (i) => TH - 2.6 - (i >= 10 ? 2 : 0), hapU = (i) => (i * 0.382 * TB + 9) % TB;
 /** barsten in het plafond, elke klap een erbij; de laatste zit precies waar Snuf hem raakte. Vanaf tien klappen zie je er lava doorheen, na twintig gloeit alles */
 function scheurUit(t, n) {
   if (t.hap === n) return; t.hap = n; const c = t.image, x = c.getContext('2d'), s = c.width / TB, lava = n >= LAVA, rood = n >= ROOD; x.globalCompositeOperation = 'copy'; x.drawImage(t.gaaf, 0, 0); x.globalCompositeOperation = 'source-atop';
   if (rood) { x.fillStyle = 'rgba(214,30,20,.80)'; x.fillRect(0, 0, c.width, c.height); }
-  for (let i = 0; i < Math.min(n, 21); i++) { const u = hapU(i), v = 3.4 + (i * 7 % 5) * 1.1, g = 1 + Math.min(0.7, (n - i) * 0.08), d = (0.62 + Math.min(0.5, (n - i) * 0.05)) * s, P = [[1.45, v + 0.6], [-2.5 + 0.5 * Math.sin(i * 2.1), 7.5 * g], [-0.65 + 0.4 * Math.sin(i * 3.7), 6.5 * g], [2.75, 4.0 * g], [0.35, 4.2 * g]].flatMap(([h, l], j) => barst(i * 5 + j + 11, u * s, (TH - 2.4 - v) * s, h, l * s, 1)); for (const o of [-1, 0, 1]) { if (u + o * TB < -22 || u + o * TB > TB + 22) continue; x.save(); x.translate(o * c.width, 0); trekBarst(x, P, d, lava ? 1 : 0, INK); x.restore(); } }
+  dakNet ||= schollen(TB, TH + 2, 7.2, 3, true); const K = Array.from({ length: n }, (_, i) => [hapU(i), hapB(i) - 3.5, 7.5 + Math.min(8, (n - i) * 0.7)]);
+  x.save(); x.scale(s, s); if (n) trekNet(x, dakNet, (a, b) => { let w = rood ? 0.55 : 0; for (const [u, v, r] of K) { let q = Math.abs(a - u) % TB; q = Math.min(q, TB - q); const l = Math.hypot(q, b - v) / r; if (l < 1) w = Math.max(w, Math.pow(1 - l, 0.55)); } return w; }, lava ? (rood ? 1.5 : 1.0 + 0.04 * (n - LAVA)) : 0.62, lava ? 1 : 0, INK); x.restore();
+  // de happen: elke klap neemt er één uit de onderrand, met tandafdrukken; is er lava, dan gloeit de beet na
+  const L = []; for (let i = 0; i < n; i++) for (const o of [-TB, 0, TB]) { const a = hapU(i) + o, r = 3.5 + (i * 3 % 4) * 0.45, b = hapB(i); if (a < -12 || a > TB + 12) continue; L.push([a, b, r]); if (b < TH - 3) L.push([a, b + 3, r]); for (let j = -2; j <= 2; j++) { const q = -Math.PI / 2 + j * 0.62; L.push([a + Math.cos(q) * r * 0.86, b + Math.sin(q) * r * 0.86, r * 0.40]); } }
+  const vul = (k, e) => { x.fillStyle = k; for (const [a, b, r] of L) { x.beginPath(); x.arc(a * s, b * s, (r + e) * s, 0, TAU); x.fill(); } };
+  if (lava) { vul(INK, 1.05); vul('#d42410', 0.80); vul('#ff6a12', 0.62); vul('#ffb81c', 0.42); vul(INK, 0.26); } else vul(INK, 0.5); x.globalCompositeOperation = 'destination-out'; vul('#000', 0);
   x.globalCompositeOperation = 'source-over'; t.needsUpdate = true;
 }
 /** de onderkant van de planeet: warme banden, wervelstormen en brokken van zijn ring */
@@ -79,7 +85,7 @@ export function maakMaan(scene) {
     sync(s, x, y, dt, t, xk, cam) {
       if (s && (hoogte > MAAN) !== s.weg && s.mode !== 'maan') { hoogte = s.weg ? PLANEET : MAAN; kies(); }      // de maan is net gebroken: voortaan hangt daarboven de planeet
       if (s && cam && cam.y > hoogte - 45 && !(s.mode === 'maan' && s.fase === 2)) {      // tijdens de val is de maan even helemaal weg
-        if (!dak) maakDak(); dak.visible = true; dak.position.set(Math.round((cam.x - schuif - TB / 2) / TB) * TB + schuif + TB / 2, hoogte + 2.6 + TH / 2 - 2.6 + 0.72, -3); } else if (dak) dak.visible = false;
+        if (!dak) maakDak(); dak.visible = true; dak.position.set(Math.round((cam.x - schuif - TB / 2) / TB) * TB + schuif + TB / 2, hoogte + 2.6 + TH / 2 - 2.6 + 0.72 - (hoogte > MAAN ? 0 : Math.min(6.8, Math.max(0, Math.min(stand, ROOD) - 4) * 0.72)), -3); } else if (dak) dak.visible = false;
      
       const M = s && s.mode === 'maan'; if (!M && !g.visible) return; if (!klaar) bouw(); const K = klaar; let bezig = M;
       const S = K.st; if (S) {
