@@ -147,3 +147,21 @@ export function maakEdel(scene) {
   const L = [0, 1, 2].map((k) => { const t = new THREE.CanvasTexture(doek(4.4, 4.4, steentje(k))); t.colorSpace = THREE.SRGBColorSpace; const mat = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false }), geo = new THREE.PlaneGeometry(4.4, 4.4); return [0, 1, 2].map(() => { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = 2.6; m.position.z = AARDE_Z + 0.6; m.visible = false; scene.add(m); return m; }); });
   return { sync(D, cx, w, t) { const n = [0, 0, 0]; if (D) for (const [i, d] of D.entries()) if (d.heel && Math.abs(d.x - cx) < w / 2 + 3 && n[d.soort] < 3) { const m = L[d.soort][n[d.soort]++]; m.visible = true; m.position.x = d.x; m.position.y = d.y + 0.12 * Math.sin(t * 4 + i) + 0.24 * m.position.z; m.rotation.z = 0.12 * Math.sin(t * 3 + i * 2); m.scale.setScalar(0.98 + 0.07 * Math.sin(t * 8 + i)); } for (let k = 0; k < 3; k++) for (let i = n[k]; i < 3; i++) L[k][i].visible = false; } };
 }
+/** een geraakte diamant plopt eruit, blijft even glinsterend in beeld hangen en schiet dan bij Snuf naar binnen. klaar(q) = hij is binnen */
+const UIT = 0.20, HANG = 0.55, IN = 0.24;
+export function maakSteen(scene, klaar) {
+  const vlakje = (w, f, or) => { const t = new THREE.CanvasTexture(doek(w, w, f)); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false, toneMapped: false })); m.frustumCulled = false; m.renderOrder = or; m.visible = false; scene.add(m); return m; };
+  const ster = (x) => { x.fillStyle = '#ffffff'; x.strokeStyle = INK; x.lineWidth = 0.10; x.lineJoin = 'round'; const p = []; for (let i = 0; i < 8; i++) { const r = i % 2 ? 0.17 : 0.62, a = i * Math.PI / 4; p.push([0.75 + r * Math.cos(a), 0.75 + r * Math.sin(a)]); } pad(x, p); x.stroke(); x.fill(); };
+  const L = Array.from({ length: 4 }, (_, i) => ({ t: -1, m: [0, 1, 2].map((k) => vlakje(4.4, steentje(k), 60 + i)), g: null })), g0 = vlakje(1.5, ster, 65); for (const q of L) q.g = Array.from({ length: 6 }, () => { const m = g0.clone(); scene.add(m); return m; });
+  const dicht = (q) => { q.t = -1; for (const m of [...q.m, ...q.g]) m.visible = false; }, zacht = (u) => u * u * (3 - 2 * u); let nr = 0;
+  return { plop(x, y, soort, R, geld) { let q = L.find((p) => p.t < 0); if (!q) { q = L.reduce((a, b) => (a.t > b.t ? a : b)); klaar(q); dicht(q); } Object.assign(q, { t: 0, x, y, soort, R, geld, plek: nr++ % 3, rel: null }); },
+    wis() { for (const q of L) dicht(q); },
+    sync(dt, cam, h, w, held) {
+      for (const q of L) { if (q.t < 0) continue; const cx = cam.position.x, cy = cam.position.y, S = h / 26; if (!q.rel) q.rel = [q.x - cx, q.y - cy]; q.t += dt; const t = q.t;      // hangt aan het beeld, niet aan de wereld: anders is hij meteen voorbij
+        if (t > UIT + HANG + IN) { dicht(q); klaar(q); continue; }
+        const dx = w * (0.02 + 0.12 * q.plek), dy = h * (0.04 - 0.07 * (q.plek % 2)), a = Math.min(1, t / UIT), b = Math.max(0, (t - UIT - HANG) / IN), hx = held.x - cx, hy = held.y + 1 - cy; let u = 1 - (1 - a) * (1 - a);
+        let x = q.rel[0] + (dx - q.rel[0]) * u, y = q.rel[1] + (dy - q.rel[1]) * u + 3 * S * Math.sin(Math.PI * a) * (1 - b) + 0.25 * S * Math.sin(t * 5); if (b > 0) { u = b * b; x += (hx - x) * u; y += (hy - y) * u; }
+        const maat = S * (1.3 + 0.34 * q.R) * (a < 1 ? 0.5 + 0.75 * Math.sin(a * 2.2) : 1 + 0.12 * Math.exp(-(t - UIT) * 9) * Math.cos((t - UIT) * 30)) * (1 - 0.75 * zacht(b)), m = q.m[q.soort]; m.visible = true; m.position.set(cx + x, cy + y, 0); m.scale.set(maat * (1 + 0.05 * Math.sin(t * 7)), maat, 1); m.rotation.z = 0.14 * Math.sin(t * 6) + 5 * b;
+        q.g.forEach((g, i) => { const v = (t * 1.7 + i / 6) % 1, r = maat * (0.9 + 2.1 * v), k = i * 2.4 + Math.floor(t * 1.7 + i / 6) * 1.3, s = S * 1.05 * Math.sin(Math.PI * v) * a * (1 - b); g.visible = s > 0.03; g.position.set(cx + x + r * Math.cos(k), cy + y + r * Math.sin(k) - 0.8 * S * v * v, 0); g.scale.set(s, s, 1); g.rotation.z = t * 2 + i; }); }
+    } };
+}

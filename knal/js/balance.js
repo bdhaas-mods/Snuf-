@@ -142,14 +142,16 @@ export const ZONES = [
 export const KOL = 2, RIJ = 1, RIJEN = 24, HAP = 3;      // m per kolom, m per rij, aantal rijen, hoogte van je gang in rijen
 // nodig = zo hard (km/u) moet je minstens gaan om door de huid te knallen; een verse dash of turbo scheelt een kwart
 // ---- de sporenmuur (de Grote Nies): rolt achter iedereen aan. V = vaart per gebied (zelfde maat als vx), START = zo ver achter je begint hij, HIJG = hoe verder je voorligt, hoe harder hij zijn best doet (m/s per meter), LAAG = dikte van een laag, TOP = hoogte: tot aan de maan
-export const MUUR = { V: [28, 37, 48, 57, 62, 62], TOPDEEL: 0.56, START: 40, INHAAL: 6, HIJG: 0.011, EERST: 98, LAAG: 23, TOP: 604, SLUIP: 15, SJOK: 12, GROEI: 0.006, TOPGROEI: 0.6 };      // EERST = lengte van de eerste, lange laag; LAAG = de lagen daarna
+export const MUUR = { V: [24, 37, 48, 57, 62, 62], TOPDEEL: 0.56, START: 70, INHAAL: 9, HIJG: 0.011, MAX: 7, EERST: 98, LAAG: 23, TOP: 604, SLUIP: 15, SJOK: 12, GROEI: 0.006, TOPGROEI: 0.6 };      // EERST = lengte van de eerste, lange laag; LAAG = de lagen daarna
 MUUR.RAND = [0, 0, MUUR.EERST, MUUR.EERST + MUUR.LAAG, MUUR.EERST + 2 * MUUR.LAAG];
+/** EIND = zoveel vaart (m/s) moet je aan het eind van de zwam nog over hebben, anders klap je binnenin plat tegen de achterkant. Bocht: kans en grootste helling van een bocht in het vlees */
+export const ZWAM = { EIND: [17, 21, 26, 32, 39], BOCHT: 0.8, HELLING: 0.5 };
 export const GATES = [
-  { x: 2600,  dik: 130, huid: 12, nodig: 175, taai: 0.26, naam: 'The First Giant Shroom' },
-  { x: 7600,  dik: 130, huid: 34, nodig: 260, taai: 1.0, naam: 'The Old Giant Shroom' },
-  { x: 13000, dik: 130, huid: 54, nodig: 330, taai: 2.4, naam: 'The Glowing Giant Shroom' },
-  { x: 18800, dik: 130, huid: 70, nodig: 390, taai: 5.0, naam: 'The Frozen Giant Shroom' },
-  { x: 25000, dik: 130, huid: 90, nodig: 440, taai: 9.0, naam: 'The Ember Giant Shroom' },
+  { x: 2600,  dik: 130, huid: 12, nodig: 175, taai: 0.40, naam: 'The First Giant Shroom' },
+  { x: 7600,  dik: 130, huid: 34, nodig: 260, taai: 2.0, naam: 'The Old Giant Shroom' },
+  { x: 13000, dik: 130, huid: 54, nodig: 330, taai: 5.4, naam: 'The Glowing Giant Shroom' },
+  { x: 18800, dik: 130, huid: 70, nodig: 390, taai: 12, naam: 'The Frozen Giant Shroom' },
+  { x: 25000, dik: 130, huid: 90, nodig: 440, taai: 24, naam: 'The Ember Giant Shroom' },
 ];
 // grote geldzakken in het vlees: vaste plek (kolom, rij), één keer te pakken
 export const ZAKKEN = [[[29, 5]], [[20, 9], [48, 4]], [[25, 5], [52, 10]], [[17, 8], [44, 4]], [[22, 4], [51, 9]]], ZAK_GELD = [500, 6000, 80000, 450000, 2500000];

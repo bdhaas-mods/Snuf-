@@ -1,6 +1,6 @@
 // physics.js — pure, deterministische simulatie (geen three, geen DOM, geen Math.random/Date).
 // Vaste stap STEP. De buitenwereld doet: launch() / tap() / step(), en leest `s`, `ents` en `events`.
-import { MUUR, VERDIEP, VERDIEPEN, kmh, diamanten, diaRijen, diaWeg, ZWAM_HX, HELPERS, ZAKKEN, ZAK_GELD, WAARDE, gebied, GATES, END_SIGN, portierHp, koCoins, gulleCoins, TOUGH_X, TOUGH_T, COIN_K, KOL, RIJEN, HAP, kolommen, gangVan, gangDiepte, gangMeters, schatRij, METER_GROEN, METER_ORANJE, METER_TEMPO, bijBuit, BIJ_TIJD, BIJ_TIK, bijLek, karTijd, karBuit } from './balance.js';
+import { MUUR, ZWAM, VERDIEP, VERDIEPEN, kmh, diamanten, diaRijen, diaWeg, ZWAM_HX, HELPERS, ZAKKEN, ZAK_GELD, WAARDE, gebied, GATES, END_SIGN, portierHp, koCoins, gulleCoins, TOUGH_X, TOUGH_T, COIN_K, KOL, RIJEN, HAP, kolommen, gangVan, gangDiepte, gangMeters, schatRij, METER_GROEN, METER_ORANJE, METER_TEMPO, bijBuit, BIJ_TIJD, BIJ_TIK, bijLek, karTijd, karBuit } from './balance.js';
 import { REGEL, isUit } from './regel.js';
 
 export const STEP = 1 / 120;
@@ -621,9 +621,9 @@ export function createSim(cfg) {
     const uitdehand = rit || s.mode === 'boor', hoog = false;
     s.afV += (v - s.afV) * Math.min(1, dt * 5); s.duwV += (Math.min(110, s.duw * 3.2) - s.duwV) * Math.min(1, dt * 9); const d0 = Math.min(s.duw, s.duwV * dt); s.duw -= d0; s.af += s.afV * dt - d0;
     s.muur = s.x + s.af; const d = s.af, vrij = d <= 0 || uitdehand || hoog, n = vrij ? 0 : d < MUUR.EERST ? 1 : Math.min(4, 2 + Math.floor((d - MUUR.EERST) / MUUR.LAAG)), oud = s.laag || 0, l = !vrij && n < oud && n > 0 && d > MUUR.RAND[oud] - 1.5 ? oud : n;      // een beetje speling, dan springt hij niet heen en weer tussen twee lagen
-    s.wolkT = vrij ? Math.max(0, s.wolkT - dt * 6) : s.wolkT + dt;      // hoe lang je er al in zit: alles wordt steeds heftiger. Eruit = weer schoon
+    s.wolkT = vrij ? Math.max(0, s.wolkT - dt * MUUR.MAX / 2) : s.wolkT + dt;      // hoe lang je er al in zit: alles wordt steeds heftiger. Eruit = weer schoon
     if (l !== oud) { s.laag = l; if (l > (s.laagMax || 0)) s.laagMax = l; ev('spoor', { laag: l, van: oud }); if (!l) { if (s.laagMax >= 2 || s.diepT > 4) { res.ontsnapt = (res.ontsnapt || 0) + 1; ev('ontsnapt', { diep: s.laagMax }); } s.laagMax = 0; } } s.diepT = s.wolkT;
-    if (s.laag === 4 && !REGEL.god) end('slaap');
+    if ((s.laag === 4 || s.wolkT >= MUUR.MAX) && !REGEL.god) end('slaap');      // te diep, of te lang erin: je gaat neer
   }
   const muurDuw = (m) => { if (s.af > -6) s.duw = Math.min(34, s.duw + m); }, muurWeg = (m) => { if (s.af === undefined) return; s.duw = Math.max(s.duw, s.af + m); s.laag = s.laagMax = 0; s.afV = Math.min(0, s.afV); };
 
@@ -750,14 +750,14 @@ export function createSim(cfg) {
   /** je knalt tegen de huid. Een verse dash, een turbo of een figuur waar je op zit slaat harder */
   function inZwam(g) {
     const vol = s.t - s.dashT < 0.35 || s.turboT > 0 || !['vlieg', 'schot', 'ren'].includes(s.mode); s.gate = g.i; s.x = g.x; if (s.stickT > 0) { s.stickT = 0; ev('los'); }
-    s.wy = clamp(s.vy * 0.8, -24, 20); s.happen = 0; setMode('boor'); s.vy = 0; s.vast = 0; s.inHuid = true; s.kol = -1; s.vx = Math.max(s.vx, 3); s.eetV = s.vx; const k = clamp(Math.floor(s.y / VERDIEP), 0, VERDIEPEN - 1); g.vd = k; g.basis = k * VERDIEP; g.gang = g.gangen[k] || (g.gangen[k] = new Uint32Array(g.n)); s.y = clamp(s.y, g.basis + 0.5, g.basis + RMAX + 0.5); g.D = gangDiepte(g.gang);
+    s.wy = clamp(s.vy * 0.8, -24, 20); s.happen = 0; setMode('boor'); s.vy = 0; s.vast = 0; s.inHuid = true; s.achter = false; s.bocht = null; s.bochtX = s.x + 8 + R3() * 10; s.kol = -1; s.vx = Math.max(s.vx, 3); s.eetV = s.vx; const k = clamp(Math.floor(s.y / VERDIEP), 0, VERDIEPEN - 1); g.vd = k; g.basis = k * VERDIEP; g.gang = g.gangen[k] || (g.gangen[k] = new Uint32Array(g.n)); s.y = clamp(s.y, g.basis + 0.5, g.basis + RMAX + 0.5); g.D = gangDiepte(g.gang);
     ev('poort', { i: g.i, frac: g.hp / g.max }); huid(g, vol ? 1.35 : 1);
   }
   function huid(g, k) {
     if (s.vx * 3.6 * XK * k < g.nodig) { s.traag = Math.round(kmh(s.vx)); s.vx = 0; s.wy = 0; s.flop = 0; ev('vast', { i: g.i, huid: true, frac: 1 }); return; }      // te langzaam: je stuitert van de huid af
     s.vx = Math.max(12, s.vx * 0.58); s.inHuid = false; s.vast = 0; ev('huid', { i: g.i, y: s.y + 1 });
   }
-  function boorDash(v) { const g = gates[s.gate]; s.dashT = s.t; s.vast = 0; s.vx += v; s.eetV = Math.max(s.eetV, 30); if (s.inHuid) { if (s.flop) { g.vd = 0; g.basis = 0; g.gang = g.gangen[0]; g.D = gangDiepte(g.gang); s.y = 0.5; s.flop = 0; ev('poort', { i: g.i, frac: g.hp / g.max }); } huid(g, 1.35); } }
+  function boorDash(v) { const g = gates[s.gate]; s.dashT = s.t; s.vast = 0; if (s.achter) { s.achter = false; s.flop = 0; s.vx = 60; } s.vx += v; s.eetV = Math.max(s.eetV, 30); if (s.inHuid) { if (s.flop) { g.vd = 0; g.basis = 0; g.gang = g.gangen[0]; g.D = gangDiepte(g.gang); s.y = 0.5; s.flop = 0; ev('poort', { i: g.i, frac: g.hp / g.max }); } huid(g, 1.35); } }
   // Opgerold als een bal door de zwam, in zijn EIGEN boog: hij volgt geen gang. Waar al vlees weg is, is gewoon lucht: niets remt, maar hij valt er wel.
   // Vers vlees remt hem per meter af (en maakt het vallen stroperig), tot hij nog even vooruit kruipt en blijft steken.
   // de steel heeft negen verdiepingen van 21 m; op elke verdieping vreet je je eigen gang, en die blijft ook liggen
@@ -770,11 +770,15 @@ export function createSim(cfg) {
         if (s.vast > PLAK_T && !s.flop) { s.wy = Math.max(-26 - s.y * 1.2, s.wy - (60 + 2 * s.y) * dt); s.y += s.wy * dt; if (s.y <= 0) { s.y = 0; s.wy = 0; s.flop = s.vast; ev('flop'); } }
         if (s.flop && s.vast > s.flop + 0.7) end('wal'); return;
       }
-      if (s.vast > 0.7) end('wal'); return;
+      if (s.achter && !s.flop && s.vast > PLAK_T) { s.flop = s.vast; ev('flop'); }      // plat tegen de binnenkant geplakt, daarna klapt hij achterover zijn eigen gang in
+      if (s.vast > (s.achter ? PLAK_T + 0.8 : 0.7)) end('wal'); return;
     }
     if (s.inHuid) return;
     if (s.tel > 0) s.tel -= dt; const vers = s.tel > 0; let bodem = false;
-    if (vers) s.wy -= (VLEES_G + VLEES_REM * s.wy) * dt; else s.wy -= BAL_G * dt;
+    // in vers vlees schiet hij soms ineens in een bocht omhoog of omlaag weg
+    if (vers && !s.bocht && s.x > s.bochtX && s.vx > KLEM) { s.bochtX = s.x + 16 + R3() * 18; if (R3() < ZWAM.BOCHT) { const op = R3() < 0.5 ? s.y < RMAX - 6 : s.y < 6.5, ruim = op ? RMAX - s.y : s.y - 0.5, h = ZWAM.HELLING * (0.7 + 0.3 * R3()), L = Math.min(18 + R3() * 26, ruim * Math.PI / 2 / h); s.bocht = { k: op ? h : -h, x: s.x, L }; s.bochtX += L; ev('bocht', { op, x: s.x, y: g.basis + s.y }); } }
+    if (s.bocht) { const u = (s.x - s.bocht.x) / s.bocht.L; if (u >= 1 || s.y >= RMAX + 0.4 && s.bocht.k > 0) s.bocht = null; else s.wy = s.bocht.k * Math.sin(Math.PI * Math.max(0.04, u)) * Math.min(s.vx, BAL_MAX) * XK; }
+    else if (vers) s.wy -= (VLEES_G + VLEES_REM * s.wy) * dt; else s.wy -= BAL_G * dt;
     s.y += s.wy * dt; if (s.y > RMAX + 0.5) { s.y = RMAX + 0.5; s.wy = Math.min(s.wy, 0); }
     if (s.y <= 0.5) {      // op de bodem kaatst hij weer omhoog, zolang er nog vaart in zit
       const v = -s.wy, op = s.vx > KLEM && REGEL.kaats > 0; s.y = 0.5; bodem = true; s.wy = op ? clamp(9 + v * 0.8, 15, 25) * REGEL.kaats : v > 3.5 ? v * KETS : 0; if (op || v > 7) ev('rolstuit', { v: Math.max(v, op ? 10 : 0), op }); }
@@ -782,6 +786,8 @@ export function createSim(cfg) {
     const c = Math.floor((s.x + BEK - g.x) / KOL), rij = clamp(Math.round(s.y - 0.5), 0, RMAX); s.kol = c;
     if (c < g.n) {
       const nieuw = (BITS << rij) & ~g.gang[c];
+      if (nieuw && c === g.n - 1 && s.vx * Math.sqrt(bijt(g.i)) < ZWAM.EIND[g.i]) {      // de achterkant: heb je daar geen vaart genoeg meer, dan klap je er van binnen plat tegenaan
+        s.traag = Math.round(kmh(s.vx)); s.vx = 0; s.wy = 0; s.flop = 0; s.bocht = null; s.achter = true; meet(g); ev('vast', { i: g.i, huid: true, achter: true, frac: g.hp / g.max }); return; }
       if (nieuw) { s.happen++;
         for (const [zc, zr] of ZAKKEN[g.i] || []) if (zc === c && Math.abs(zr - rij - 1) <= 2 && !(g.gang[c] >>> zr & 1)) { if (!(g.gang[c] >>> Math.max(0, zr - 1) & 7)) { const m = Math.round(ZAK_GELD[g.i] * Math.sqrt(st.coinMult) * st.schat); res.munten += m; ev('geldzak', { x: s.x, y: s.y, coins: m }); } }
         for (const d of diamanten(g.i, g.vd)) if (nieuw & diaRijen(d, c) && !diaWeg(d, g.gang)) { const m = Math.round(d.geld * Math.sqrt(st.coinMult) * st.schat); res.munten += m; ev('edelsteen', { x: g.x + d.x, y: g.basis + d.r, R: d.R, soort: d.soort, coins: m }); }

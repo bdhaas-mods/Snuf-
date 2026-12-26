@@ -48,8 +48,8 @@ void main(){
 }
 export const NA = 2;      // zoveel tellen duurt het na de wolk voor je weer helemaal bij bent
 export function maakKolder(renderer, scene) {
-  const u = { b: { value: null }, uK: { value: new THREE.Vector3() }, uT: { value: 0 }, uA: { value: 0 }, uN: { value: 0 }, uP: { value: new THREE.Vector2(0.4, 0.47) } }, S = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), V = new THREE.Vector2(), NUL = new THREE.Vector2(); let beeld = null, t = 0, fase = 0, weg = 0; const van = new THREE.Vector3();
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: u, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: `precision highp float; varying vec2 v; uniform sampler2D b; uniform vec3 uK; uniform float uT, uA, uN; uniform vec2 uP;
+  const u = { b: { value: null }, uK: { value: new THREE.Vector3() }, uT: { value: 0 }, uA: { value: 0 }, uN: { value: 0 }, uD: { value: 0 }, uP: { value: new THREE.Vector2(0.4, 0.47) } }, S = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), V = new THREE.Vector2(), NUL = new THREE.Vector2(); let beeld = null, t = 0, fase = 0, weg = 0; const van = new THREE.Vector4();
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: u, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: `precision highp float; varying vec2 v; uniform sampler2D b; uniform vec3 uK; uniform float uT, uA, uN, uD; uniform vec2 uP;
 vec3 draai(vec3 c, float a){ const vec3 k = vec3(0.57735); float s = sin(a), o = cos(a); return c * o + cross(k, c) * s + k * dot(k, c) * (1.0 - o); }
 void main(){
   float g = uK.y; vec2 p = v + g * vec2(0.013 * sin(v.y * 9.0 + uT * 1.7) + 0.006 * sin(v.y * 21.0 - uT * 2.3), 0.018 * sin(v.x * 7.0 - uT * 1.4)); vec2 m = p - 0.5; p = 0.5 + m * (1.0 - g * (0.035 + 0.02 * sin(uT * 1.1)));
@@ -57,8 +57,10 @@ void main(){
   if (g > 0.02) { vec2 e = 0.5 + m * (0.93 + 0.02 * sin(uT * 0.9)) + vec2(0.016 * sin(uT * 0.8), 0.012 * cos(uT * 0.7)); c = mix(c, texture2D(b, clamp(e, 0.002, 0.998)).rgb, 0.36 * g); }
   c = draai(c, uA + g * 1.5 * sin(v.x * 4.0 + v.y * 3.0 + uT * 0.8)); float l = dot(c, vec3(0.3, 0.59, 0.11)); c = mix(vec3(l), c, 1.0 + 0.25 * uK.x + 0.25 * g);
   // het beeld wordt nauwer: een zachte tunnel die ademt en langzaam dichtkruipt
-  if (uN > 0.002) { vec2 q = (v - uP) * vec2(1.05, 1.25); float w = 0.025 * sin(atan(q.y, q.x) * 5.0 + uT * 1.2) + 0.02 * sin(uT * 1.6), r = mix(0.95, 0.34, uN) + w, e = smoothstep(r, r + 0.30, length(q)); c = mix(c, vec3(0.13, 0.04, 0.24), e * min(1.0, uN * 1.6) * 0.94); }
-  float z = uK.z; if (z > 0.001) { float o = 1.06 - z * 1.25 - 0.25 * (v.x - 0.5) * (v.x - 0.5), y = abs(v.y - 0.47) * 2.0, e = smoothstep(o - 0.012, o + 0.012, y); c = mix(c * (1.0 - 0.35 * z), vec3(0.09, 0.03, 0.17), e); }
+  if (uN > 0.002) { vec2 q = (v - uP) * vec2(1.05, 1.25); float w = 0.025 * sin(atan(q.y, q.x) * 5.0 + uT * 1.2) + 0.02 * sin(uT * 1.6), r = mix(0.95, 0.34, uN) + w, e = smoothstep(r, r + 0.30, length(q)); c = mix(c, vec3(0.13, 0.04, 0.24) * (1.0 - uD), e * min(1.0, uN * 1.6) * 0.94); }
+  // en alles wordt zwarter: eerst de randen, dan het hele beeld, tot je out gaat
+  if (uD > 0.002) { vec2 q = (v - uP) * vec2(1.05, 1.25); c *= 1.0 - uD * mix(0.62, 1.0, smoothstep(0.05, 0.55, length(q))); c *= 1.0 - smoothstep(0.86, 1.0, uD); }
+  float z = uK.z; if (z > 0.001) { float o = 1.06 - z * 1.25 - 0.25 * (v.x - 0.5) * (v.x - 0.5), y = abs(v.y - 0.47) * 2.0, e = smoothstep(o - 0.012, o + 0.012, y); c = mix(c * (1.0 - 0.35 * z), vec3(0.09, 0.03, 0.17) * (1.0 - uD), e); }
   gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
 }` })); m.frustumCulled = false; S.add(m);
   const r0 = renderer.render.bind(renderer); let uit = false;
@@ -70,14 +72,14 @@ void main(){
   return { u,
     /** l = laag 0..4, slaap = K.O. door de sporen */
     stap(dt, l, slaap, lang = 0, px = 0.2, py = 0.45) {
-      u.uP.value.set(clamp(px + 0.17, 0.2, 0.6), clamp(py + 0.06, 0.3, 0.7)); const K = u.uK.value, h = clamp(lang / 11); t += dt;
-      if (l > 0) { u.uN.value = damp(u.uN.value, clamp((lang - 2.5) / 11) * 0.95, 2, dt); K.x = damp(K.x, 1, 2.6, dt); K.y = damp(K.y, l >= 3 ? 1 + 0.25 * h : Math.max(l === 2 ? 0.45 : 0, h * 0.95), 2.4, dt); weg = NA; van.set(K.x, K.y, u.uN.value); }
-      else if (weg > 0) { weg = Math.max(0, weg - dt); const q = weg / NA, f = q * q * (3 - 2 * q); K.x = van.x * f; K.y = van.y * f; u.uN.value = van.z * f; }      // uit de wolk: in twee tellen kom je weer helemaal bij
+      u.uP.value.set(clamp(px + 0.17, 0.2, 0.6), clamp(py + 0.06, 0.3, 0.7)); const K = u.uK.value, h = clamp(lang / MUUR.MAX); t += dt;
+      if (l > 0) { u.uN.value = damp(u.uN.value, clamp((lang - 1) / MUUR.MAX) * 0.95, 2, dt); u.uD.value = damp(u.uD.value, slaap ? 1 : 0.9 * Math.pow(h, 1.3), slaap ? 5 : 8, dt); K.x = damp(K.x, 1, 2.6, dt); K.y = damp(K.y, l >= 3 ? 1 + 0.25 * h : Math.max(l === 2 ? 0.45 : 0, h * 0.95), 2.4, dt); weg = NA; van.set(K.x, K.y, u.uN.value, u.uD.value); }
+      else if (weg > 0) { weg = Math.max(0, weg - dt); const q = weg / NA, f = q * q * (3 - 2 * q); K.x = van.x * f; K.y = van.y * f; u.uN.value = van.z * f; u.uD.value = van.w * f; }      // uit de wolk: in twee tellen kom je weer helemaal bij
       K.z = damp(K.z, slaap ? 1 : l === 4 ? 0.4 : 0, slaap ? 3.2 : 5, dt); fase += dt * (0.9 + 0.5 * K.y) * (K.x > 0.02 ? 1 : 0); if (K.x < 0.01 && l === 0) fase = 0; u.uT.value = t % 600; u.uA.value = K.x * 2.1 * Math.sin(fase);
     },
     /** 1 = nog midden in het effect, 0 = weer helemaal bij */
     get na() { return weg / NA; },
-    wis() { weg = 0; u.uN.value = 0; u.uK.value.set(0, 0, 0); fase = 0; },
+    wis() { weg = 0; u.uN.value = u.uD.value = 0; u.uK.value.set(0, 0, 0); fase = 0; },
     warm() { const K = u.uK.value; K.set(1, 1, 0.01); renderer.render(scene, warmCam); K.set(0, 0, 0); } };
 }
 const warmCam = new THREE.PerspectiveCamera(36, 2, 1, 2);
