@@ -145,6 +145,7 @@ export const KOL = 2, RIJ = 1, RIJEN = 24, HAP = 3;      // m per kolom, m per r
 export const MUUR = { V: [24, 37, 48, 57, 62, 62], TOPDEEL: 0.56, START: 70, INHAAL: 9, HIJG: 0.011, MAX: 7, EERST: 98, LAAG: 23, TOP: 604, SLUIP: 15, SJOK: 12, GROEI: 0.006, TOPGROEI: 0.6 };      // EERST = lengte van de eerste, lange laag; LAAG = de lagen daarna
 MUUR.RAND = [0, 0, MUUR.EERST, MUUR.EERST + MUUR.LAAG, MUUR.EERST + 2 * MUUR.LAAG];
 /** EIND = zoveel vaart (m/s) moet je aan het eind van de zwam nog over hebben, anders klap je binnenin plat tegen de achterkant. Bocht: kans en grootste helling van een bocht in het vlees */
+export const WORM = { REL: 13, GROND: 30 };      // onder de grond graaft alles met je mee: geld, diamanten en stenen komen altijd met REL m/s op je af, hoe hard je ook gaat; de aarde zelf schuift hooguit met GROND m/s voorbij
 export const ZWAM = { EIND: [17, 21, 26, 32, 39], BOCHT: 0.8, HELLING: 0.5 };
 export const GATES = [
   { x: 2600,  dik: 130, huid: 12, nodig: 175, taai: 0.40, naam: 'The First Giant Shroom' },

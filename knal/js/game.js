@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { KO } from './artkit.js';
 import { maakMuur } from './sporen.js';
 import { createSim, STEEL, MAAN, MAAN_STOF, STEP, VEREN, LAUNCH_Y, PORTIER_X, schotTijd, HELPER_DEF, SPIN_OP, XK, distanceCoins } from './physics.js';
-import { GATES, ZONES, PORTIERS, HELPERS, gebied, kmh } from './balance.js';
+import { WORM, GATES, ZONES, PORTIERS, HELPERS, gebied, kmh } from './balance.js';
 import { maakAarde, AARDE_Z } from './world.js';
 import { maakMijn, maakEdel, maakSteen } from './mijn.js';
 import { ST } from './stijl.js';
@@ -388,9 +388,9 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
   const GROOT = { boembes: 1.2, geldkar: 1.08, pluis: 1.5, spin: 1.2, wolk: 1, kwal: 1.25, ballon: 1.05, astro: 1.7, ufo: 1.65, bolkikker: 1.05, walvis: 0.95, bij: 1.1, onweer: 1.1, egel: 1, vuurvogel: 1, hemelpijl: 1.15 };
   let beeldNr = 0, spinZicht = 0;      // hangt er een spin in de buurt? dan gaat het beeld wat verder open zodat je hem ziet zitten
   function syncEnts(k, dt) {
-    const E = G.sim.ents, K = keer(); spinZicht = 0; beeldNr++; luchtGeld.begin(); rang = geldRang(gebied(G.sim.s.x), K); fx.geld = rang;
+    const E = G.sim.ents, K = keer(), wormD = G.sim.s.mode === 'worm' ? lerp(G.sim.s.px, G.sim.s.x, k) - G.sim.s.x : null; spinZicht = 0; beeldNr++; luchtGeld.begin(); rang = geldRang(gebied(G.sim.s.x), K); fx.geld = rang;
     for (let i = 0; i < E.length; i++) {
-      const e = E[i], x = lerp(e.px, e.x, k), y = lerp(e.py, e.y, k);
+      const e = E[i], y = lerp(e.py, e.y, k), x = wormD !== null && e.rit ? e.x + wormD : lerp(e.px, e.x, k);
       if (e.type === 'ster') {
         if (Math.abs(x - G.cam.x) < G.cam.h * camera.aspect * 0.5 + 2 && Math.abs(y - G.cam.y) < G.cam.h * 0.5 + 2) { const so = geldSoort(Math.min(5, geldRang(gebied(e.x), K) + (e.rijk ? 2 : 0)), e.id * 0.618034 % 1); const a = t * 3.2 + e.ph; _q.setFromEuler(_e.set(0.2 * Math.sin(a * 0.7), (so > 1 ? 0.3 : 0.6) * Math.sin(a), 0.16 * Math.sin(a * 1.3))); { const o = y < -0.5 || (e.rit && G.sim.s.mode === 'worm') ? AARDE_Z + 0.8 : 0; _p.set(x, y + Math.sin(t * 3 + e.x) * 0.1 + 0.24 * o, o); } _s.setScalar(so === 4 ? 1.0 : 0.86); _m.compose(_p, _q, _s); luchtGeld.zet(so, _m); }
         continue;
@@ -446,7 +446,7 @@ export function createGame({ scene, camera, world, actors, fx, sfx, ui, meta, on
   const aardKlets = (x, y, n, p, k = [0x9a6a70, 0x7a4a5a, 0x5a3458]) => burst('brok', x, y, { n, power: p, vx: G.sim.s.vx * XK * 0.5, kleuren: k, diep: AARDE_Z + 1 });
   // de deuk met barsten die hij in de zwam achterlaat
 const deukplek = (() => { const S = new THREE.Shape(); S.moveTo(0.05, 2.1); for (let i = 0; i <= 12; i++) { const a = 1.45 - i / 12 * 2.9, q = i % 2 ? 0.55 : 1.9 + 0.7 * Math.sin(i * 2.7); S.lineTo(Math.cos(a) * q, Math.sin(a) * q * 1.15); } S.lineTo(0.05, -2.1); const m = new THREE.Mesh(new THREE.ShapeGeometry(S), new THREE.MeshBasicMaterial({ color: 0x1d1240, transparent: true, opacity: 0.55, depthWrite: false })); m.visible = false; scene.add(m); return m; })();
-  let bovenWeg = false, mijnCy = -8, mijnCh = 22, onder = 0, wormHoog = 0, wormLaag = 0;
+  let bovenWeg = false, mijnCy = -8, mijnCh = 22, onder = 0, wormHoog = 0, wormLaag = 0, wormX = 0, wormSlip = 0;
   let hogR = 0, hogG = 0, bijT = 0, zit = 1.6;      // zo hoog zit Snuf op de berg geld in de Geldkar
   function syncHero(k, dt) {
     const s = G.sim.s, r = G.hero.root;
@@ -501,6 +501,7 @@ const deukplek = (() => { const S = new THREE.Shape(); S.moveTo(0.05, 2.1); for 
           const m = 1.45, eind = s.vf === 2 ? clamp(1 - (s.modeMax - s.modeT) / 0.34, 0, 1) : 0, val = s.vf === 2 && !s.open && eind <= 0, z = heroRot = vogelZ = damp(vogelZ, (val ? -0.62 - clamp(-s.vy, 0, 50) * 0.014 : clamp(s.vy * 0.014, -0.5, 0.38)) + 0.75 * eind, val ? 9 : 13, dt), c = Math.cos(z), q = Math.sin(z), ox = -0.15 * m, oy = (1.72 - 0.26 * (vogelD = damp(vogelD, val ? 1 : 0, 12, dt))) * m;
           a.root.scale.setScalar(m); a.root.rotation.z = z; a.root.position.set(x - ox * c + oy * q, y - ox * q - oy * c, -0.2); r.position.set(x + (ST.n === 5 ? 0.08 : -0.1) * c, y - 0.05 - (ST.n === 5 ? 0.16 : 0.42), ST.n === 5 ? 0.1 : 0.85); r.rotation.z = z; }      // schrijlings op zijn rug: been vóór het lijf, voorste vleugel daar weer vóór
         else if (G.rideKind === 'worm') {      // de leden volgen het gegraven spoor; Snuf zit op het derde lid
+          if (!spoor.length) { wormX = x; } else { const d = x - wormX, e = Math.max(0, d - WORM.GROND * dt); wormX = x; wormSlip += e; for (const q of spoor) q[0] += e; }      // de aarde schuift rustig voorbij, hoe hard je ook gaat; daardoor zie je hem ook echt omhoog en omlaag sturen
           if (!spoor.length) for (let i = 0; i < 60; i++) spoor.push([x - i * 0.32, y + 1 + i * 0.30]); const h = spoor[0]; if (Math.hypot(x - h[0], y + 1 - h[1]) > 0.05) { spoor.unshift([x, y + 1]); if (spoor.length > 260) spoor.length = 260; }
           let i = 0, over = 0, px = x, py = y + 1; const stap = 0.375 * big; for (let k = 0; k < 24; k++) { let nood = k ? stap : 0; while (nood > 0 && i < spoor.length) { const q = spoor[i], d = Math.hypot(q[0] - px, q[1] - py); if (d >= nood) { px += (q[0] - px) * nood / d; py += (q[1] - py) * nood / d; nood = 0; } else { nood -= d; px = q[0]; py = q[1]; i++; } } LEDEN[k][0] = (px - x) / big; LEDEN[k][1] = (py - y - 1) / big; }
           for (let k = 1; k < 24; k++) LEDEN[k][1] += (0.07 + 0.20 * clamp((k - 5) / 9, 0, 1)) * Math.min(1, k / 3) * Math.sin(k * 0.52 - t * 11);      // kronkelt ook in zijn eigen lijf
@@ -564,7 +565,7 @@ function slakLont(a, s, x, y, z, dt) {      // alleen de raket gloeit rood en kn
         const s0 = G.sim.s, valt = s0.mode === 'maan' && s0.fase === 2, dak = !fly || valt || (s0.mode === 'maan' && s0.fase === 3) ? 0 : clamp((s0.y - MAAN + 95) / 70, 0, 1); const los = valt && s0.valT > 1.5; dakK = snap ? 0 : damp(dakK, valt && !los ? 1 : dak, valt ? 3.2 : 4, dt); valK = snap ? 0 : damp(valK, los ? 1 : 0, valt ? 4 : 9, dt); if (s0.mode === 'maan' && s0.fase < 3) { const u = s0.fase === 1 ? 0 : clamp((s0.valT - 0.95) / 0.8, 0, 1), k = 1 - u * u * (3 - 2 * u), D = clamp(s0.modeT / 1.6, 0, 1); c.y += k * (MAAN - hero2.y - c.h * 0.29 * D); }      // het beeld blijft bij de wolk hangen en zakt langzaam naar de onderkant, tot het brok eruit schiet
         if (valK > 0.002) { const oud = c.h, bo = hero2.y - c.y; c.h = lerp(c.h, 21, valK); c.y = hero2.y - bo * c.h / oud + 0.13 * c.h * valK; c.x = hero2.x + (c.x - hero2.x) * c.h / oud; } if (dakK > 0.002) c.y += c.h * 0.30 * dakK;
       }
-      { const w = fly && G.sim.s.mode === 'worm'; onder = snap || !fly ? 0 : damp(onder, w ? 1 : 0, w ? 7 : 5, dt); if (onder > 0.002) { const u = onder; wormHoog = damp(wormHoog, w ? clamp((hero2.y + 2.4) * 0.98, 0, 9) : 0, 9, dt); c.h = lerp(c.h, 21, u); wormLaag = damp(wormLaag, w ? Math.min(0, hero2.y + 8.6) : 0, 12, dt); c.y = lerp(c.y, -4.6 + wormHoog + wormLaag, u); } else wormHoog = wormLaag = 0; aarde.sync(fly && (w || onder > 0.01), c.x, hero2.x + 0.5, hero2.y + 1, w, G.sim.s.rotsen, c.y); edel.sync(fly && w ? G.sim.s.diam : null, c.x, c.h * asp, t); if (!w && onder <= 0.01 && aardeVuil) { aarde.wis(); aardeVuil = false; } if (w) aardeVuil = true; }
+      { const w = fly && G.sim.s.mode === 'worm'; onder = snap || !fly ? 0 : damp(onder, w ? 1 : 0, w ? 7 : 5, dt); if (onder > 0.002) { const u = onder; wormHoog = damp(wormHoog, w ? clamp((hero2.y + 2.4) * 0.98, 0, 9) : 0, 9, dt); c.h = lerp(c.h, 21, u); wormLaag = damp(wormLaag, w ? Math.min(0, hero2.y + 8.6) : 0, 12, dt); c.y = lerp(c.y, -4.6 + wormHoog + wormLaag, u); } else wormHoog = wormLaag = 0; aarde.sync(fly && (w || onder > 0.01), c.x, hero2.x + 0.5, hero2.y + 1, w, G.sim.s.rotsen, c.y, wormSlip, hero2.x - G.sim.s.x); edel.sync(fly && w ? G.sim.s.diam : null, c.x, c.h * asp, t, hero2.x - G.sim.s.x, G.sim.s.rotsen); if (!w && onder <= 0.01 && aardeVuil) { aarde.wis(); aardeVuil = false; } if (w) aardeVuil = true; }
     }
     if (G.phase !== 'titel') { const s0 = G.sim.s, m = fly && s0.mijn, diep = m && m.fase && m.u < m.eind + 5 && m.u > 4; if (m && m.fase) mijnNa = { ...m, na: 0 }; else if (mijnNa && ((mijnNa.na += dt) > 1.1 || !fly || snap)) mijnNa = null; else if (mijnNa) mijnNa.ux = mijnNa.u += s0.vx * XK * dt; mijnK = snap || !fly ? 0 : damp(mijnK, diep ? 1 : 0, diep ? 8 : 6, dt); if (mijnK > 0.002) { const M = m && m.fase ? m : null; if (M) { const vooruit = Math.min(M.eind, M.u + 13), y1 = G.sim.mijnY(M, vooruit); mijnCy = mijnK < 0.05 ? hero2.y * 0.62 + y1 * 0.38 + 1.4 : damp(mijnCy, M.rond ? M.rond.y + 5.5 : (M.los ? Math.max(hero2.y - 3, G.sim.mijnY(M, M.u)) + 1.5 : hero2.y) * 0.62 + y1 * 0.38 + 1.4, M.rond ? 5 : 6.5, dt); mijnCh = damp(mijnCh, 21.5 + 5 * clamp((M.v - 40) / 20, 0, 1), 2.2, dt); } c.h = lerp(c.h, mijnCh, mijnK); c.y = lerp(c.y, mijnCy, mijnK); c.x = lerp(c.x, hero2.x + 0.32 * c.h * asp, mijnK); } } mijn.sync(!fly ? null : G.sim.s.mijn ? (G.sim.s.mijn.u > -60 ? G.sim.s.mijn : null) : mijnNa, hero2.x, c.x, c.h * asp, t, c.y);
     rideUp = damp(rideUp, G.ride ? { vuurvogel: 1.5, hemelpijl: 1.5 }[G.rideKind] || 0 : 0, 10, dt); dreun = damp(dreun, 0, 16, dt); shake = Math.max(0, shake - dt * 4.5);

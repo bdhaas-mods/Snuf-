@@ -833,8 +833,8 @@ export function createWorld(scene, opts = {}) {
 export const AARDE_Z = 4.2;
 export function maakAarde(scene) {
   const N = 256, D = new Float32Array(N * 4).fill(99), T = new THREE.DataTexture(D, N, 1, THREE.RGBAFormat, THREE.FloatType); T.minFilter = T.magFilter = THREE.NearestFilter; T.wrapS = THREE.RepeatWrapping; T.needsUpdate = true;
-  const u = { uP: { value: T }, uKop: { value: new THREE.Vector3(0, 0, 0) }, uR: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 99, 0, 0)) }, uInk: SU.uInk };
-  const M = new THREE.Mesh(new THREE.PlaneGeometry(64, 30), new THREE.ShaderMaterial({ toneMapped: false, uniforms: u, vertexShader: `varying vec2 w; void main(){ vec4 q = modelMatrix * vec4(position, 1.0); w = vec2(q.x, q.y - 0.24 * q.z); gl_Position = projectionMatrix * viewMatrix * q; }`, fragmentShader: `precision highp float; varying vec2 w; uniform sampler2D uP; uniform vec3 uKop, uInk; uniform vec4 uR[12];
+  const u = { uP: { value: T }, uKop: { value: new THREE.Vector3(0, 0, 0) }, uS: { value: 0 }, uR: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 99, 0, 0)) }, uInk: SU.uInk };
+  const M = new THREE.Mesh(new THREE.PlaneGeometry(64, 30), new THREE.ShaderMaterial({ toneMapped: false, uniforms: u, vertexShader: `varying vec2 w; uniform float uS; void main(){ vec4 q = modelMatrix * vec4(position, 1.0); w = vec2(q.x - uS, q.y - 0.24 * q.z); gl_Position = projectionMatrix * viewMatrix * q; }`, fragmentShader: `precision highp float; varying vec2 w; uniform sampler2D uP; uniform vec3 uKop, uInk; uniform vec4 uR[12];
 float h1(float n){ return fract(sin(n * 127.1) * 43758.5453); } float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float gol(float x, float f){ return sin(x * f) + 0.5 * sin(x * f * 2.3 + 1.7) + 0.3 * sin(x * f * 4.1 + 0.6); }
 float ras(vec2 p, float k){ vec2 g = mat2(0.7071, -0.7071, 0.7071, 0.7071) * p * 5.2; float r = length(fract(g) - 0.5), a = fwidth(g.x) * 0.9; return smoothstep(-a, a, k * 0.76 - r); }
@@ -862,9 +862,9 @@ void main(){
 }` })); M.frustumCulled = false; M.visible = false; M.name = 'aarde'; scene.add(M); let vorig = null;
   return { mesh: M, wis() { D.fill(99); T.needsUpdate = true; vorig = null; },
     /** kop van de worm (midden van de gang) en de rotsen van deze rit */
-    sync(aan, camX, x, y, graaft, rotsen, camY = 0) { M.visible = aan; if (!aan) return; M.position.set(camX, Math.min(-15, camY) + 0.24 * AARDE_Z, AARDE_Z); u.uKop.value.set(graaft ? x : u.uKop.value.x, graaft ? y : u.uKop.value.y, 0);
+    sync(aan, camX, x, y, graaft, rotsen, camY = 0, slip = 0, dr = 0) { M.visible = aan; if (!aan) return; x -= slip; u.uS.value = slip; M.position.set(camX, Math.min(-15, camY) + 0.24 * AARDE_Z, AARDE_Z); u.uKop.value.set(graaft ? x : u.uKop.value.x, graaft ? y : u.uKop.value.y, 0);
       if (graaft) { const van = vorig || [x, y], a = Math.floor(van[0] / 0.5), b = Math.ceil(x / 0.5) + 5; for (let i = a; i <= b; i++) { const q = x > van[0] ? Math.min(1, Math.max(0, (i * 0.5 - van[0]) / (x - van[0]))) : 1; D[(((i % N) + N) % N) * 4] = van[1] + (y - van[1]) * q; } for (let i = b + 1; i < b + 90; i++) D[(((i % N) + N) % N) * 4] = 99; vorig = [x, y]; T.needsUpdate = true; }
-      let n = 0; for (const r of rotsen || []) if (r.heel && Math.abs(r.x - camX) < 31 && n < 12) u.uR.value[n++].set(r.x, r.y, r.r, r.ph); for (; n < 12; n++) u.uR.value[n].z = 0; } };
+      let n = 0; for (const r of rotsen || []) if (r.heel && Math.abs(r.x + dr - camX) < 31 && n < 12) u.uR.value[n++].set(r.x + dr - slip, r.y, r.r, r.ph); for (; n < 12; n++) u.uR.value[n].z = 0; } };
 }
 /** één decorstuk los, voor tests/p2kijk.html */
 export function losDecor(name) {
