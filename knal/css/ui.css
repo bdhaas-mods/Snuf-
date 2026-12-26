@@ -111,7 +111,7 @@ h1,h2,h3,p{margin:0}
 @keyframes sleep{0%{transform:translate(0,0) scale(1.15);opacity:0}14%{transform:none;opacity:1}62%{transform:translate(-6.6rem,1.9rem);opacity:1}72%{transform:translate(-6.6rem,1.9rem) scale(1.2);opacity:1}86%,100%{transform:translate(-6.6rem,1.9rem) scale(1.3);opacity:0}}
 @keyframes spoor{to{stroke-dashoffset:-34}}
 .tip{transition:opacity .15s;position:absolute!important;left:50%;bottom:calc(.9rem + var(--sb));transform:translateX(-50%) rotate(-1deg);font-size:1.35rem;color:#fff;text-align:center;white-space:nowrap}
-.kaarten{flex-direction:column;align-items:flex-end;gap:.5rem}
+.kaarten{flex-direction:column;align-items:flex-end;gap:.4rem}.ro.kaarten{bottom:auto;top:calc(.7rem + var(--st,0px))}      /* rechtsboven: de portier en zijn schild blijven vrij */
 .kchip{font-size:1rem;padding:.1rem .8rem .3rem .5rem;opacity:.95}
 .kchip .ic{width:2.1rem;height:2.1rem}
 .kchip.aan{background:linear-gradient(#ffe97a,#ffc12e);box-shadow:inset 0 .18rem 0 #fffbd8,inset 0 -.36rem 0 #e8871c,0 .28rem 0 var(--ink),0 0 1.2rem #ffd84a}
