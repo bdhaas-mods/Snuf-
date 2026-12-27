@@ -16,17 +16,17 @@ export class Film {
   // ---------- plaatjes ----------
   /** f(P) → plaatje op maat. o.k = grootte waarop hij gebruikt wordt; o.rand = [kleur, dx, dy, sterkte] randlicht van die kant; o.voet = schaduw onderin (0..1); o.zij = [kleur, dx, dy, a] vormschaduw aan de andere kant */
   prent(f, o = {}) {
-    const m = new Pen(null, true); f(m); let [x0, y0, x1, y1] = o.vak || m.b; x0 -= 0.05; y0 -= 0.05; x1 += 0.05; y1 += 0.05; const s = Math.min(this.S * (o.k || 1), 2000 / (x1 - x0), 2000 / (y1 - y0)), q = doek((x1 - x0) * s, (y1 - y0) * s), x = q.getContext('2d'); x.setTransform(s, 0, 0, -s, -x0 * s, y1 * s); f(new Pen(x, false)); x.setTransform(1, 0, 0, 1, 0, 0);
+    const m = new Pen(null, true); f(m); let [x0, y0, x1, y1] = o.vak || m.b; x0 -= 0.05; y0 -= 0.05; x1 += 0.05; y1 += 0.05; if (o.breed) { x0 = Math.max(x0, -o.breed); x1 = Math.min(x1, o.breed); } const mx = o.max || 2700; const s = Math.min(this.S * (o.k || 1), mx / (x1 - x0), mx / (y1 - y0)), q = doek((x1 - x0) * s, (y1 - y0) * s), x = q.getContext('2d'); x.setTransform(s, 0, 0, -s, -x0 * s, y1 * s); f(new Pen(x, false)); x.setTransform(1, 0, 0, 1, 0, 0);
     const strook = (kl, dx, dy, a) => { const r = doek(q.width, q.height), y = r.getContext('2d'); const L = Math.hypot(dx, dy) || 1, i = o.inkt ?? 0.045, ix = dx / L * i, iy = dy / L * i; y.drawImage(q, -ix * s, iy * s); y.globalCompositeOperation = 'destination-out'; y.drawImage(q, -(dx + ix) * s, (dy + iy) * s); y.globalCompositeOperation = 'source-in'; y.fillStyle = kl; y.fillRect(0, 0, r.width, r.height); x.globalCompositeOperation = 'source-atop'; x.globalAlpha = a; x.drawImage(r, 0, 0); x.globalAlpha = 1; };
     if (o.zij) strook(...o.zij); if (o.voet) { const g = x.createLinearGradient(0, q.height, 0, q.height * 0.35); g.addColorStop(0, `rgba(38,12,92,${o.voet})`); g.addColorStop(1, 'rgba(38,12,92,0)'); x.globalCompositeOperation = 'source-atop'; x.fillStyle = g; x.fillRect(0, 0, q.width, q.height); } if (o.rand) strook(...o.rand);
-    return { q, x0, y0, x1, y1 };
+    return { q, x0, y0, x1, y1, s };
   }
   /** plaatje met een naam: pas getekend als het nodig is (of alvast, zie vooruit) */
   p(naam, f, o) { let r = this.pl.get(naam); if (!r) { r = this.prent(f, o); this.pl.set(naam, r); } return r; }
   zet(p, x = 0, y = 0, o = {}) {
     const c = this.c; c.save(); c.translate(x, y); if (o.rz) { c.translate(o.px || 0, o.py || 0); c.rotate(o.rz); c.translate(-(o.px || 0), -(o.py || 0)); } const s = o.s ?? 1; c.scale(s * (o.sx ?? 1), s * (o.sy ?? 1)); if (o.a !== undefined) c.globalAlpha *= o.a; this.plak(p); c.restore();
   }
-  plak(p) { const c = this.c; let q = p.q; if (this.sil) { if (!p.sil) { const k = 0.6, r = p.sil = doek(p.q.width * k, p.q.height * k), y = r.getContext('2d'); y.drawImage(p.q, 0, 0, r.width, r.height); y.globalCompositeOperation = 'source-in'; y.fillStyle = '#1a0a4a'; y.fillRect(0, 0, r.width, r.height); } q = p.sil; } c.scale(1, -1); c.drawImage(q, p.x0, -p.y1, p.x1 - p.x0, p.y1 - p.y0); c.scale(1, -1); }
+  plak(p) { const c = this.c; let q = p.q; if (this.meet && !this.sil) { const m = c.getTransform(), r = Math.hypot(m.a, m.b) / p.s; if (r > (p.mr || 0)) p.mr = r; } if (this.sil) { if (!p.sil) { const k = 0.6, r = p.sil = doek(p.q.width * k, p.q.height * k), y = r.getContext('2d'); y.drawImage(p.q, 0, 0, r.width, r.height); y.globalCompositeOperation = 'source-in'; y.fillStyle = '#1a0a4a'; y.fillRect(0, 0, r.width, r.height); } q = p.sil; } c.scale(1, -1); c.drawImage(q, p.x0, -p.y1, p.x1 - p.x0, p.y1 - p.y0); c.scale(1, -1); }
   // ---------- camera ----------
   cam(x, y, z = 1, rz = 0) { this.k = { x, y, z, rz }; this.zicht(1); }
   /** diepte: 1 = waar de poppetjes staan, 0 = oneindig ver, > 1 = vlak voor de lens */

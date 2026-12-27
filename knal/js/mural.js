@@ -4,7 +4,7 @@ import { TAU, lerp, gok } from './film.js';
 import { hoekig, donker } from './p2.js';
 export const K = { goud: '#ffc65a', gouddonk: '#a8662a', room: '#ffeccb', koraal: '#ea6450', turk: '#40c4b4', turkd: '#1f7f86', nacht: '#1b1147', steen: '#43367c', paars: '#9a5ad0', groen: '#8fce5a' };
 export function Mural(F) {
-  const R = { k: 1.15, inkt: 0.05, rand: ['#fff3c8', -0.025, 0.03, 0.55], zij: ['#1b1147', 0.03, -0.035, 0.35] }, P = (n, f, o) => F.p('mu_' + n, f, { ...R, ...o });
+  const R = { k: 1.32, max: 3000, inkt: 0.05, rand: ['#fff3c8', -0.025, 0.03, 0.55], zij: ['#1b1147', 0.03, -0.035, 0.35] }, P = (n, f, o) => F.p('mu_' + n, f, { ...R, ...o });
   const ring = (x, y, r, n = 24) => Array.from({ length: n }, (_, i) => [x + Math.cos(i / n * TAU) * r, y + Math.sin(i / n * TAU) * r]);
   const krul = (x, y, r, w = 1.6, d = 1, h = 0) => Array.from({ length: 22 }, (_, i) => { const k = i / 21, a = h + d * k * w * TAU, q = r * (1 - k * 0.9); return [x + Math.cos(a) * q, y + Math.sin(a) * q]; });
   /** de wand: grote stenen blokken, 20 m breed */
@@ -14,16 +14,16 @@ export function Mural(F) {
       for (let q = 0; q < 5; q++) { const sx = lerp(a + 0.3, e - 0.3, gok(i * 7 + q)), sy = lerp(o + 0.2, h - 0.2, gok(i * 3 + q)); Q.stip(sx, sy, 0.05 + 0.10 * gok(i + q), 0.03 + 0.03 * gok(i + q * 2), q % 2 ? '#3b2a5c' : '#6f5590', 0, 0.6); }
       x += b; } }
     for (let n = 0; n < 5; n++) { let x = -9 + 18 * gok(n + v * 9), y = 9.5 * gok(n + 3 + v); const L = [[x, y]]; for (let q = 0; q < 6; q++) { x += 0.35 * (gok(n * 9 + q) - 0.35); y -= 0.32; L.push([x, y]); } Q.lijn(hoekig(L), 0.045, '#1f1547', { punt: 1 }); Q.lijn(hoekig(L.map(([a, b]) => [a + 0.03, b - 0.02])), 0.016, '#7a6cb8', { punt: 1 }); }
-  }, { k: 1, vak: [-10.05, -1, 10.05, 10.6] });
+  }, { k: 1.32, max: 3000, vak: [-10.05, -1, 10.05, 10.6] });
   /** gouden band met tekens, 20 m breed */
   const fries = () => P('fries', (Q) => {
     const b = 10.05; Q.vlek(hoekig([[-b, 0], [b, 0], [b, 0.86], [-b, 0.86]]), '#1b1147'); Q.vlek(hoekig([[-b, 0.06], [b, 0.06], [b, 0.80], [-b, 0.80]]), '#2f2160'); for (const y of [0.10, 0.76]) { Q.lijn([[-b, y], [b, y]], 0.09, K.gouddonk); Q.lijn([[-b, y + 0.015], [b, y + 0.015]], 0.045, K.goud); }
     for (let i = 0; i < 20; i++) { const x = -b + 0.5 + i * 1.005, g = i % 5, w = 0.05, y = 0.43; if (g === 0) { Q.stip(x, y, 0.17, 0.17, K.goud); Q.stip(x + 0.07, y + 0.02, 0.13, 0.13, '#2f2160'); } else if (g === 1) { Q.vlek([[x - 0.20, y], [x - 0.12, y + 0.16], [x + 0.12, y + 0.16], [x + 0.20, y]], K.koraal); Q.lijn([[x, y], [x, y - 0.18]], 0.08, K.room); } else if (g === 2) Q.lijn(krul(x, y, 0.19), w, K.turk); else if (g === 3) for (const d of [-0.14, 0, 0.14]) Q.lijn(hoekig([[x - 0.18, y + d * 0.8 - 0.05], [x, y + d * 0.8 + 0.05], [x + 0.18, y + d * 0.8 - 0.05]]), w, K.goud); else { Q.stip(x, y, 0.20, 0.10, K.room); Q.stip(x, y, 0.07, 0.07, '#2f2160'); } }
-  }, { k: 1, rand: null, zij: null });
+  }, { k: 1.32, max: 3000, rand: null, zij: null });
   const zuil = () => P('zuil', (Q) => {
     const v = hoekig([[-0.62, -1], [0.62, -1], [0.52, 9.9], [-0.52, 9.9]]); Q.vorm(v, '#5a4c9c', { ink: 0.07, schaduw: false }); Q.binnen(v, (S) => { S.vlek(hoekig([[0.18, -1], [0.7, -1], [0.7, 10], [0.18, 10]]), '#2c2160', 0.6); S.vlek(hoekig([[-0.7, -1], [-0.36, -1], [-0.36, 10], [-0.7, 10]]), '#8676c8', 0.5); for (let i = 0; i < 7; i++) S.lijn(krul(0, 2.0 + i * 0.95, 0.27, 1.5, i % 2 ? 1 : -1), 0.07, i % 2 ? K.turk : K.goud); }); Q.rand(v, 0.07);
     for (const y of [1.1, 8.2]) { Q.vorm(hoekig([[-0.78, y - 0.24], [0.78, y - 0.24], [0.70, y + 0.24], [-0.70, y + 0.24]]), K.goud, { ink: 0.06, schaduw: K.gouddonk, diep: 0.25 }); Q.stip(0, y, 0.13, 0.13, K.koraal); }
-  }, { k: 1 });
+  }, { k: 1.32 });
   // ---- de hemel ----
   const stralen = () => P('stralen', (Q) => { for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, l = i % 2 ? 1.92 : 2.15, d = i % 2 ? 0.07 : 0.10; Q.vorm(hoekig([[Math.cos(a - d) * 1.55, Math.sin(a - d) * 1.55], [Math.cos(a) * l, Math.sin(a) * l], [Math.cos(a + d) * 1.55, Math.sin(a + d) * 1.55]]), i % 2 ? '#7f8fe0' : '#dfe6ff', { ink: 0.05, schaduw: false }); } });
   const maan = (open = 0) => P('maan' + open, (Q) => {
@@ -36,7 +36,7 @@ export function Mural(F) {
     const b = 9.35, H = [[[-b, 1.2], [-7.4, 2.5], [-5.2, 1.3], [-3.0, 2.1], [-0.6, 1.0], [2.0, 2.0], [4.6, 1.2], [7.2, 2.6], [b, 1.4]], [[-b, 0.8], [-6.2, 1.3], [-3.6, 0.6], [0, 0.95], [3.4, 0.6], [6.0, 1.3], [b, 0.8]]], kl = kleur ? ['#2f8f8a', '#5fb35a'] : ['#6c639c', '#7f76ac'], st = kleur ? ['#7fe0c8', '#d6f08a'] : ['#8a81b8', '#9d94c6'];
     H.forEach((h, l) => { const v = [[-b, 0, 1], [h[0][0], h[0][1], 1], ...h.slice(1, -1), [h[h.length - 1][0], h[h.length - 1][1], 1], [b, 0, 1]]; Q.vorm(v, kl[l], { ink: 0.06, schaduw: false }); Q.binnen(v, (S) => { for (let q = 1; q < 6; q++) S.lijn(h.map(([x, y]) => [x, y - q * 0.27]), 0.05, st[l]); }); Q.rand(v, 0.06); });
     if (kleur) for (let i = 0; i < 11; i++) { const x = -8.6 + i * 1.7 + 0.5 * gok(i), y = 0.55 + 0.25 * gok(i + 4), h = 0.8 + 0.7 * gok(i + 8), k = [K.koraal, K.goud, K.paars][i % 3]; if (Math.abs(x) < 1.6) continue; Q.lijn([[x, y], [x + 0.06, y + h]], 0.09, K.room, { ink: 0.03 }); if (i % 2) { Q.vorm([[x - 0.42, y + h - 0.06, 1], [x - 0.30, y + h + 0.26], [x + 0.06, y + h + 0.40], [x + 0.42, y + h + 0.26], [x + 0.54, y + h - 0.06, 1]], k, { ink: 0.045, schaduw: false }); for (const d of [-0.18, 0.06, 0.30]) Q.stip(x + d, y + h + 0.12, 0.05, 0.05, K.room); } else { Q.lijn(krul(x + 0.06 + 0.2, y + h, 0.22, 1.4, 1, 3.14), 0.08, k); for (const s of [-1, 1]) Q.vorm([[x, y + h * 0.4], [x + s * 0.28, y + h * 0.55], [x + s * 0.34, y + h * 0.75], [x + s * 0.08, y + h * 0.58]], K.groen, { ink: 0.035, schaduw: false }); } }
-  }, { k: 1 });
+  }, { k: 1.32 });
   /** de maansteen als schildering */
   const steen = () => P('steen', (Q) => { const v = hoekig([[0, -0.52], [-0.40, -0.18], [-0.40, 0.24], [0, 0.56], [0.40, 0.24], [0.40, -0.18]]); Q.vorm(v, '#c9fff2', { ink: 0.055, schaduw: K.turk, diep: 0.16 }); Q.lijn(hoekig([[-0.40, 0.24], [0, 0.06], [0.40, 0.24]]), 0.035, K.turkd); Q.lijn([[0, 0.06], [0, -0.5]], 0.035, K.turkd); Q.stip(0, 0.30, 0.10, 0.07, '#ffffff'); }, { k: 1.4 });
   // ---- de Oeroude ----

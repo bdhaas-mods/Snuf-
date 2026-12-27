@@ -243,13 +243,13 @@ export const sfx = {
       out = g; FX[n](t + 0.001, o); out = null;
     } catch (e) { out = null; }
   },
-  /** het beginverhaal: vertelstem + eigen muziek. laad() mag vast vooruit; start() geeft een klok terug waar het beeld op meeloopt */
+  /** het beginverhaal: eigen muziek. laad() mag vast vooruit; start() geeft een klok terug waar het beeld op meeloopt */
   verhaal: {
-    ruw: null, laad() { return this.ruw ||= Promise.all(['v_stem', 'v_muziek'].map((n) => fetch(new URL(`../audio/${n}.mp3`, import.meta.url)).then((r) => { if (!r.ok) throw new Error(n + ' ' + r.status); return r.arrayBuffer(); }))).catch((e) => { this.ruw = null; throw e; }); },
+    ruw: null, laad() { return this.ruw ||= Promise.all(['v_muziek'].map((n) => fetch(new URL(`../audio/${n}.mp3`, import.meta.url)).then((r) => { if (!r.ok) throw new Error(n + ' ' + r.status); return r.arrayBuffer(); }))).catch((e) => { this.ruw = null; throw e; }); },
     async start() {
-      const ab = await this.laad(); unlock(); if (!ctx) throw new Error('geen geluid'); const [st, mu] = await Promise.all(ab.map((b) => ctx.decodeAudioData(b.slice(0)))); if (ctx.state !== 'running') await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 400))]); if (ctx.state !== 'running') throw new Error('geluid staat stil');
-      const t0 = ctx.currentTime + 0.08, gs = G(onFx ? 1.12 : 0), gm = G(onMu ? 0.52 : 0), L = [[st, gs], [mu, gm]].map(([b, g]) => { const s = ctx.createBufferSource(); s.buffer = b; s.connect(g); g.connect(master); s.start(t0); return s; });
-      return { get loopt() { return ctx.state === 'running'; }, tijd: () => ctx.currentTime - t0, stop() { const t = ctx.currentTime; for (const g of [gs, gm]) { g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.35); } for (const s of L) try { s.stop(t + 0.4); } catch (e) {} } };
+      const ab = await this.laad(); unlock(); if (!ctx) throw new Error('geen geluid'); const [mu] = await Promise.all(ab.map((b) => ctx.decodeAudioData(b.slice(0)))); if (ctx.state !== 'running') await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 400))]); if (ctx.state !== 'running') throw new Error('geluid staat stil');
+      const t0 = ctx.currentTime + 0.08, gm = G(onMu ? 0.52 : 0), L = [[mu, gm]].map(([b, g]) => { const s = ctx.createBufferSource(); s.buffer = b; s.connect(g); g.connect(master); s.start(t0); return s; });
+      return { get loopt() { return ctx.state === 'running'; }, tijd: () => ctx.currentTime - t0, stop() { const t = ctx.currentTime; for (const g of [gm]) { g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.35); } for (const s of L) try { s.stop(t + 0.4); } catch (e) {} } };
     },
   },
   lied(v) { if (!LIED_BPM[v] || v === lied) return; lied = v; if (cur && cur.name === 'vlucht') { weg(cur, ctx.currentTime, 0.08); cur = null; } BPM.vlucht = LIED_BPM[v]; for (const l of LAGEN.vlucht) { delete bank[l]; laadt[l] = 0; } },
