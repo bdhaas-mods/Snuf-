@@ -253,7 +253,8 @@ export const sfx = {
     },
   },
   lied(v) { if (!LIED_BPM[v] || v === lied) return; lied = v; if (cur && cur.name === 'vlucht') { weg(cur, ctx.currentTime, 0.08); cur = null; } BPM.vlucht = LIED_BPM[v]; for (const l of LAGEN.vlucht) { delete bank[l]; laadt[l] = 0; } },
-  music(name, intensity) { want = BPM[name] ? name : null; if (intensity !== undefined) inten = clamp(+intensity || 0); },
+  film: false,      // zolang het beginverhaal loopt mag geen ander liedje beginnen
+  music(name, intensity) { if (this.film) return; want = BPM[name] ? name : null; if (intensity !== undefined) inten = clamp(+intensity || 0); },
   riser(sec = 2) { try { if (speelt() && ctx.currentTime > cur.bouwT + 3 && ctx.currentTime > cur.dropT) riser(clamp(sec, 0.6, 5)); } catch (e) {} },
   drop() { try { if (speelt()) drop(); } catch (e) {} },
   wind() { const x = 0; /* geen windruis meer: die suisde bij hoge snelheid overal doorheen */ if (!ctx || !windG || Math.abs(x - wind) < 0.02) return; wind = x; to(windG.gain, x * x * 0.26, 0.1); to(windF.frequency, 260 + 1300 * x, 0.12); },
