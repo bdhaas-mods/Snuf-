@@ -19,18 +19,18 @@ html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(circle
 #deur button{width:100%;margin-top:10px;min-height:46px;border:3px solid #1d1240;border-radius:12px;background:#ffd84a;color:#1d1240;font:900 18px/1 system-ui,sans-serif;box-shadow:0 4px 0 #1d1240}
 #deur button:disabled{opacity:.6}
 #deur .fout{color:#ffe07a}
-#deur .rij{display:flex;gap:10px}#deur .rij button{flex:1.5}#deur .rij #deurplak{flex:1;background:#46d8c8}
+#deur .vak{position:relative}#deur #deurplak{position:absolute;left:50%;bottom:calc(100% + 7px);width:auto;min-width:130px;margin:0;transform:translateX(-50%);background:#46d8c8;animation:deurop .16s ease-out}#deurplak::after{content:'';position:absolute;left:50%;bottom:-9px;width:12px;height:12px;margin-left:-7px;background:#46d8c8;border:solid #1d1240;border-width:0 3px 3px 0;transform:rotate(45deg)}@keyframes deurop{from{transform:translateX(-50%) scale(.6)}}
 #deur [hidden]{display:none}
 @media(orientation:portrait){#deur{flex-direction:column}}
 @media(max-height:300px){#deur{align-items:flex-start}}
 </style>
 </head>
 <body>
-<div id="deur"><img src="icon-192.png" alt=""><form id="deurform" hidden autocomplete="off"><h1>Snuf Knalt!</h1><p id="deurtekst">Enter your key to play.</p><input id="deurkey" aria-label="Key" placeholder="SNUF-XXXX-XXXX-XXXX" maxlength="40" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false"><div class="rij"><button type="button" id="deurplak">Paste</button><button id="deurknop">Open</button></div></form><p id="deurlaad">Loading…</p></div>
+<div id="deur"><img src="icon-192.png" alt=""><form id="deurform" hidden autocomplete="off"><h1>Snuf Knalt!</h1><p id="deurtekst">Enter your key to play.</p><div class="vak"><input id="deurkey" aria-label="Key" placeholder="SNUF-XXXX-XXXX-XXXX" maxlength="40" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false"><button type="button" id="deurplak" hidden>Paste</button></div><button id="deurknop">Open</button></form><p id="deurlaad">Loading…</p></div>
 <script>
 // De deur: het spel staat hier versleuteld. Alleen met een key kan de telefoon het openen.
 (async function () {
-  var W = {"titel":"Snuf Knalt!","taal":"en","vraag":"Enter your key to play.","open":"Open","plak":"Paste","plakhulp":"No key found. Copy it, or use the clipboard on your keyboard.","laden":"Loading…","kijken":"One moment…","fout":"That key does not work.","verlopen":"Your key has stopped working. Enter a new one.","stuk":"Loading failed. Are you online?","oud":"Please update your browser first.","weer":"Try again"}, $ = function (i) { return document.getElementById(i); }, HOK = 'snuf-slot', S = null;
+  var W = {"titel":"Snuf Knalt!","taal":"en","vraag":"Enter your key to play.","open":"Open","plak":"Paste","plakhulp":"No key found. Just type it, small letters are fine too.","laden":"Loading…","kijken":"One moment…","fout":"That key does not work.","verlopen":"Your key has stopped working. Enter a new one.","stuk":"Loading failed. Are you online?","oud":"Please update your browser first.","weer":"Try again"}, $ = function (i) { return document.getElementById(i); }, HOK = 'snuf-slot', S = null;
   var basis = new URL('./', location.href).href, echt = window.fetch.bind(window), U = new TextEncoder(), D = new TextDecoder();
   function lees() { try { return localStorage.getItem(HOK); } catch (e) { return null; } }
   function zet(v) { try { v ? localStorage.setItem(HOK, v) : localStorage.removeItem(HOK); } catch (e) {} }
@@ -82,9 +82,13 @@ html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(circle
     if (M) return await start(M);
     toon(had ? W.verlopen : /^snuf/i.test(hek) ? W.fout : W.vraag, had || /^snuf/i.test(hek));
     // plakken: in de app via de app zelf, op de site via het klembord; lukt dat niet, dan het toetsenbord erbij
-    $('deurplak').onclick = async function () {
+    // tik op het vak: dan komt er 'Paste' boven te staan; typen haalt hem weer weg
+    $('deurkey').onclick = $('deurkey').onfocus = function () { $('deurplak').hidden = false; }; $('deurkey').oninput = function () { $('deurplak').hidden = true; };
+    document.addEventListener('pointerdown', function (e) { if ($('deurplak') && !e.target.closest('.vak')) $('deurplak').hidden = true; });
+    $('deurplak').onpointerdown = function (e) { e.preventDefault(); };
+    $('deurplak').onclick = async function () { $('deurplak').hidden = true;
       var t = ''; try { t = app ? await (await echt(basis + '_plak')).text() : await navigator.clipboard.readText(); } catch (e) {}
-      var k = vind(t); if (k) { $('deurkey').value = k; $('deurform').requestSubmit(); return; } $('deurkey').focus(); toon(W.plakhulp, true);
+      var k = vind(t); if (k) { $('deurkey').value = k; $('deurform').requestSubmit(); return; } $('deurkey').focus(); $('deurplak').hidden = true; toon(W.plakhulp, true);
     };
     $('deurkey').addEventListener('paste', function (e) { var k = vind(e.clipboardData && e.clipboardData.getData('text')); if (k) { e.preventDefault(); $('deurkey').value = k; $('deurform').requestSubmit(); } });
     $('deurform').onsubmit = async function (e) {
