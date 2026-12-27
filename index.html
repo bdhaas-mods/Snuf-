@@ -19,17 +19,18 @@ html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(circle
 #deur button{width:100%;margin-top:10px;min-height:46px;border:3px solid #1d1240;border-radius:12px;background:#ffd84a;color:#1d1240;font:900 18px/1 system-ui,sans-serif;box-shadow:0 4px 0 #1d1240}
 #deur button:disabled{opacity:.6}
 #deur .fout{color:#ffe07a}
+#deur .rij{display:flex;gap:10px}#deur .rij button{flex:1.5}#deur .rij #deurplak{flex:1;background:#46d8c8}
 #deur [hidden]{display:none}
 @media(orientation:portrait){#deur{flex-direction:column}}
 @media(max-height:300px){#deur{align-items:flex-start}}
 </style>
 </head>
 <body>
-<div id="deur"><img src="icon-192.png" alt=""><form id="deurform" hidden autocomplete="off"><h1>Snuf en de Reuzenvogel</h1><p id="deurtekst">Vul je key in om te spelen.</p><input id="deurkey" aria-label="Key" placeholder="SNUF-XXXX-XXXX-XXXX" maxlength="40" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false"><button id="deurknop">Openen</button></form><p id="deurlaad">Laden…</p></div>
+<div id="deur"><img src="icon-192.png" alt=""><form id="deurform" hidden autocomplete="off"><h1>Snuf en de Reuzenvogel</h1><p id="deurtekst">Vul je key in om te spelen.</p><input id="deurkey" aria-label="Key" placeholder="SNUF-XXXX-XXXX-XXXX" maxlength="40" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false"><div class="rij"><button type="button" id="deurplak">Plakken</button><button id="deurknop">Openen</button></div></form><p id="deurlaad">Laden…</p></div>
 <script>
 // De deur: het spel staat hier versleuteld. Alleen met een key kan de telefoon het openen.
 (async function () {
-  var W = {"titel":"Snuf en de Reuzenvogel","taal":"nl","vraag":"Vul je key in om te spelen.","open":"Openen","laden":"Laden…","kijken":"Even kijken…","fout":"Deze key werkt niet.","verlopen":"Je key werkt niet meer. Vul een nieuwe in.","stuk":"Laden mislukt. Heb je internet?","oud":"Werk eerst je browser bij.","weer":"Opnieuw"}, $ = function (i) { return document.getElementById(i); }, HOK = 'snuf-slot', S = null;
+  var W = {"titel":"Snuf en de Reuzenvogel","taal":"nl","vraag":"Vul je key in om te spelen.","open":"Openen","plak":"Plakken","plakhulp":"Geen key gevonden. Kopieer hem, of gebruik het klembord op je toetsenbord.","laden":"Laden…","kijken":"Even kijken…","fout":"Deze key werkt niet.","verlopen":"Je key werkt niet meer. Vul een nieuwe in.","stuk":"Laden mislukt. Heb je internet?","oud":"Werk eerst je browser bij.","weer":"Opnieuw"}, $ = function (i) { return document.getElementById(i); }, HOK = 'snuf-slot', S = null;
   var basis = new URL('./', location.href).href, echt = window.fetch.bind(window), U = new TextEncoder(), D = new TextDecoder();
   function lees() { try { return localStorage.getItem(HOK); } catch (e) { return null; } }
   function zet(v) { try { v ? localStorage.setItem(HOK, v) : localStorage.removeItem(HOK); } catch (e) {} }
@@ -41,6 +42,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(circle
   async function open(k, d) { return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: d.subarray(0, 12) }, k, d.subarray(12))); }
   async function uit(k, d) { return new Uint8Array(await new Response(new Blob([await open(k, d)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); }
   async function meester(kek) { var k = await aes(kek); for (var i = 0; i < S.sloten.length; i++) try { return await aes(await open(k, b64(S.sloten[i]))); } catch (e) {} return null; }
+  function vind(t) { var m = /SNUF(?:[ -]?[0-9A-Z]{4}){3}/i.exec(t || ''); return m ? m[0] : ''; }
   function schoon(t) { return t.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^SNUF/, '').replace(/O/g, '0').replace(/[IL]/g, '1'); }
   async function vanKey(t) { var k = await crypto.subtle.importKey('raw', U.encode(schoon(t)), 'PBKDF2', false, ['deriveBits']); return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: b64(S.zout), iterations: S.keer }, k, 256)); }
 
@@ -79,12 +81,18 @@ html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(circle
     if (!M && had) { M = await meester(b64(had)); if (!M) zet(null); }
     if (M) return await start(M);
     toon(had ? W.verlopen : /^snuf/i.test(hek) ? W.fout : W.vraag, had || /^snuf/i.test(hek));
+    // plakken: in de app via de app zelf, op de site via het klembord; lukt dat niet, dan het toetsenbord erbij
+    $('deurplak').onclick = async function () {
+      var t = ''; try { t = app ? await (await echt(basis + '_plak')).text() : await navigator.clipboard.readText(); } catch (e) {}
+      var k = vind(t); if (k) { $('deurkey').value = k; $('deurform').requestSubmit(); return; } $('deurkey').focus(); toon(W.plakhulp, true);
+    };
+    $('deurkey').addEventListener('paste', function (e) { var k = vind(e.clipboardData && e.clipboardData.getData('text')); if (k) { e.preventDefault(); $('deurkey').value = k; $('deurform').requestSubmit(); } });
     $('deurform').onsubmit = async function (e) {
       e.preventDefault(); if ($('deurknop').disabled) return; $('deurknop').disabled = true; $('deurtekst').textContent = W.kijken; $('deurtekst').className = '';
       try { var k = await vanKey($('deurkey').value), m = await meester(k); if (!m) return toon(W.fout, true); zet(btoa(String.fromCharCode.apply(null, k))); $('deurkey').blur(); await start(m); } catch (x) { stuk(x); }
     };
   } catch (x) { stuk(x); }
-  function stuk(x) { console.error('deur', x); if (!$('deurform')) return; toon(x && x.message === 'oud' ? W.oud : W.stuk, true); $('deurkey').hidden = true; $('deurknop').textContent = W.weer; $('deurform').onsubmit = function (e) { e.preventDefault(); location.reload(); }; }
+  function stuk(x) { console.error('deur', x); if (!$('deurform')) return; toon(x && x.message === 'oud' ? W.oud : W.stuk, true); $('deurkey').hidden = $('deurplak').hidden = true; $('deurknop').textContent = W.weer; $('deurform').onsubmit = function (e) { e.preventDefault(); location.reload(); }; }
 })();
 </script>
 </body>
