@@ -41,7 +41,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(circle
   function aes(k) { return crypto.subtle.importKey('raw', k, 'AES-GCM', false, ['decrypt']); }
   async function open(k, d) { return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: d.subarray(0, 12) }, k, d.subarray(12))); }
   async function uit(k, d) { return new Uint8Array(await new Response(new Blob([await open(k, d)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); }
-  async function meester(kek) { var k = await aes(kek); for (var i = 0; i < S.sloten.length; i++) try { return await aes(await open(k, b64(S.sloten[i]))); } catch (e) {} return null; }
+  var BAAS = null;      // het tweede slot: gaat alleen open met de key van de eigenaar
+  async function meester(kek) { var k = await aes(kek); BAAS = null; if (S.baas) try { BAAS = await aes(await open(k, b64(S.baas))); } catch (e) {} for (var i = 0; i < S.sloten.length; i++) try { return await aes(await open(k, b64(S.sloten[i]))); } catch (e) {} return null; }
   function vind(t) { var m = /SNUF(?:[ -]?[0-9A-Z]{4}){3}/i.exec(t || ''); return m ? m[0] : ''; }
   function schoon(t) { return t.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^SNUF/, '').replace(/O/g, '0').replace(/[IL]/g, '1'); }
   async function vanKey(t) { var k = await crypto.subtle.importKey('raw', U.encode(schoon(t)), 'PBKDF2', false, ['deriveBits']); return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: b64(S.zout), iterations: S.keer }, k, 256)); }
@@ -49,9 +50,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(circle
   async function start(M) {
     laad(W.laden); var I = JSON.parse(D.decode(await uit(M, await haal('inhoud.bin')))), url = {}, tab = {}, n = 0, nu = I.bestanden.filter(function (b) { return !b.laat; });
     I.bestanden.forEach(function (b) { tab[basis + b.p] = b; });
-    var data = {}; await Promise.all(nu.map(async function (b) { data[b.p] = await uit(M, await haal(b.n)); n++; $('deurlaad').textContent = W.laden + ' ' + Math.round(100 * n / nu.length) + '%'; }));
+    var data = {}; await Promise.all(nu.map(async function (b) { if (b.baas) { if (BAAS) try { data[b.p] = await uit(BAAS, await haal(b.n)); } catch (e) {} n++; return; } data[b.p] = await uit(M, await haal(b.n)); n++; $('deurlaad').textContent = W.laden + ' ' + Math.round(100 * n / nu.length) + '%'; }));
     var kaart = Object.assign({}, I.kaart), css = '';
-    nu.forEach(function (b) { if (b.p.slice(-4) !== '.css') url[b.p] = URL.createObjectURL(new Blob([data[b.p]], { type: b.t })); });
+    nu = nu.filter(function (b) { return data[b.p]; }); nu.forEach(function (b) { if (b.p.slice(-4) !== '.css') url[b.p] = URL.createObjectURL(new Blob([data[b.p]], { type: b.t })); });
     nu.forEach(function (b) { if (b.p.slice(-3) === '.js') kaart['@p/' + b.p] = url[b.p]; });
     for (var a in I.namen) kaart[a] = url[I.namen[a]];
     window.__basis = basis;
